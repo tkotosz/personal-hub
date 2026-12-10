@@ -1,0 +1,220 @@
+# personal-hub: architecture
+
+> The source of truth for design decisions. Read it before working on any part of the
+> repository. If a change deviates from it, update this document in the same change.
+
+## 1. Goal
+
+A small personal platform: private apps behind one login, plus public data where an app
+wants it, run with Docker Compose on one server. Apps are added over time as independent
+services; adding one changes no existing service.
+
+The repository holds the platform and one example service, `hello`, that exercises every
+path a real service uses.
+
+## 2. Principles
+
+1. **Services are headless.** They offer a GraphQL API and events, nothing else: no HTML, no
+   UI hints, no login code.
+2. **Every UI is a replaceable client.** Frontends talk to the gateways only and can be
+   rebuilt without touching services.
+3. **Each service owns its data.** No service reads another's database. Cross-service reads
+   go through GraphQL federation; local copies are kept in sync by events.
+4. **Login is checked once, at the door.** gateway-admin checks the login token; services
+   sit on the internal network with no route from outside and trust their callers.
+5. **Public and private data are separated structurally**, not by filtering (section 9).
+6. **The contract is language-agnostic:** GraphQL, CloudEvents and a few HTTP endpoints.
+   PHP with Symfony is the default; any language that meets the contract works.
+7. **Everything runs locally** with `make up`; every external dependency has a local
+   stand-in, chosen by environment variables.
+8. **One clear job per component. No magic.**
+
+## 3. System overview
+
+```
+ browser ──► proxy (Traefik: HTTPS, routing)
+               │
+               ├─ admin.<domain>            ──► admin (nginx: the admin app's files)
+               ├─ admin.<domain>/graphql    ──► gateway-admin ── checks the login token
+               ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
+               └─ api.<domain>/graphql      ──► gateway-public ── registered queries only
+                                                   │
+ internal network only ────────────────────────────┼──────────────────────────────
+                                                   ▼
+                       services (hello, later apps): /graphql/admin, /graphql/public
+                          │                    │
+                    database (PostgreSQL)   <service>-worker ──► message-broker (RabbitMQ)
+                    one database per service      (outbox → events exchange)
+
+ telemetry-collector (Alloy) gathers logs, metrics and traces from every container
+ and sends them to Grafana (local: the grafana container; production: Grafana Cloud).
+```
+
+## 4. Containers
+
+Containers are named after their job; the tool behind each is in the comment in
+`compose.yaml`. Profiles: `local` for local stand-ins of external services, `tools` for
+one-off containers that never start with `make up`.
+
+| Container | Tool | Job |
+|---|---|---|
+| proxy | Traefik | HTTPS and routing by address. Only containers with Traefik labels are reachable. |
+| database | PostgreSQL | One database and one role per service, created by `infra/database/init.sh`; a role can connect only to its own database. |
+| message-broker | RabbitMQ | The `events` topic exchange. Management UI on localhost only. |
+| identity | Dex | OpenID Connect provider: login page, signed tokens. |
+| gateway-admin | Hive Gateway | The one door to private data: checks the login token, then runs the query across the services' admin subgraphs. |
+| gateway-public | Hive Gateway | Public data without login: registered operations only, introspection off, depth and cost limits; the proxy rate-limits it. |
+| admin | nginx | Serves the admin app's built files, nothing else. |
+| `<service>`, `<service>-migrate`, `<service>-worker` | one image per service | The service's HTTP API; its migrations, run once before it starts; its worker sending outbox events to the broker and running scheduled jobs. |
+| telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
+| grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
+| contract-tools (`tools`) | Node | Composes the supergraphs and checks services against the contract. |
+| e2e (`tools`) | Playwright | The browser end-to-end check. |
+
+## 5. Login
+
+The admin app runs in the browser, so its GraphQL calls come from the internet. The login
+check sits where they enter, in gateway-admin, and nowhere else.
+
+1. The app logs in through Dex with the Authorization Code flow and PKCE (a public client:
+   no secret) and asks for `offline_access`, which gives a refresh token.
+2. The access token lives about an hour. The app keeps it in the tab's sessionStorage (gone
+   when the tab closes, never in localStorage; Dex keeps no login session of its own, so a
+   memory-only token would mean a password prompt on every reload) and renews it with the
+   refresh token before it expires.
+3. Every GraphQL call sends `Authorization: Bearer <token>` to `/graphql` on the app's own
+   address. The proxy routes that path straight to gateway-admin, so app and API share one
+   origin (no CORS) and no frontend container forwards API calls.
+4. gateway-admin verifies the token: signature with Dex's public keys, issuer, expiry,
+   audience in its list of allowed apps (`ALLOWED_APPS`; each app is a client in Dex), and
+   `email` equal to the one allowed address with `email_verified` true. Anything else is
+   refused (400 for a malformed token, 401, or 403).
+5. Services have no login code. They are on the internal Docker network only, with no
+   proxy route, so the gateways are the only way in.
+6. gateway-public needs no login: it runs registered operations only.
+
+Locally Dex has one static user (password generated by `make setup`, kept in `.env`).
+Production adds Google as a Dex connector once the platform has its domain.
+
+## 6. GraphQL and the gateways
+
+- Every service is a Federation v2 subgraph. `/graphql/admin` has the full data and the
+  mutations; `/graphql/public`, when the service has public data, has the published read
+  model only.
+- `platform/gateways/subgraphs.json` lists every service's endpoints. `make compose-schema`
+  fetches each subgraph's SDL, composes the admin and public supergraphs, and writes them to
+  `platform/gateways/{admin,public}/supergraph.graphql` and `contract/schema/`. The gateways
+  read the committed supergraph files; a changed schema is reviewed as a diff in git.
+- `make contract-verify` checks every service against the contract and fails while a fresh
+  composition differs from the committed schema.
+- Public operations are registered as files in `platform/gateways/public/operations/`; a
+  client sends the sha256 of the file's bytes as `documentId`. Anything else is refused.
+- Naming, lists, mutations and payloads follow `contract/graphql-conventions.md`.
+
+## 7. The service contract
+
+What every service provides (checked by `make contract-verify` where marked ✓):
+
+1. ✓ **Admin GraphQL** at `/graphql/admin`: full data and mutations; a federation subgraph.
+2. ✓ **Public GraphQL** at `/graphql/public`, optional: published read model only, separate
+   types; a federation subgraph.
+3. **Events:** CloudEvents on the `events` exchange, written through a transactional outbox;
+   consumers are idempotent (`contract/events.md`).
+4. ✓ `GET /health`: liveness and dependency status.
+5. ✓ `GET /metrics`: Prometheus text, metric names `<service>_…`.
+6. **Logs:** JSON to stdout with `service`, `level`, `correlationId`, `traceId`.
+7. **Tracing:** OpenTelemetry context passed on through HTTP and message headers.
+8. **Migrations:** a one-off `<service>-migrate` container runs them before the service
+   starts.
+9. **No login code** (section 5).
+
+PHP services get what no maintained library offers from `sdk/php` (a Composer path
+package): the federation layer and the GraphQL endpoint, CloudEvents on Symfony Messenger
+(outbox, forwarding to the broker, plain CloudEvents JSON), purging of soft-deleted data,
+correlation ids and log fields. Everything else comes from Symfony and maintained libraries.
+
+## 8. Adding a service
+
+1. A database and role: one line in `infra/database/init.sh`, the password in
+   `.env.example`, `bin/setup` and the `database` container's environment. (An existing database volume needs the role created by
+   hand, or the volume recreated.)
+2. A service meeting the contract (section 7), with `-migrate` and `-worker` containers in
+   `compose.yaml` and a scrape target in `infra/telemetry-collector/config.alloy`.
+3. Listed in `platform/gateways/subgraphs.json`; `make compose-schema`; restart the gateways;
+   commit the composed schemas.
+4. Its screens in the admin app, or its own frontend: a container serving its files, a
+   proxy rule sending `/graphql` on its address to gateway-admin, its own client in Dex, and
+   that client added to `ALLOWED_APPS`.
+
+## 9. Public and private data
+
+1. **Separate schemas and types.** A public type is a projection (`PublicGreeting`), not the
+   admin type with fields hidden; a field not in the public type cannot leak.
+2. **A public read model.** Public resolvers read only tables written on publish.
+3. **Network separation.** gateway-admin needs a login; gateway-public runs registered
+   operations only; services have no route from outside.
+
+## 10. Conventions
+
+| Topic | Convention |
+|---|---|
+| IDs | UUIDv7, exposed as GraphQL `ID` |
+| Lists | `things(first, after)` → `{ nodes, pageInfo { hasNextPage, endCursor }, totalCount }` |
+| Mutations | verbNoun (`createThing`), returning `{ thing, userErrors }` |
+| Events | CloudEvents, type `service.entity.pastTenseAction`, thin payload (ids) |
+| Deletes | soft delete, restorable for 30 days, then purged; `*.deleted`, `*.restored`, `*.purged` events |
+| Time | UTC, ISO 8601 |
+| Units | SI in the API; frontends format |
+| Schema evolution | additive only; `@deprecated` before removal |
+
+## 11. Observability
+
+- Alloy collects container logs, scrapes every `/metrics` endpoint, and receives OTLP traces;
+  it sends everything as OTLP to `OTLP_ENDPOINT`.
+- One trace covers a request from the browser (the admin app starts it with a
+  `traceparent`) through gateway-admin and the service to the worker's publish to the
+  broker.
+- Dashboards (platform overview, one service dashboard with a service picker) and alert
+  rules (container not answering, outbox not draining, failed messages) are code in
+  `infra/grafana/`; the local Grafana loads them at start.
+
+## 12. Security
+
+- One allowed account; login checked by gateway-admin (section 5).
+- Services, database, broker and collector have no proxy route; the broker's management UI
+  and Traefik's dashboard are on localhost only.
+- The admin app sends a strict Content-Security-Policy and the usual security headers.
+- Secrets come from runtime environment variables only: never in git, images or build
+  arguments. `bin/setup` generates them into `.env`; a gitleaks pre-commit hook scans every
+  commit.
+- Image and package versions are pinned exactly.
+
+## 13. Local and production
+
+| Production (planned) | Local |
+|---|---|
+| The platform's domain, Let's Encrypt certificates | `*.localhost`, mkcert certificates (`bin/setup`) |
+| Google login through Dex, plus the static emergency login | Dex static login |
+| Grafana Cloud | the `grafana` container |
+| One DigitalOcean droplet running the same Compose file without the `local` profile | this machine |
+
+Deployment, backups and the domain are not built yet.
+
+## 14. Repository layout
+
+```
+compose.yaml, Makefile, bin/setup, .env.example
+infra/            proxy, database init, message broker, telemetry collector, Grafana
+platform/
+  identity/       Dex configuration
+  gateways/       admin and public gateway configs, composed supergraphs, subgraph list,
+                  registered public operations
+contract/         GraphQL conventions, events, composed schema snapshots, contract tools
+sdk/php/          the shared PHP package
+services/<name>/  one folder per service (hello)
+frontends/admin/  the admin app
+tests/e2e/        the browser end-to-end check
+docs/             this document
+```
+
+Services and frontends never import each other's code.

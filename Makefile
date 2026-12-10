@@ -8,7 +8,7 @@ NODE_PROJECTS := contract/tools frontends/admin
 # The shared PHP package is tested in the hello-dev image (same PHP and extensions).
 SDK := docker run --rm -u $(HOST_UID):$(HOST_GID) -e COMPOSER_HOME=/tmp/composer -v $(CURDIR)/sdk/php:/sdk -w /sdk personal-hub/hello-dev sh -c
 
-.PHONY: setup up down logs ps test lint compose-schema contract-verify
+.PHONY: setup up down logs ps test lint compose-schema contract-verify e2e
 
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
@@ -40,3 +40,5 @@ compose-schema: ## Compose the gateways' supergraphs from the running services a
 contract-verify: ## Check every service against the contract and the committed schema snapshots
 	$(RUN) --build contract-tools verify
 
+e2e: ## Browser check: log in, publish a greeting, read it publicly, find its events and one trace
+	$(RUN) --build e2e

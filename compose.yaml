@@ -283,6 +283,30 @@ services:
       - ./contract/schema:/repo/contract/schema
     logging: *logging
 
+  # One-off: browser end-to-end check (make e2e). Uses the host network to reach *.localhost.
+  e2e:
+    build: tests/e2e
+    image: personal-hub/e2e
+    profiles: [tools]
+    network_mode: host
+    # Chromium maps *.localhost to 127.0.0.1 by itself; Node's resolver (API requests) does not.
+    extra_hosts:
+      - ${ADMIN_HOST}:127.0.0.1
+      - ${AUTH_HOST}:127.0.0.1
+      - ${API_HOST}:127.0.0.1
+      - ${GRAFANA_HOST}:127.0.0.1
+    environment:
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_HOST: ${ADMIN_HOST}
+      API_HOST: ${API_HOST}
+      GRAFANA_HOST: ${GRAFANA_HOST}
+      MESSAGE_BROKER_USER: ${MESSAGE_BROKER_USER}
+      MESSAGE_BROKER_PASSWORD: ${MESSAGE_BROKER_PASSWORD}
+    volumes:
+      - ./platform/gateways/public/operations:/operations:ro
+    logging: *logging
+
 volumes:
   database:
   message-broker:

@@ -1,0 +1,51 @@
+# AGENTS.md
+
+Read [docs/architecture.md](docs/architecture.md) first; it is the source of truth for
+design decisions. If a change deviates from it, update it in the same change.
+
+## Commands
+
+- `make up` — create `.env` and local certificates if missing, build and start everything;
+  `make down` — stop (data volumes are kept).
+- `make test` — PHPUnit for `sdk/php` and every service (service tests use the running database).
+- `make lint` — PHPStan (level 6) and `tsc --noEmit` for every Node project.
+- `make compose-schema` — after changing a service's schema; commit `contract/schema/` and
+  `platform/gateways/*/supergraph.graphql` with it, then restart the gateways.
+- `make contract-verify` — contract checks for every service and the committed schemas.
+- `make e2e` — the browser end-to-end check; run it after changes that touch more than one
+  container.
+
+The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admin.localhost`,
+`auth.localhost`, `api.localhost`, `grafana.localhost`, `traefik.localhost`.
+
+## Layout
+
+- One folder per container image: `services/<name>`, `frontends/<name>`, `contract/tools`,
+  `tests/e2e`. Configuration-only containers live in `infra/<name>` and `platform/<name>`.
+- `sdk/php` is the shared package every PHP service uses (a Composer path package, mounted or
+  copied at `/sdk`).
+- `compose.yaml` names containers after their job, not the tool. Profiles: `local` (local
+  stand-ins for external services) and `tools` (one-off containers).
+
+## Rules that are easy to break
+
+- Services have no login code and no proxy route. Only gateway-admin checks the login token.
+- Services and frontends never import each other's code. Code several PHP services need goes
+  into `sdk/php` only when no maintained library does the job.
+- Services carry no UI hints. A frontend need is solved in the frontend.
+- Public data is a separate read model and a separate schema; never filter the admin types.
+- Every change a service makes that others may care about is an event dispatched to the
+  `outbox` transport, in the same transaction. Consumers are idempotent.
+- Soft-deletable data gets a restore mutation, a `Purger` and the `*.restored` / `*.purged`
+  events.
+- Adding a service: follow "Adding a service" in the architecture document.
+- Adding a public operation: put the `.graphql` file in `platform/gateways/public/operations/`
+  and restart gateway-public; only registered operations run.
+- An nginx `add_header` inside a `location` drops the server-level ones: frontends include
+  their security headers in every location.
+- Metrics follow the `<service>_…` names the dashboards in `infra/grafana/` query.
+- Configuration comes from environment variables only; secrets never go into git, images or
+  build args. New variables go into `.env.example` (placeholders) and `bin/setup` (generated
+  secrets).
+- Pin exact image and package versions.
+- Real personal data never goes into git; test data is made up.
