@@ -15,6 +15,11 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make e2e` — the browser end-to-end check; run it after changes that touch more than one
   container.
 
+Production (needs the git-ignored `.env.production` and the deploy key; see
+`docs/operations.md`): `make deploy` deploys the latest `main` commit once GitHub Actions has
+pushed its images; `make grafana-push` uploads `infra/grafana/` to Grafana Cloud;
+`make server-env` creates the server's `.env` once.
+
 The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admin.localhost`,
 `auth.localhost`, `api.localhost`, `grafana.localhost`, `traefik.localhost`.
 
@@ -48,4 +53,6 @@ The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admi
   build args. New variables go into `.env.example` (placeholders) and `bin/setup` (generated
   secrets).
 - Pin exact image and package versions.
+- Production differences live only in `compose.production.yaml` and
+  `platform/identity/config.production.yaml`; `compose.yaml` stays the local setup.
 - Real personal data never goes into git; test data is made up.

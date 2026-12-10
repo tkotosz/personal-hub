@@ -80,8 +80,5 @@ otelcol.processor.batch "default" {
   }
 }
 
-otelcol.exporter.otlphttp "default" {
-  client {
-    endpoint = sys.env("OTLP_ENDPOINT")
-  }
-}
+// The exporter (otelcol.exporter.otlphttp "default") is in export.alloy: local and production
+// differ only there (export.development.alloy / export.production.alloy).

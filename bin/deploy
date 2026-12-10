@@ -1,0 +1,29 @@
+#!/usr/bin/env sh
+# Deploys the latest commit on GitHub's main branch: waits until GitHub Actions has pushed its
+# images to Docker Hub, then on the server checks the commit out, pulls the images and
+# restarts what changed (migrations run first, as locally).
+set -eu
+cd "$(dirname "$0")/.."
+. ./.env.production
+ssh_() { ssh -i "$HOME/.ssh/personal-hub-deploy" -o IdentitiesOnly=yes "deploy@$DROPLET_IP" "$@"; }
+
+git fetch -q origin main
+commit=$(git rev-parse origin/main)
+echo "Deploying $(git log -1 --format='%h %s' "$commit")"
+
+for image in hello admin; do
+  tries=0
+  until curl -sf -o /dev/null "https://hub.docker.com/v2/repositories/tkotosz/personal-hub-$image/tags/$commit"; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 60 ]; then echo "tkotosz/personal-hub-$image:$commit is not on Docker Hub after 20 minutes" >&2; exit 1; fi
+    [ "$tries" -eq 1 ] && echo "Waiting for tkotosz/personal-hub-$image:$commit on Docker Hub…"
+    sleep 20
+  done
+done
+
+ssh_ "set -e; cd /opt/personal-hub
+  git fetch -q origin && git checkout -q --detach $commit
+  sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$commit/' .env
+  docker compose pull -q
+  docker compose up -d --no-build --wait --remove-orphans
+  docker compose ps --format 'table {{.Service}}\t{{.Status}}'"
