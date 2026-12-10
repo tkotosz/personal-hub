@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ErrorResponse, type User, type UserManager } from 'oidc-client-ts';
-import { createUserManager, isUsable, loadConfig } from './auth.ts';
+import { createUserManager, isUsable, isUserKey, loadConfig } from './auth.ts';
 import { GreetingsScreen } from './GreetingsScreen.tsx';
 
 type State =
@@ -10,13 +10,26 @@ type State =
   | { kind: 'failed'; message: string };
 
 /**
- * Set in this tab while a silent login (prompt=none) is under way or has failed, so a tab
- * never loops: it asks the identity provider silently once, then shows "Log in".
+ * When this tab last tried a silent login (prompt=none). A tab tries at most once a minute,
+ * so it can never loop between the app and Dex; otherwise it shows "Log in".
  */
-const SILENT_LOGIN_TRIED = 'silent-login-tried';
+const LAST_SILENT_LOGIN = 'last-silent-login';
+const SILENT_LOGIN_PAUSE_MS = 60_000;
+
+function silentLoginAllowed(): boolean {
+  const last = Number(sessionStorage.getItem(LAST_SILENT_LOGIN) ?? 0);
+  return Date.now() - last > SILENT_LOGIN_PAUSE_MS;
+}
+
+/** Asks Dex whether you are still logged in, without a screen; Dex answers at /callback. */
+async function silentLogin(users: UserManager): Promise<void> {
+  sessionStorage.setItem(LAST_SILENT_LOGIN, String(Date.now()));
+  await users.signinRedirect({ prompt: 'none' });
+}
 
 /**
- * Login gate. A tab without tokens first asks Dex silently whether you are still logged in
+ * Login gate. Tokens are shared by all tabs (localStorage), so a new tab is usually logged in
+ * at once. Without usable tokens the tab asks Dex silently whether you are still logged in
  * (Dex keeps a login session); only when it says no does the "Log in" button appear.
  */
 export function App() {
@@ -29,22 +42,32 @@ export function App() {
         try {
           await users.signinRedirectCallback();
         } catch (error) {
-          // The silent attempt's answer when Dex has no session: show "Log in".
+          // Dex's answer to a silent login when it has no session: show "Log in".
           if (!(error instanceof ErrorResponse && error.error === 'login_required')) throw error;
         }
         history.replaceState(null, '', '/');
       }
-      // A renewed token replaces the old one; a failed renewal ends the session.
+
+      /** Shows whatever tokens are stored now: a renewal or logout may come from another tab. */
+      const showStoredUser = async () => {
+        const user = await users.getUser();
+        setState(isUsable(user) ? { kind: 'signed-in', users, user } : { kind: 'signed-out', users });
+      };
+      // This tab renewed the tokens.
       users.events.addUserLoaded((user) => setState({ kind: 'signed-in', users, user }));
-      users.events.addSilentRenewError(() => void users.removeUser().then(() => setState({ kind: 'signed-out', users })));
+      // Another tab renewed the tokens, or logged out.
+      addEventListener('storage', (event) => {
+        if (isUserKey(event.key)) void showStoredUser();
+      });
+      // Two tabs may renew at once, and the refresh token changes on every use, so the slower
+      // tab's renewal fails. It then uses the tokens the faster tab stored, if they are fine.
+      users.events.addSilentRenewError(() => void showStoredUser());
 
       const user = await users.getUser();
       if (isUsable(user)) {
-        sessionStorage.removeItem(SILENT_LOGIN_TRIED);
         setState({ kind: 'signed-in', users, user });
-      } else if (sessionStorage.getItem(SILENT_LOGIN_TRIED) === null) {
-        sessionStorage.setItem(SILENT_LOGIN_TRIED, 'yes');
-        await users.signinRedirect({ prompt: 'none' });
+      } else if (silentLoginAllowed()) {
+        await silentLogin(users);
       } else {
         setState({ kind: 'signed-out', users });
       }
@@ -71,11 +94,17 @@ export function App() {
         </main>
       );
     case 'signed-in': {
-      // Ends the Dex session too (otherwise the next tab would log in silently again);
+      // Ends the Dex session and removes the shared tokens, so every tab is logged out;
       // Dex then sends the browser back to the app's start page.
       const signOut = () => void state.users.signoutRedirect();
-      // A token the gateway refuses (expired, or not the allowed account): forget it here.
-      const sessionExpired = () => void state.users.removeUser().then(() => setState({ kind: 'signed-out', users: state.users }));
+      // The gateway no longer accepts the token (401): get fresh tokens through Dex's session,
+      // or show "Log in" when a silent login was just tried.
+      const sessionExpired = () =>
+        void (async () => {
+          await state.users.removeUser();
+          if (silentLoginAllowed()) await silentLogin(state.users);
+          else setState({ kind: 'signed-out', users: state.users });
+        })();
       return (
         <>
           <header className="topbar">

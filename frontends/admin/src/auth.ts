@@ -12,10 +12,12 @@ export async function loadConfig(): Promise<AppConfig> {
 /**
  * OpenID Connect Authorization Code flow with PKCE (a public client: no secret).
  *
- * The tokens are kept in this tab's sessionStorage: gone when the tab closes, never in
- * localStorage. A new tab gets its own tokens silently from Dex's login session (see App).
- * `offline_access` gives a refresh token, which renews the short-lived access token shortly
- * before it expires.
+ * The tokens are kept in localStorage, shared by every tab of the app: a new tab is logged in
+ * at once. That is safe enough here because the page runs only its own scripts (a strict
+ * Content-Security-Policy, nothing from other sites), the access token lives an hour and the
+ * refresh token changes on every use. `offline_access` gives the refresh token, which renews
+ * the access token shortly before it expires. When the tokens are gone, Dex's login session
+ * logs the tab in silently (see App).
  */
 export function createUserManager(config: AppConfig): UserManager {
   return new UserManager({
@@ -25,9 +27,14 @@ export function createUserManager(config: AppConfig): UserManager {
     post_logout_redirect_uri: `${location.origin}/`,
     response_type: 'code',
     scope: 'openid email profile offline_access',
-    userStore: new WebStorageStateStore({ store: sessionStorage }),
+    userStore: new WebStorageStateStore({ store: localStorage }),
     automaticSilentRenew: true,
   });
+}
+
+/** The localStorage keys under which oidc-client-ts keeps the logged-in user. */
+export function isUserKey(key: string | null): boolean {
+  return key !== null && key.startsWith('oidc.user:');
 }
 
 export function isUsable(user: User | null): user is User {
