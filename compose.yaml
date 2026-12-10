@@ -106,6 +106,43 @@ services:
       traefik.http.services.identity.loadbalancer.server.port: "5556"
     logging: *logging
 
+  # Grafana Alloy: collects logs, metrics and traces in every environment.
+  telemetry-collector:
+    restart: unless-stopped
+    image: grafana/alloy:v1.22.1
+    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+      OTLP_ENDPOINT: ${OTLP_ENDPOINT}
+    volumes:
+      - ./infra/telemetry-collector/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - telemetry-collector:/var/lib/alloy/data
+    logging: *logging
+
+  # otel-lgtm (Grafana, Loki, Tempo, Mimir): local stand-in for Grafana Cloud.
+  grafana:
+    restart: unless-stopped
+    image: grafana/otel-lgtm:0.42.0
+    profiles: [local]
+    volumes:
+      - grafana:/data
+      # Dashboards and alert rules as code (infra/grafana), loaded at start.
+      - ./infra/grafana/provisioning/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/platform.yaml:ro
+      - ./infra/grafana/provisioning/alerting.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/platform.yaml:ro
+      - ./infra/grafana/dashboards:/platform/dashboards:ro
+    healthcheck:
+      test: curl -sf http://localhost:3000/api/health
+      interval: 5s
+      retries: 40
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.grafana.rule: Host(`${GRAFANA_HOST}`)
+      traefik.http.services.grafana.loadbalancer.server.port: "3000"
+    logging: *logging
+
 volumes:
   database:
   message-broker:
+  telemetry-collector:
+  grafana:

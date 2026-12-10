@@ -1,0 +1,87 @@
+// Telemetry collector: gathers logs, metrics and traces and sends them all as OTLP
+// to OTLP_ENDPOINT (local: the grafana container; production: Grafana Cloud).
+
+// --- Traces, metrics and logs pushed by the apps (OTLP) ---
+otelcol.receiver.otlp "apps" {
+  grpc { endpoint = "0.0.0.0:4317" }
+  http { endpoint = "0.0.0.0:4318" }
+  output {
+    traces  = [otelcol.processor.batch.default.input]
+    metrics = [otelcol.processor.batch.default.input]
+    logs    = [otelcol.processor.batch.default.input]
+  }
+}
+
+// --- Container logs (stdout/stderr of every container in this project) ---
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("COMPOSE_PROJECT_NAME")]
+  }
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service_name"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [otelcol.receiver.loki.containers.receiver]
+}
+
+otelcol.receiver.loki "containers" {
+  output { logs = [otelcol.processor.transform.containers.input] }
+}
+
+// The container's Compose service name becomes the OTLP service.name.
+otelcol.processor.transform "containers" {
+  error_mode = "ignore"
+  log_statements {
+    context    = "log"
+    statements = [
+      `set(resource.attributes["service.name"], attributes["service_name"])`,
+      `delete_key(attributes, "service_name")`,
+    ]
+  }
+  output { logs = [otelcol.processor.batch.default.input] }
+}
+
+// --- Prometheus /metrics endpoints ---
+prometheus.scrape "platform" {
+  targets = [
+    { __address__ = "proxy:8082", service_name = "proxy" },
+    { __address__ = "identity:5558", service_name = "identity" },
+    { __address__ = "message-broker:15692", service_name = "message-broker" },
+    { __address__ = "hello:8080", service_name = "hello" },
+    { __address__ = "gateway-admin:4000", service_name = "gateway-admin" },
+    { __address__ = "gateway-public:4000", service_name = "gateway-public" },
+  ]
+  scrape_interval = "15s"
+  forward_to      = [otelcol.receiver.prometheus.platform.receiver]
+}
+
+otelcol.receiver.prometheus "platform" {
+  output { metrics = [otelcol.processor.batch.default.input] }
+}
+
+// --- Export ---
+otelcol.processor.batch "default" {
+  output {
+    traces  = [otelcol.exporter.otlphttp.default.input]
+    metrics = [otelcol.exporter.otlphttp.default.input]
+    logs    = [otelcol.exporter.otlphttp.default.input]
+  }
+}
+
+otelcol.exporter.otlphttp "default" {
+  client {
+    endpoint = sys.env("OTLP_ENDPOINT")
+  }
+}
