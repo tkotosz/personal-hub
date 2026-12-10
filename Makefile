@@ -4,7 +4,7 @@ export HOST_GID := $(shell id -g)
 RUN := docker compose run --rm --no-TTY
 # Runs an npm script in one Node project folder: $(call npm,<folder>,<script>)
 npm = docker run --rm -u $(HOST_UID):$(HOST_GID) -e npm_config_cache=/tmp/npm -v $(CURDIR)/$(1):/app -w /app node:26.15.0-alpine sh -c 'npm ci -s --no-audit --no-fund && npm run -s $(2)'
-NODE_PROJECTS := contract/tools
+NODE_PROJECTS := contract/tools frontends/admin
 # The shared PHP package is tested in the hello-dev image (same PHP and extensions).
 SDK := docker run --rm -u $(HOST_UID):$(HOST_GID) -e COMPOSER_HOME=/tmp/composer -v $(CURDIR)/sdk/php:/sdk -w /sdk personal-hub/hello-dev sh -c
 
@@ -39,3 +39,4 @@ compose-schema: ## Compose the gateways' supergraphs from the running services a
 
 contract-verify: ## Check every service against the contract and the committed schema snapshots
 	$(RUN) --build contract-tools verify
+

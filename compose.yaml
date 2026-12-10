@@ -257,6 +257,21 @@ services:
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 
+  # --- Frontends ---
+  # nginx with the admin app's built files, nothing else. The proxy routes /graphql on the
+  # same address to gateway-admin.
+  admin:
+    restart: unless-stopped
+    build: frontends/admin
+    image: personal-hub/admin
+    environment:
+      AUTH_HOST: ${AUTH_HOST}
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.admin.rule: Host(`${ADMIN_HOST}`)
+      traefik.http.services.admin.loadbalancer.server.port: "8080"
+    logging: *logging
+
   # One-off: schema composition and contract verification (make compose-schema / make contract-verify).
   contract-tools:
     build: contract/tools
