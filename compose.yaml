@@ -164,6 +164,8 @@ services:
     healthcheck: { disable: true }
     depends_on:
       database: { condition: service_healthy }
+      # setup-transports declares the events exchange on the broker.
+      message-broker: { condition: service_healthy }
     logging: *logging
 
   hello:
