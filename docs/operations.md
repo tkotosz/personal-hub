@@ -8,6 +8,9 @@ How the production server is run. Design decisions are in [architecture.md](arch
   deployed commit checked out.
 - SSH only as `deploy`, with a key; root login and passwords are off. The `deploy` user is in
   the `docker` group and may use `sudo`.
+- Services live in `/opt/services/<name>/` (their `compose.yaml` and `.env`), one folder each;
+  `/opt/services` belongs to `deploy` (created once: `sudo install -d -o deploy -g deploy
+  /opt/services`).
 - `/opt/personal-hub/.env` holds the production settings and secrets. It names both Compose
   files (`COMPOSE_FILE=compose.yaml:compose.production.yaml`), so plain `docker compose …`
   in that folder works. It is created once by `bin/server-env` and edited only on the server.
