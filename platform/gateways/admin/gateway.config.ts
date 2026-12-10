@@ -7,6 +7,7 @@ import {
   extractFromHeader,
   type GatewayPlugin,
 } from '@graphql-hive/gateway';
+import { existsSync, readFileSync } from 'node:fs';
 import { GraphQLError } from 'graphql';
 
 function env(name: string): string {
@@ -31,8 +32,12 @@ function allowedEmailOnly(allowedEmail: string): GatewayPlugin {
 }
 
 export const gatewayConfig = defineConfig({
-  // The composed supergraph, written by `make compose-schema` and reviewed in git.
-  supergraph: '/gateway/supergraph.graphql',
+  // Composed from the running services by bin/compose-schema into var/supergraph/ (mounted
+  // as a folder, so a replaced file is seen); re-read every few seconds. Until a service has
+  // been composed, a placeholder schema with no services.
+  supergraph: () =>
+    readFileSync(existsSync('/gateway/supergraph/admin.graphql') ? '/gateway/supergraph/admin.graphql' : '/gateway/no-services.graphql', 'utf8'),
+  pollingInterval: 10_000,
   graphqlEndpoint: '/graphql',
   landingPage: false,
   graphiql: false,

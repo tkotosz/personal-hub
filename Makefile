@@ -34,13 +34,17 @@ lint: ## Static analysis: PHPStan and TypeScript
 	$(RUN) hello-dev sh -c 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=512M'
 	$(foreach project,$(NODE_PROJECTS),$(call npm,$(project),lint) &&) true
 
-compose-schema: ## Compose the gateways' supergraphs from the running services and update contract/schema
-	$(RUN) --build contract-tools compose
+compose-schema: ## Compose the gateways' supergraphs from the running services (var/supergraph/)
+	docker compose build -q contract-tools
+	bin/compose-schema
 
-contract-verify: ## Check every service against the contract and the committed schema snapshots
-	$(RUN) --build contract-tools verify
+contract-verify: ## Check every running service against the contract
+	docker compose build -q contract-tools
+	bin/compose-schema verify
 
 e2e: ## Browser check: log in, publish a greeting, read it publicly, find its events and one trace
+	docker compose build -q contract-tools
+	bin/compose-schema
 	$(RUN) --build e2e
 
 # --- Production (docs/operations.md); values come from the git-ignored .env.production ---
