@@ -72,3 +72,21 @@ test('the private API needs a login, and services have no route from outside', a
   assert.match(other.headers()['content-type'] ?? '', /text\/html/);
   assert.equal((await context.request.post(`https://${env.API_HOST}/graphql/admin`, { data: query })).status(), 404);
 });
+
+test('a new tab is logged in silently; logging out ends that', async (t) => {
+  const context = await openBrowser(t);
+  const first = await logIn(context);
+
+  // A second tab has no tokens of its own; Dex's login session lets it in without a form.
+  const second = await context.newPage();
+  await second.goto(`https://${env.ADMIN_HOST}/`);
+  await second.getByRole('button', { name: 'Log out' }).waitFor();
+  assert.equal(await second.locator('input[name=password]').count(), 0);
+
+  // Logging out ends the Dex session too: a new tab then offers "Log in".
+  await first.getByRole('button', { name: 'Log out' }).click();
+  await first.getByRole('button', { name: 'Log in' }).waitFor();
+  const third = await context.newPage();
+  await third.goto(`https://${env.ADMIN_HOST}/`);
+  await third.getByRole('button', { name: 'Log in' }).waitFor();
+});

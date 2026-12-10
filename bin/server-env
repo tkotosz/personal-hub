@@ -42,6 +42,9 @@ IDENTITY_CONFIG=
 ADMIN_PASSWORD=
 ADMIN_PASSWORD_HASH=
 
+# Encrypts Dex's login session cookie (32 characters).
+IDENTITY_SESSION_KEY=$(openssl rand -hex 16)
+
 DATABASE_PASSWORD=$(secret)
 IDENTITY_DB_PASSWORD=$(secret)
 HELLO_DB_PASSWORD=$(secret)

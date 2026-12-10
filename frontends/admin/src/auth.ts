@@ -13,9 +13,9 @@ export async function loadConfig(): Promise<AppConfig> {
  * OpenID Connect Authorization Code flow with PKCE (a public client: no secret).
  *
  * The tokens are kept in this tab's sessionStorage: gone when the tab closes, never in
- * localStorage. The identity provider keeps no login session of its own, so keeping them
- * only in memory would ask for the password again on every reload. `offline_access` gives a
- * refresh token, which renews the short-lived access token shortly before it expires.
+ * localStorage. A new tab gets its own tokens silently from Dex's login session (see App).
+ * `offline_access` gives a refresh token, which renews the short-lived access token shortly
+ * before it expires.
  */
 export function createUserManager(config: AppConfig): UserManager {
   return new UserManager({

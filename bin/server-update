@@ -1,0 +1,32 @@
+#!/usr/bin/env sh
+# Runs on the server, in /opt/personal-hub, after bin/deploy has checked out the new commit:
+# pulls that commit's images, starts everything, and restarts the containers whose mounted
+# configuration files changed since the previously deployed commit.
+# Usage: bin/server-update <previously deployed commit>
+set -eu
+cd "$(dirname "$0")/.."
+previous=$1
+commit=$(git rev-parse HEAD)
+
+sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
+docker compose pull -q
+docker compose up -d --no-build --wait --remove-orphans
+
+# `docker compose up` recreates a container only when its Compose settings change, not when
+# the content of a file it mounts does. These containers read files from these folders.
+changed=$(git diff --name-only "$previous" "$commit")
+while read -r folder service; do
+  if printf '%s\n' "$changed" | grep -q "^$folder"; then
+    echo "Restarting $service: its configuration changed"
+    docker compose restart "$service"
+  fi
+done <<'MOUNTS'
+platform/identity/ identity
+platform/gateways/admin/ gateway-admin
+platform/gateways/public/ gateway-public
+infra/telemetry-collector/ telemetry-collector
+infra/message-broker/ message-broker
+MOUNTS
+
+docker compose up -d --no-build --wait
+docker compose ps --format 'table {{.Service}}\t{{.Status}}'

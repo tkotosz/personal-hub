@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Deploys the latest commit on GitHub's main branch: waits until GitHub Actions has pushed its
-# images to Docker Hub, then on the server checks the commit out, pulls the images and
-# restarts what changed (migrations run first, as locally).
+# images to Docker Hub, then checks the commit out on the server and runs bin/server-update
+# there (pull, start, restart containers whose configuration files changed).
 set -eu
 cd "$(dirname "$0")/.."
 . ./.env.production
@@ -21,9 +21,8 @@ for image in hello admin; do
   done
 done
 
+# Check the commit out on the server, then let the checkout's own bin/server-update finish.
 ssh_ "set -e; cd /opt/personal-hub
+  previous=\$(git rev-parse HEAD)
   git fetch -q origin && git checkout -q --detach $commit
-  sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$commit/' .env
-  docker compose pull -q
-  docker compose up -d --no-build --wait --remove-orphans
-  docker compose ps --format 'table {{.Service}}\t{{.Status}}'"
+  bin/server-update \$previous"
