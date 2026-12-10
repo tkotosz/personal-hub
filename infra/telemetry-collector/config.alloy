@@ -15,9 +15,11 @@ otelcol.receiver.otlp "apps" {
 // --- Container logs (stdout/stderr of every container in this project) ---
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
+  // Every container on the platform's network: the platform's own and every service's,
+  // whichever Compose project (repository) started it.
   filter {
-    name   = "label"
-    values = ["com.docker.compose.project=" + sys.env("COMPOSE_PROJECT_NAME")]
+    name   = "network"
+    values = [sys.env("PLATFORM_NETWORK")]
   }
 }
 
@@ -54,15 +56,33 @@ otelcol.processor.transform "containers" {
 }
 
 // --- Prometheus /metrics endpoints ---
+// A container announces its metrics port with the label personal-hub.metrics=<port>; it is
+// scraped at <its address on the platform network>:<port>/metrics.
+discovery.relabel "metrics" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_personal_hub_metrics"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_network_name"]
+    regex         = sys.env("PLATFORM_NETWORK")
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_network_ip", "__meta_docker_container_label_personal_hub_metrics"]
+    separator     = ":"
+    target_label  = "__address__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service_name"
+  }
+}
+
 prometheus.scrape "platform" {
-  targets = [
-    { __address__ = "proxy:8082", service_name = "proxy" },
-    { __address__ = "identity:5558", service_name = "identity" },
-    { __address__ = "message-broker:15692", service_name = "message-broker" },
-    { __address__ = "hello:8080", service_name = "hello" },
-    { __address__ = "gateway-admin:4000", service_name = "gateway-admin" },
-    { __address__ = "gateway-public:4000", service_name = "gateway-public" },
-  ]
+  targets         = discovery.relabel.metrics.output
   scrape_interval = "15s"
   forward_to      = [otelcol.receiver.prometheus.platform.receiver]
 }

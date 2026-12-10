@@ -1,0 +1,60 @@
+#!/usr/bin/env sh
+# Gives a service its own database and its own message broker user, and writes the
+# connection settings into the service's env file. Run where the platform runs (locally in
+# personal-hub, on the server in /opt/personal-hub), with the platform started.
+#
+#   bin/add-service <name> <env file of the service>
+#
+# Safe to run again: an existing database is kept, and both passwords are replaced by new
+# ones (so a lost env file is recovered by running it again). Writes or updates in the file:
+#   DATABASE_URL=postgresql://<name>:<password>@database:5432/<name>
+#   MESSAGE_BROKER_URL=amqp://<name>:<password>@message-broker:5672/%2f
+# The broker user may use the `events` exchange and queues named <name> or <name>.<anything>.
+set -eu
+cd "$(dirname "$0")/.."
+name=${1:?usage: bin/add-service <name> <env file>}
+env_file=${2:?usage: bin/add-service <name> <env file>}
+case $name in *[!a-z0-9_]*|'') echo "The name may contain only a-z, 0-9 and _." >&2; exit 1;; esac
+
+database_password=$(openssl rand -hex 24)
+broker_password=$(openssl rand -hex 24)
+
+# Database: a role that owns its database and may connect only to it.
+docker compose exec -T database psql -v ON_ERROR_STOP=1 -U postgres -q <<SQL
+DO \$\$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = '$name') THEN
+    ALTER ROLE "$name" LOGIN PASSWORD '$database_password';
+  ELSE
+    CREATE ROLE "$name" LOGIN PASSWORD '$database_password';
+  END IF;
+END \$\$;
+SELECT 'CREATE DATABASE "$name" OWNER "$name"' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$name')\gexec
+REVOKE CONNECT ON DATABASE "$name" FROM PUBLIC;
+GRANT CONNECT ON DATABASE "$name" TO "$name";
+SQL
+echo "database $name: ready"
+
+# Message broker: a user limited to the events exchange and the service's own queues.
+if docker compose exec -T message-broker rabbitmqctl -q list_users | cut -f1 | grep -qx "$name"; then
+  docker compose exec -T message-broker rabbitmqctl -q change_password "$name" "$broker_password" >/dev/null
+else
+  docker compose exec -T message-broker rabbitmqctl -q add_user "$name" "$broker_password" >/dev/null
+fi
+allowed="^(events|$name|$name\..*)\$"
+docker compose exec -T message-broker rabbitmqctl -q set_permissions -p / "$name" "$allowed" "$allowed" "$allowed" >/dev/null
+echo "message broker user $name: ready"
+
+# The service's env file: replace the two lines, or add them.
+mkdir -p "$(dirname "$env_file")"
+touch "$env_file"
+set_value() {
+  if grep -q "^$1=" "$env_file"; then
+    sed -i "s|^$1=.*|$1=$2|" "$env_file"
+  else
+    printf '%s=%s\n' "$1" "$2" >> "$env_file"
+  fi
+}
+set_value DATABASE_URL "postgresql://$name:$database_password@database:5432/$name"
+set_value MESSAGE_BROKER_URL "amqp://$name:$broker_password@message-broker:5672/%2f"
+chmod 600 "$env_file"
+echo "written to $env_file"

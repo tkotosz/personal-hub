@@ -36,7 +36,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - letsencrypt:/letsencrypt
     labels: !override
-      # No dashboard router in production.
+      # No dashboard router in production; metrics still collected.
+      personal-hub.metrics: "8082"
       traefik.enable: "false"
 
   message-broker:

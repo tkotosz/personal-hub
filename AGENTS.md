@@ -12,6 +12,8 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make compose-schema` — compose the gateways' supergraphs from the running services into
   `var/supergraph/` (after starting or changing a service; the gateways pick it up within 10 s).
 - `make contract-verify` — contract checks for every running service.
+- `bin/add-service <name> <env file>` — a service's database and broker user (passwords into
+  its env file); run where the platform runs.
 - `make e2e` — the browser end-to-end check; run it after changes that touch more than one
   container.
 
