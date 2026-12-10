@@ -24,6 +24,10 @@ if [ ! -f .env ]; then
   echo "Created .env. Admin login: $(grep '^ADMIN_EMAIL=' .env | cut -d= -f2) / $password (also in .env)"
 fi
 
+# The composed supergraphs (bin/compose-schema); created before the gateways mount it, or
+# Docker would create it owned by root.
+mkdir -p var/supergraph
+
 mkdir -p infra/proxy/certs
 if [ ! -f infra/proxy/certs/local.pem ]; then
   . ./.env

@@ -9,9 +9,9 @@ design decisions. If a change deviates from it, update it in the same change.
   `make down` — stop (data volumes are kept).
 - `make test` — PHPUnit for `sdk/php` and every service (service tests use the running database).
 - `make lint` — PHPStan (level 6) and `tsc --noEmit` for every Node project.
-- `make compose-schema` — after changing a service's schema; commit `contract/schema/` and
-  `platform/gateways/*/supergraph.graphql` with it, then restart the gateways.
-- `make contract-verify` — contract checks for every service and the committed schemas.
+- `make compose-schema` — compose the gateways' supergraphs from the running services into
+  `var/supergraph/` (after starting or changing a service; the gateways pick it up within 10 s).
+- `make contract-verify` — contract checks for every running service.
 - `make e2e` — the browser end-to-end check; run it after changes that touch more than one
   container.
 

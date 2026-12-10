@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+# Composes the gateways' supergraphs from the services running on this machine and writes
+# them to var/supergraph/ (git-ignored); the gateways poll those files and switch over.
+#
+# A service announces itself with labels on its main container:
+#   personal-hub.subgraph=<name>
+#   personal-hub.subgraph.admin=http://<container>:<port>/graphql/admin
+#   personal-hub.subgraph.public=http://<container>:<port>/graphql/public   (if it has public data)
+# If composition fails, nothing is written and the gateways keep the last working schema.
+# `bin/compose-schema verify` checks the running services against the contract instead.
+set -eu
+cd "$(dirname "$0")/.."
+command=${1:-compose}
+mkdir -p var/supergraph
+
+# One JSON object per labelled container (identical containers, for example the old and the
+# new one during a switch-over, are listed once).
+docker ps --filter label=personal-hub.subgraph \
+  --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.subgraph.admin"}}|{{.Label "personal-hub.subgraph.public"}}' \
+  | sort -u \
+  | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3 } END { print "]" }' \
+  > var/subgraphs.json
+
+docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"

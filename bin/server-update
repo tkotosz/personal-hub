@@ -9,7 +9,10 @@ previous=$1
 commit=$(git rev-parse HEAD)
 
 sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
+# The composed supergraphs (bin/compose-schema); must exist before the gateways mount it.
+mkdir -p var/supergraph
 docker compose pull -q
+docker compose --profile tools pull -q contract-tools
 docker compose up -d --no-build --wait --remove-orphans
 
 # `docker compose up` recreates a container only when its Compose settings change, not when
@@ -29,4 +32,6 @@ infra/message-broker/ message-broker
 MOUNTS
 
 docker compose up -d --no-build --wait
+# The gateways' supergraphs, from the services running now (they pick them up by polling).
+bin/compose-schema
 docker compose ps --format 'table {{.Service}}\t{{.Status}}'

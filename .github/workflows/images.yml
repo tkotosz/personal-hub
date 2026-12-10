@@ -29,6 +29,10 @@ jobs:
             context: frontends/admin
             target: ""
             build-contexts: ""
+          - image: contract-tools
+            context: contract/tools
+            target: ""
+            build-contexts: ""
     steps:
       - uses: actions/checkout@v7
 

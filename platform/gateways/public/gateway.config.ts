@@ -3,7 +3,7 @@
 // (PUBLIC_API_OPEN=true) query text and introspection are allowed too, for writing new
 // public queries. Depth, size and cost are limited; rate limiting happens at the proxy.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from '@graphql-hive/gateway';
 
@@ -27,8 +27,12 @@ const documents = loadPersistedDocuments('/persisted-documents');
 console.log(JSON.stringify({ level: 'info', msg: `loaded ${documents.size} persisted documents` }));
 
 export const gatewayConfig = defineConfig({
-  // The composed supergraph, written by `make compose-schema` and reviewed in git.
-  supergraph: '/gateway/supergraph.graphql',
+  // Composed from the running services by bin/compose-schema into var/supergraph/ (mounted
+  // as a folder, so a replaced file is seen); re-read every few seconds. Until a service has
+  // been composed, a placeholder schema with no services.
+  supergraph: () =>
+    readFileSync(existsSync('/gateway/supergraph/public.graphql') ? '/gateway/supergraph/public.graphql' : '/gateway/no-services.graphql', 'utf8'),
+  pollingInterval: 10_000,
   graphqlEndpoint: '/graphql',
   landingPage: false,
   graphiql: false,

@@ -1,3 +1,6 @@
+# The supergraph a gateway serves while no service has been composed yet (a fresh machine).
+# Generated once with @theguild/federation-composition from a placeholder subgraph:
+#   type Query { noServices: Boolean }
 schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION) {
   query: Query
 }
@@ -46,37 +49,12 @@ enum link__Purpose {
 }
 
 enum join__Graph {
-  HELLO @join__graph(name: "hello", url: "http://hello:8080/graphql/public")
+  NONE @join__graph(name: "none", url: "http://no-services.invalid/graphql")
 }
 
 """
-Point in time, UTC, ISO 8601.
+No service is running: run bin/compose-schema after starting one.
 """
-scalar DateTime @join__type(graph: HELLO)
-
-"""
-A published greeting. Read from the public read model only.
-"""
-type PublicGreeting @join__type(graph: HELLO, key: "id") {
-  id: ID!
-  message: String!
-  publishedAt: DateTime!
-}
-
-type PublicGreetingConnection @join__type(graph: HELLO) {
-  nodes: [PublicGreeting!]!
-  pageInfo: PageInfo!
-  totalCount: Int!
-}
-
-type PageInfo @join__type(graph: HELLO) {
-  hasNextPage: Boolean!
-  endCursor: String
-}
-
-type Query @join__type(graph: HELLO) {
-  """
-  Newest first.
-  """
-  publicGreetings(first: Int = 20, after: String): PublicGreetingConnection!
+type Query @join__type(graph: NONE) {
+  noServices: Boolean
 }

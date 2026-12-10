@@ -175,6 +175,11 @@ services:
     restart: unless-stopped
     image: ${IMAGE_NAME_PREFIX:-personal-hub/}hello:${IMAGE_TAG:-latest}
     environment: *hello-environment
+    # Announces its GraphQL endpoints to bin/compose-schema.
+    labels:
+      personal-hub.subgraph: hello
+      personal-hub.subgraph.admin: http://hello:8080/graphql/admin
+      personal-hub.subgraph.public: http://hello:8080/graphql/public
     depends_on:
       hello-migrate: { condition: service_completed_successfully }
     logging: *logging
@@ -228,7 +233,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
     volumes:
       - ./platform/gateways/admin/gateway.config.ts:/gateway/gateway.config.ts:ro
-      - ./platform/gateways/admin/supergraph.graphql:/gateway/supergraph.graphql:ro
+      - ./var/supergraph:/gateway/supergraph:ro
+      - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
     healthcheck: &gateway-healthcheck
       test: wget -q -O /dev/null http://127.0.0.1:4000/readiness
       interval: 5s
@@ -255,7 +261,8 @@ services:
       PUBLIC_API_OPEN: "true"
     volumes:
       - ./platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
-      - ./platform/gateways/public/supergraph.graphql:/gateway/supergraph.graphql:ro
+      - ./var/supergraph:/gateway/supergraph:ro
+      - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
       - ./platform/gateways/public/operations:/persisted-documents:ro
     healthcheck: *gateway-healthcheck
     labels:
@@ -282,15 +289,13 @@ services:
       traefik.http.services.admin.loadbalancer.server.port: "8080"
     logging: *logging
 
-  # One-off: schema composition and contract verification (make compose-schema / make contract-verify).
+  # One-off: schema composition and contract verification, run by bin/compose-schema
+  # (which mounts var/ and lists the running services).
   contract-tools:
     build: contract/tools
-    image: personal-hub/contract-tools
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}contract-tools:${IMAGE_TAG:-latest}
     profiles: [tools]
     user: ${HOST_UID:-1000}:${HOST_GID:-1000}
-    volumes:
-      - ./platform/gateways:/repo/platform/gateways
-      - ./contract/schema:/repo/contract/schema
     logging: *logging
 
   # One-off: browser end-to-end check (make e2e). Uses the host network to reach *.localhost.

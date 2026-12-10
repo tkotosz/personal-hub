@@ -2,12 +2,20 @@ import { readFile } from 'node:fs/promises';
 
 export type Variant = 'admin' | 'public';
 
-/** A service's endpoints; `public` is absent for a service with no public subgraph. */
+/**
+ * A running service's GraphQL endpoints, from its Docker labels; `public` is absent for a
+ * service without public data. `base` (for /health and /metrics) is the admin URL's origin.
+ */
 export type Subgraph = { name: string; admin: string; public?: string; base: string };
 
 export async function readSubgraphs(path: string): Promise<Subgraph[]> {
-  const file = JSON.parse(await readFile(path, 'utf8')) as { subgraphs: Subgraph[] };
-  return file.subgraphs;
+  const entries = JSON.parse(await readFile(path, 'utf8')) as { name: string; admin: string; public?: string }[];
+  return entries.map((entry) => ({
+    name: entry.name,
+    admin: entry.admin,
+    ...(entry.public ? { public: entry.public } : {}),
+    base: new URL(entry.admin).origin,
+  }));
 }
 
 /** Fetches a subgraph's SDL with the federation `_service` query. */

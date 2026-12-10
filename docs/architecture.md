@@ -105,12 +105,19 @@ Production adds Google as a Dex connector once the platform has its domain.
 - Every service is a Federation v2 subgraph. `/graphql/admin` has the full data and the
   mutations; `/graphql/public`, when the service has public data, has the published read
   model only.
-- `platform/gateways/subgraphs.json` lists every service's endpoints. `make compose-schema`
-  fetches each subgraph's SDL, composes the admin and public supergraphs, and writes them to
-  `platform/gateways/{admin,public}/supergraph.graphql` and `contract/schema/`. The gateways
-  read the committed supergraph files; a changed schema is reviewed as a diff in git.
-- `make contract-verify` checks every service against the contract and fails while a fresh
-  composition differs from the committed schema.
+- A service announces its subgraphs with labels on its main container:
+  `personal-hub.subgraph=<name>`, `personal-hub.subgraph.admin=<url>` and, with public data,
+  `personal-hub.subgraph.public=<url>`. `bin/compose-schema` (`make compose-schema` locally;
+  every deploy on the server) lists the labelled running containers, fetches each subgraph's
+  SDL, composes the admin and public supergraphs and writes them to `var/supergraph/`
+  (git-ignored), with `*.schema.graphql` beside them: the API as clients see it. If
+  composition fails, nothing is written.
+- The gateways read `var/supergraph/` (mounted as a folder) and re-read it every 10 seconds,
+  so a new schema is live without a restart. Until something has been composed they serve a
+  placeholder (`platform/gateways/no-services.graphql`).
+- There is no check for breaking changes before a deploy; the check is that composition
+  succeeds. A schema registry can take over this step later without changes to services.
+- `make contract-verify` checks every running service against the contract.
 - Public operations are registered as files in `platform/gateways/public/operations/`; a
   client sends the sha256 of the file's bytes as `documentId`. In production anything else
   is refused and introspection is off. Locally gateway-public also accepts query text and
@@ -148,8 +155,8 @@ correlation ids and log fields. Everything else comes from Symfony and maintaine
 2. A service meeting the contract (section 7), with `-migrate` and `-worker` containers in
    `compose.yaml` (`-migrate` waits for a healthy database and message broker: it also
    declares the service's exchange) and a scrape target in `infra/telemetry-collector/config.alloy`.
-3. Listed in `platform/gateways/subgraphs.json`; `make compose-schema`; restart the gateways;
-   commit the composed schemas.
+3. The `personal-hub.subgraph*` labels on its main container; `make compose-schema` (on the
+   server the deploy does it).
 4. Its screens in the admin app, or its own frontend: a container serving its files, a
    proxy rule sending `/graphql` on its address to gateway-admin, its own client in Dex, and
    that client added to `ALLOWED_APPS`.

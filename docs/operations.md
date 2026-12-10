@@ -34,8 +34,9 @@ cd /opt/personal-hub
    (Dex, gateways, collector, broker) changed since the previous deploy, because Compose
    does not notice a changed file that a container mounts.
 
-A schema change also needs `make compose-schema` locally and the composed files committed
-before merging (the gateways read them from the checkout). Dashboard or alert changes in
+Every deploy ends with `bin/compose-schema`: the gateways' supergraphs are composed from the
+services running on the server and picked up within 10 seconds. If composition fails, the
+deploy fails and the gateways keep the previous schema. Dashboard or alert changes in
 `infra/grafana/` need `make grafana-push`.
 
 To go back to an earlier commit: on the server, `git checkout --detach <commit>`, set
