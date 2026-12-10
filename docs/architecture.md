@@ -149,17 +149,22 @@ correlation ids and log fields. Everything else comes from Symfony and maintaine
 
 ## 8. Adding a service
 
-1. A database and role: one line in `infra/database/init.sh`, the password in
-   `.env.example`, `bin/setup` and the `database` container's environment. (An existing database volume needs the role created by
-   hand, or the volume recreated.)
-2. A service meeting the contract (section 7), with `-migrate` and `-worker` containers in
-   `compose.yaml` (`-migrate` waits for a healthy database and message broker: it also
-   declares the service's exchange) and a scrape target in `infra/telemetry-collector/config.alloy`.
-3. The `personal-hub.subgraph*` labels on its main container; `make compose-schema` (on the
-   server the deploy does it).
-4. Its screens in the admin app, or its own frontend: a container serving its files, a
-   proxy rule sending `/graphql` on its address to gateway-admin, its own client in Dex, and
-   that client added to `ALLOWED_APPS`.
+1. **A database and a message broker user:** `bin/add-service <name> <env file>`, run where
+   the platform runs, creates the service's database role and database and its RabbitMQ user
+   (allowed the `events` exchange and queues named `<name>` or `<name>.*`), with generated
+   passwords, and writes `DATABASE_URL` and `MESSAGE_BROKER_URL` into the service's env file.
+   Running it again keeps the data and replaces the passwords.
+2. **A service meeting the contract** (section 7), with `-migrate` and `-worker` containers
+   (`-migrate` runs after the database and the message broker are up: it also declares the
+   service's exchange).
+3. **Labels on its main container:** `personal-hub.subgraph*` (section 6) for the gateways,
+   `personal-hub.metrics=<port>` for the collector. Logs and traces need nothing: the collector
+   reads every container on the platform's network.
+4. `make compose-schema` locally; on the server the deploy composes.
+5. **Its screens in the admin app** (services have no UI of their own). Another client, such
+   as a separate frontend or a native app, gets its own client in Dex, added to
+   `ALLOWED_APPS`, and for a browser app a proxy rule sending `/graphql` on its address to
+   gateway-admin.
 
 ## 9. Public and private data
 
@@ -184,8 +189,9 @@ correlation ids and log fields. Everything else comes from Symfony and maintaine
 
 ## 11. Observability
 
-- Alloy collects container logs, scrapes every `/metrics` endpoint, and receives OTLP traces;
-  it sends everything as OTLP to `OTLP_ENDPOINT`.
+- Alloy collects the logs of every container on the platform's network, scrapes the
+  `/metrics` of every container labelled `personal-hub.metrics=<port>`, and receives OTLP
+  traces; it sends everything as OTLP to `OTLP_ENDPOINT`.
 - One trace covers a request from the browser (the admin app starts it with a
   `traceparent`) through gateway-admin and the service to the worker's publish to the
   broker.

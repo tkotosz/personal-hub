@@ -39,6 +39,7 @@ services:
       - ./infra/proxy/tls.yaml:/etc/traefik/tls.yaml:ro
       - ./infra/proxy/certs:/certs:ro
     labels:
+      personal-hub.metrics: "8082"
       traefik.enable: "true"
       traefik.http.routers.dashboard.rule: Host(`${TRAEFIK_HOST}`)
       traefik.http.routers.dashboard.service: api@internal
@@ -79,6 +80,8 @@ services:
       test: rabbitmq-diagnostics -q check_port_connectivity
       interval: 5s
       retries: 30
+    labels:
+      personal-hub.metrics: "15692"
     logging: *logging
 
   # Dex: OIDC provider. Static login locally; Google connector once the domain exists.
@@ -104,6 +107,7 @@ services:
       interval: 5s
       retries: 20
     labels:
+      personal-hub.metrics: "5558"
       traefik.enable: "true"
       traefik.http.routers.identity.rule: Host(`${AUTH_HOST}`)
       traefik.http.services.identity.loadbalancer.server.port: "5556"
@@ -116,7 +120,8 @@ services:
     # Alloy loads every file in the folder: the pipeline plus the environment's exporter.
     command: run /etc/alloy --storage.path=/var/lib/alloy/data
     environment:
-      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+      # Logs and metrics come from every container on this network (labels: docs/architecture.md).
+      PLATFORM_NETWORK: personal-hub_default
       OTLP_ENDPOINT: ${OTLP_ENDPOINT}
     volumes:
       - ./infra/telemetry-collector/config.alloy:/etc/alloy/config.alloy:ro
@@ -177,6 +182,7 @@ services:
     environment: *hello-environment
     # Announces its GraphQL endpoints to bin/compose-schema.
     labels:
+      personal-hub.metrics: "8080"
       personal-hub.subgraph: hello
       personal-hub.subgraph.admin: http://hello:8080/graphql/admin
       personal-hub.subgraph.public: http://hello:8080/graphql/public
@@ -242,6 +248,7 @@ services:
     depends_on:
       identity: { condition: service_healthy }
     labels:
+      personal-hub.metrics: "4000"
       traefik.enable: "true"
       traefik.http.routers.admin-api.rule: Host(`${ADMIN_HOST}`) && Path(`/graphql`)
       traefik.http.routers.admin-api.priority: "100"
@@ -266,6 +273,7 @@ services:
       - ./platform/gateways/public/operations:/persisted-documents:ro
     healthcheck: *gateway-healthcheck
     labels:
+      personal-hub.metrics: "4000"
       traefik.enable: "true"
       traefik.http.routers.public-api.rule: Host(`${API_HOST}`) && Path(`/graphql`)
       traefik.http.routers.public-api.middlewares: public-api-rate-limit
