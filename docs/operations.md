@@ -73,6 +73,13 @@ If the admin app itself is broken, the data is reachable directly:
 docker compose exec database psql -U postgres -d hello
 ```
 
+## Keeping secrets out of git
+
+Three checks stop a secret before it becomes public: the gitleaks pre-commit hook on the
+development machine (`bin/setup` turns it on), and on GitHub secret scanning with push
+protection, which refuses a push that contains a known kind of token. Secrets live only in
+the git-ignored `.env` files and in the repository's Actions secret `DOCKERHUB_TOKEN`.
+
 ## Changing a secret
 
 Edit `/opt/personal-hub/.env` on the server, then `docker compose up -d` (Compose recreates
