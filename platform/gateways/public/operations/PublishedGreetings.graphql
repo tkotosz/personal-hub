@@ -1,0 +1,10 @@
+query PublishedGreetings($first: Int) {
+  publicGreetings(first: $first) {
+    nodes {
+      id
+      message
+      publishedAt
+    }
+    totalCount
+  }
+}

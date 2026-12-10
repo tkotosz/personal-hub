@@ -204,6 +204,70 @@ services:
       hello-migrate: { condition: service_completed_successfully }
     logging: *logging
 
+  # --- GraphQL gateways (Hive Gateway). Both read the composed supergraph committed in git. ---
+  # The one door to private data: checks the login token. The proxy routes /graphql on each
+  # app's address straight here (same origin as the app, so no CORS).
+  gateway-admin:
+    restart: unless-stopped
+    image: ghcr.io/graphql-hive/gateway:3.0.2
+    command: supergraph --opentelemetry http://telemetry-collector:4318/v1/traces
+    environment:
+      OTEL_SERVICE_NAME: gateway-admin
+      LOG_JSON: "1"
+      IDENTITY_ISSUER: https://${AUTH_HOST}/dex
+      IDENTITY_JWKS_URL: http://identity:5556/dex/keys
+      # The apps allowed to call it: each is a client in the identity provider.
+      ALLOWED_APPS: admin
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+    volumes:
+      - ./platform/gateways/admin/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./platform/gateways/admin/supergraph.graphql:/gateway/supergraph.graphql:ro
+    healthcheck: &gateway-healthcheck
+      test: wget -q -O /dev/null http://127.0.0.1:4000/readiness
+      interval: 5s
+      retries: 20
+    depends_on:
+      identity: { condition: service_healthy }
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.admin-api.rule: Host(`${ADMIN_HOST}`) && Path(`/graphql`)
+      traefik.http.routers.admin-api.priority: "100"
+      traefik.http.services.admin-api.loadbalancer.server.port: "4000"
+    logging: *logging
+
+  # Public on purpose, no login: registered operations only.
+  gateway-public:
+    restart: unless-stopped
+    image: ghcr.io/graphql-hive/gateway:3.0.2
+    command: supergraph --opentelemetry http://telemetry-collector:4318/v1/traces
+    environment:
+      OTEL_SERVICE_NAME: gateway-public
+      LOG_JSON: "1"
+    volumes:
+      - ./platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./platform/gateways/public/supergraph.graphql:/gateway/supergraph.graphql:ro
+      - ./platform/gateways/public/operations:/persisted-documents:ro
+    healthcheck: *gateway-healthcheck
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.public-api.rule: Host(`${API_HOST}`) && Path(`/graphql`)
+      traefik.http.routers.public-api.middlewares: public-api-rate-limit
+      traefik.http.middlewares.public-api-rate-limit.ratelimit.average: "10"
+      traefik.http.middlewares.public-api-rate-limit.ratelimit.burst: "20"
+      traefik.http.services.public-api.loadbalancer.server.port: "4000"
+    logging: *logging
+
+  # One-off: schema composition and contract verification (make compose-schema / make contract-verify).
+  contract-tools:
+    build: contract/tools
+    image: personal-hub/contract-tools
+    profiles: [tools]
+    user: ${HOST_UID:-1000}:${HOST_GID:-1000}
+    volumes:
+      - ./platform/gateways:/repo/platform/gateways
+      - ./contract/schema:/repo/contract/schema
+    logging: *logging
+
 volumes:
   database:
   message-broker:

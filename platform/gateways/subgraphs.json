@@ -1,0 +1,11 @@
+{
+  "$comment": "Every service with a GraphQL subgraph (internal addresses); `public` is left out when a service has none. contract-tools reads it to compose the supergraphs and to check each service.",
+  "subgraphs": [
+    {
+      "name": "hello",
+      "admin": "http://hello:8080/graphql/admin",
+      "public": "http://hello:8080/graphql/public",
+      "base": "http://hello:8080"
+    }
+  ]
+}

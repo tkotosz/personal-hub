@@ -1,0 +1,134 @@
+schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION) {
+  query: Query
+  mutation: Mutation
+}
+
+directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+
+directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+
+directive @join__field(
+  graph: join__Graph
+  requires: join__FieldSet
+  provides: join__FieldSet
+  type: String
+  external: Boolean
+  override: String
+  usedOverridden: Boolean
+) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+directive @join__implements(graph: join__Graph!, interface: String!) repeatable on OBJECT | INTERFACE
+
+directive @join__type(
+  graph: join__Graph!
+  key: join__FieldSet
+  extension: Boolean! = false
+  resolvable: Boolean! = true
+  isInterfaceObject: Boolean! = false
+) repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT | SCALAR
+
+directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on UNION
+
+scalar join__FieldSet
+
+directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+
+scalar link__Import
+
+enum link__Purpose {
+  """
+  `SECURITY` features provide metadata necessary to securely resolve fields.
+  """
+  SECURITY
+  """
+  `EXECUTION` features provide metadata necessary for operation execution.
+  """
+  EXECUTION
+}
+
+enum join__Graph {
+  HELLO @join__graph(name: "hello", url: "http://hello:8080/graphql/admin")
+}
+
+"""
+Point in time, UTC, ISO 8601.
+"""
+scalar DateTime @join__type(graph: HELLO)
+
+"""
+A greeting as the admin sees it: drafts, published and deleted ones.
+"""
+type Greeting @join__type(graph: HELLO, key: "id") {
+  id: ID!
+  message: String!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  """
+  When the public copy was last written; null while it is a draft.
+  """
+  publishedAt: DateTime
+  """
+  Soft delete: set when deleted.
+  """
+  deletedAt: DateTime
+}
+
+type GreetingConnection @join__type(graph: HELLO) {
+  nodes: [Greeting!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PageInfo @join__type(graph: HELLO) {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type UserError @join__type(graph: HELLO) {
+  path: [String!]
+  code: String!
+  message: String!
+}
+
+type GreetingPayload @join__type(graph: HELLO) {
+  greeting: Greeting
+  userErrors: [UserError!]!
+}
+
+type Query @join__type(graph: HELLO) {
+  """
+  Newest first. Deleted greetings are left out.
+  """
+  greetings(first: Int = 20, after: String): GreetingConnection!
+  greeting(id: ID!): Greeting
+  """
+  Soft-deleted greetings, most recently deleted first; restorable for 30 days, then purged.
+  """
+  deletedGreetings(first: Int = 20, after: String): GreetingConnection!
+}
+
+type Mutation @join__type(graph: HELLO) {
+  createGreeting(input: CreateGreetingInput!): GreetingPayload!
+  updateGreeting(input: UpdateGreetingInput!): GreetingPayload!
+  """
+  Copies the greeting to the public read model (again, if it was already published).
+  """
+  publishGreeting(id: ID!): GreetingPayload!
+  """
+  Soft delete; also removes the public copy.
+  """
+  deleteGreeting(id: ID!): GreetingPayload!
+  """
+  Undo a delete (within 30 days). The greeting comes back as a draft.
+  """
+  restoreGreeting(id: ID!): GreetingPayload!
+}
+
+input CreateGreetingInput @join__type(graph: HELLO) {
+  message: String!
+}
+
+input UpdateGreetingInput @join__type(graph: HELLO) {
+  id: ID!
+  message: String!
+}
