@@ -65,6 +65,11 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - telemetry-collector:/var/lib/alloy/data
 
+  gateway-public:
+    environment:
+      # Registered queries only; no introspection.
+      PUBLIC_API_OPEN: "false"
+
   gateway-admin:
     labels:
       traefik.http.routers.admin-api.middlewares: admin-api-rate-limit
