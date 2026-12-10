@@ -1,0 +1,56 @@
+#!/usr/bin/env sh
+# Creates the server's .env (/opt/personal-hub/.env) once: the values from .env.production
+# plus passwords generated for the server. An existing server .env is never overwritten,
+# because the database passwords in it are the ones the database was created with.
+set -eu
+cd "$(dirname "$0")/.."
+. ./.env.production
+target="deploy@$DROPLET_IP"
+ssh_() { ssh -i "$HOME/.ssh/personal-hub-deploy" -o IdentitiesOnly=yes "$target" "$@"; }
+
+if ssh_ 'test -e /opt/personal-hub/.env'; then
+  echo "The server already has /opt/personal-hub/.env; edit it there (docs/operations.md)."
+  exit 0
+fi
+
+secret() { openssl rand -hex 24; }
+cat <<ENV | ssh_ 'umask 077 && cat > /opt/personal-hub/.env'
+# Production settings for personal-hub. Created by bin/server-env; edit here on the server.
+COMPOSE_PROJECT_NAME=personal-hub
+COMPOSE_FILE=compose.yaml:compose.production.yaml
+COMPOSE_PROFILES=
+
+# Images from Docker Hub; IMAGE_TAG is set by bin/deploy to the deployed commit.
+IMAGE_NAME_PREFIX=tkotosz/personal-hub-
+IMAGE_TAG=
+
+DOMAIN=$DOMAIN
+PROXY_BIND=0.0.0.0
+ADMIN_HOST=admin.$DOMAIN
+AUTH_HOST=auth.$DOMAIN
+API_HOST=api.$DOMAIN
+GRAFANA_HOST=grafana.$DOMAIN
+TRAEFIK_HOST=traefik.$DOMAIN
+CLOUDFLARE_DNS_API_TOKEN=$CLOUDFLARE_DNS_API_TOKEN
+
+# Login: Google only; this is the one account gateway-admin lets in.
+ADMIN_EMAIL=$ADMIN_EMAIL
+GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
+GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET
+# Emergency password login only (docs/operations.md); empty otherwise.
+IDENTITY_CONFIG=
+ADMIN_PASSWORD=
+ADMIN_PASSWORD_HASH=
+
+DATABASE_PASSWORD=$(secret)
+IDENTITY_DB_PASSWORD=$(secret)
+HELLO_DB_PASSWORD=$(secret)
+HELLO_APP_SECRET=$(secret)
+MESSAGE_BROKER_USER=platform
+MESSAGE_BROKER_PASSWORD=$(secret)
+
+OTLP_ENDPOINT=$OTLP_ENDPOINT
+OTLP_INSTANCE_ID=$OTLP_INSTANCE_ID
+OTLP_TOKEN=$OTLP_TOKEN
+ENV
+echo "Created /opt/personal-hub/.env on the server."

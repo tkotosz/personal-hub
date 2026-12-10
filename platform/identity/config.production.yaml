@@ -1,0 +1,58 @@
+{{- /* Production: rendered by the Dex image with gomplate; values come from the environment. */ -}}
+issuer: https://{{ .Env.AUTH_HOST }}/dex
+
+storage:
+  type: postgres
+  config:
+    host: database
+    port: 5432
+    database: identity
+    user: identity
+    password: {{ .Env.IDENTITY_DB_PASSWORD }}
+    ssl:
+      mode: disable
+
+web:
+  http: 0.0.0.0:5556
+  # The admin app calls the token endpoint from the browser.
+  allowedOrigins:
+    - https://{{ .Env.ADMIN_HOST }}
+
+telemetry:
+  http: 0.0.0.0:5558
+
+logger:
+  level: info
+  format: json
+
+oauth2:
+  skipApprovalScreen: true
+  grantTypes:
+    - authorization_code
+    - refresh_token
+
+expiry:
+  idTokens: 1h
+
+# Every app that may call gateway-admin is a client here; its id is the token's audience,
+# and gateway-admin lists the accepted ones.
+staticClients:
+  - id: admin
+    name: Admin
+    public: true
+    redirectURIs:
+      - https://{{ .Env.ADMIN_HOST }}/callback
+
+# Google is the only way to log in; with one connector Dex goes straight to it. Any Google
+# account can complete the login, and gateway-admin refuses every email but the allowed one.
+# Emergency access when Google login fails: docs/operations.md.
+connectors:
+  - type: google
+    id: google
+    name: Google
+    config:
+      clientID: {{ .Env.GOOGLE_CLIENT_ID }}
+      clientSecret: {{ .Env.GOOGLE_CLIENT_SECRET }}
+      redirectURI: https://{{ .Env.AUTH_HOST }}/dex/callback
+
+enablePasswordDB: false

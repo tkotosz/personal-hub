@@ -8,7 +8,7 @@ NODE_PROJECTS := contract/tools frontends/admin
 # The shared PHP package is tested in the hello-dev image (same PHP and extensions).
 SDK := docker run --rm -u $(HOST_UID):$(HOST_GID) -e COMPOSER_HOME=/tmp/composer -v $(CURDIR)/sdk/php:/sdk -w /sdk personal-hub/hello-dev sh -c
 
-.PHONY: setup up down logs ps test lint compose-schema contract-verify e2e
+.PHONY: setup up down logs ps test lint compose-schema contract-verify e2e server-env deploy grafana-push
 
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
@@ -42,3 +42,14 @@ contract-verify: ## Check every service against the contract and the committed s
 
 e2e: ## Browser check: log in, publish a greeting, read it publicly, find its events and one trace
 	$(RUN) --build e2e
+
+# --- Production (docs/operations.md); values come from the git-ignored .env.production ---
+
+server-env: ## Create the server's .env once (never overwrites it)
+	bin/server-env
+
+deploy: ## Deploy the latest main commit once its images are on Docker Hub
+	bin/deploy
+
+grafana-push: ## Upload infra/grafana/ dashboards and alert rules to Grafana Cloud
+	bin/grafana-push

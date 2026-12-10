@@ -1,0 +1,81 @@
+# Operations
+
+How the production server is run. Design decisions are in [architecture.md](architecture.md).
+
+## The server
+
+- One droplet; the platform lives in `/opt/personal-hub`, a clone of this repository with the
+  deployed commit checked out.
+- SSH only as `deploy`, with a key; root login and passwords are off. The `deploy` user is in
+  the `docker` group and may use `sudo`.
+- `/opt/personal-hub/.env` holds the production settings and secrets. It names both Compose
+  files (`COMPOSE_FILE=compose.yaml:compose.production.yaml`), so plain `docker compose …`
+  in that folder works. It is created once by `bin/server-env` and edited only on the server.
+- The firewall lets in 22, 80 (redirects to HTTPS) and 443. The proxy gets one wildcard
+  certificate from Let's Encrypt through the Cloudflare DNS challenge and renews it itself.
+- Unattended upgrades install Ubuntu's security updates. Docker's packages are held at their
+  installed versions (`apt-mark showhold`); upgrade them deliberately.
+
+On the development machine, `.env.production` (git-ignored) holds what the scripts need: the
+server's address, the domain, and the tokens. The deploy key is `~/.ssh/personal-hub-deploy`.
+
+```sh
+ssh -i ~/.ssh/personal-hub-deploy deploy@<server address>
+cd /opt/personal-hub
+```
+
+## Deploying
+
+1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-hello` and `…-admin` and
+   pushes them to Docker Hub tagged with the commit.
+2. `make deploy` on the development machine. It waits for those images, checks the commit out
+   on the server, sets `IMAGE_TAG`, pulls, and runs `docker compose up -d --wait`.
+
+A schema change also needs `make compose-schema` locally and the composed files committed
+before merging (the gateways read them from the checkout). Dashboard or alert changes in
+`infra/grafana/` need `make grafana-push`.
+
+To go back to an earlier commit: on the server, `git checkout --detach <commit>`, set
+`IMAGE_TAG=<commit>` in `.env`, `docker compose pull && docker compose up -d --wait`. Database
+migrations do not run backwards by themselves.
+
+## Looking at it
+
+- Grafana Cloud: logs of every container, metrics, traces, the Platform dashboards, alerts.
+- On the server: `docker compose ps`, `docker compose logs -f <container>`, `free -m`,
+  `docker stats --no-stream`.
+- The message broker's management UI is not published in production. Use its command line
+  instead: `docker compose exec message-broker rabbitmqctl list_queues`.
+
+## Emergency access: when Google login fails
+
+The admin app logs in only through Google. If that breaks (Google is down, the client secret
+was revoked, the allowed address changed), switch on Dex's password login for a moment.
+
+1. On the development machine, make a password and its hash:
+   ```sh
+   password=$(openssl rand -base64 18 | tr -d '/+='); echo "$password"
+   docker run --rm php:8.5-cli-alpine php -r 'echo password_hash($argv[1], PASSWORD_BCRYPT), "\n";' "$password"
+   ```
+2. On the server, in `/opt/personal-hub/.env`:
+   `IDENTITY_CONFIG=config.yaml` and `ADMIN_PASSWORD_HASH='<the hash>'` (with the single
+   quotes). `config.yaml` is the local configuration: password login for `ADMIN_EMAIL`, no
+   Google.
+3. `docker compose up -d identity`, then log in at `https://admin.<domain>` with `ADMIN_EMAIL`
+   and the password.
+4. Afterwards set both back to empty and run `docker compose up -d identity` again.
+
+Tokens issued meanwhile stay valid until they expire (an hour).
+
+If the admin app itself is broken, the data is reachable directly:
+
+```sh
+docker compose exec database psql -U postgres -d hello
+```
+
+## Changing a secret
+
+Edit `/opt/personal-hub/.env` on the server, then `docker compose up -d` (Compose recreates
+the containers whose settings changed). Also update `.env.production` on the development
+machine if a script uses the value. The database passwords cannot be changed this way: the
+roles were created with them when the database volume was first made.

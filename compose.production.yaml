@@ -1,0 +1,75 @@
+# Production, on top of compose.yaml:
+#   docker compose -f compose.yaml -f compose.production.yaml …
+# Images are pulled (tagged with the commit, IMAGE_TAG in .env), never built here.
+# `!override` replaces a list from compose.yaml instead of adding to it; `!reset` empties it.
+
+services:
+  proxy:
+    command: !override
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=personal-hub_default
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.websecure.address=:443
+      # One wildcard certificate for every address, from Let's Encrypt through the Cloudflare
+      # DNS challenge (works before the addresses answer, and covers new apps' addresses).
+      - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --entrypoints.websecure.http.tls.domains[0].main=${DOMAIN}
+      - --entrypoints.websecure.http.tls.domains[0].sans=*.${DOMAIN}
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.resolvers=1.1.1.1:53,8.8.8.8:53
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --log.format=json
+      - --accesslog=true
+      - --accesslog.format=json
+      - --metrics.prometheus=true
+      - --entrypoints.metrics.address=:8082
+      - --metrics.prometheus.entrypoint=metrics
+    environment:
+      CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN}
+    # Both IPv4 and IPv6, on every address of the server.
+    ports: !override
+      - 80:80
+      - 443:443
+    volumes: !override
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    labels: !override
+      # No dashboard router in production.
+      traefik.enable: "false"
+
+  message-broker:
+    # The management UI is not published; reach it through an SSH tunnel if ever needed.
+    ports: !reset []
+
+  identity:
+    environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+    volumes: !override
+      # IDENTITY_CONFIG=config.yaml switches on the emergency password login (docs/operations.md).
+      - ./platform/identity/${IDENTITY_CONFIG:-config.production.yaml}:/etc/dex/config.yaml:ro
+    labels:
+      traefik.http.routers.identity.middlewares: auth-rate-limit
+      traefik.http.middlewares.auth-rate-limit.ratelimit.average: "5"
+      traefik.http.middlewares.auth-rate-limit.ratelimit.burst: "20"
+
+  telemetry-collector:
+    environment:
+      OTLP_INSTANCE_ID: ${OTLP_INSTANCE_ID}
+      OTLP_TOKEN: ${OTLP_TOKEN}
+    volumes: !override
+      - ./infra/telemetry-collector/config.alloy:/etc/alloy/config.alloy:ro
+      - ./infra/telemetry-collector/export.production.alloy:/etc/alloy/export.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - telemetry-collector:/var/lib/alloy/data
+
+  gateway-admin:
+    labels:
+      traefik.http.routers.admin-api.middlewares: admin-api-rate-limit
+      traefik.http.middlewares.admin-api-rate-limit.ratelimit.average: "20"
+      traefik.http.middlewares.admin-api-rate-limit.ratelimit.burst: "50"
+
+volumes:
+  letsencrypt:

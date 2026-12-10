@@ -110,12 +110,14 @@ services:
   telemetry-collector:
     restart: unless-stopped
     image: grafana/alloy:v1.22.1
-    command: run /etc/alloy/config.alloy --storage.path=/var/lib/alloy/data
+    # Alloy loads every file in the folder: the pipeline plus the environment's exporter.
+    command: run /etc/alloy --storage.path=/var/lib/alloy/data
     environment:
       COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
       OTLP_ENDPOINT: ${OTLP_ENDPOINT}
     volumes:
       - ./infra/telemetry-collector/config.alloy:/etc/alloy/config.alloy:ro
+      - ./infra/telemetry-collector/export.local.alloy:/etc/alloy/export.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - telemetry-collector:/var/lib/alloy/data
     logging: *logging
@@ -144,7 +146,7 @@ services:
   # --- hello: the example service (Symfony on FrankenPHP). No login code: internal network only. ---
   hello-migrate:
     build: { context: services/hello, target: prod, additional_contexts: { sdk: sdk/php } }
-    image: personal-hub/hello
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}hello:${IMAGE_TAG:-latest}
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
     environment: &hello-environment
       APP_SECRET: ${HELLO_APP_SECRET}
@@ -166,7 +168,7 @@ services:
 
   hello:
     restart: unless-stopped
-    image: personal-hub/hello
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}hello:${IMAGE_TAG:-latest}
     environment: *hello-environment
     depends_on:
       hello-migrate: { condition: service_completed_successfully }
@@ -175,7 +177,7 @@ services:
   # Sends outbox events to the broker and runs the service's scheduled jobs.
   hello-worker:
     restart: unless-stopped
-    image: personal-hub/hello
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}hello:${IMAGE_TAG:-latest}
     command: bin/console messenger:consume outbox scheduler_default --no-interaction
     environment:
       <<: *hello-environment
@@ -263,7 +265,7 @@ services:
   admin:
     restart: unless-stopped
     build: frontends/admin
-    image: personal-hub/admin
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}admin:${IMAGE_TAG:-latest}
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:

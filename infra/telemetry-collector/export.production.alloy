@@ -1,0 +1,13 @@
+// Production: send everything to Grafana Cloud's OTLP gateway, logging in with the stack's
+// instance id and an access token.
+otelcol.exporter.otlphttp "default" {
+  client {
+    endpoint = sys.env("OTLP_ENDPOINT")
+    auth     = otelcol.auth.basic.default.handler
+  }
+}
+
+otelcol.auth.basic "default" {
+  username = sys.env("OTLP_INSTANCE_ID")
+  password = sys.env("OTLP_TOKEN")
+}

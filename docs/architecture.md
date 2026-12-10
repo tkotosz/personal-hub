@@ -191,19 +191,23 @@ correlation ids and log fields. Everything else comes from Symfony and maintaine
 
 ## 13. Local and production
 
-| Production (planned) | Local |
+| Production | Local |
 |---|---|
-| The platform's domain, Let's Encrypt certificates | `*.localhost`, mkcert certificates (`bin/setup`) |
-| Google login through Dex, plus the static emergency login | Dex static login |
-| Grafana Cloud | the `grafana` container |
-| One DigitalOcean droplet running the same Compose file without the `local` profile | this machine |
+| One server running `compose.yaml` with `compose.production.yaml` on top, without the `local` profile | this machine, `compose.yaml` only |
+| `<name>.<domain>` addresses, one wildcard certificate from Let's Encrypt (Cloudflare DNS challenge) | `*.localhost`, mkcert certificates (`bin/setup`) |
+| Google login through Dex; a password login only for emergencies (`docs/operations.md`) | Dex static login |
+| Grafana Cloud, reached through the OTLP gateway; dashboards and alerts uploaded from `infra/grafana/` | the `grafana` container |
+| Images built by GitHub Actions, pulled from Docker Hub, tagged with the commit | images built locally |
 
-Deployment, backups and the domain are not built yet.
+The proxy listens on every address of the server; dashboards and the broker's management UI
+are not published. Deploying and running the server: `docs/operations.md`. Database backups
+are not built yet.
 
 ## 14. Repository layout
 
 ```
-compose.yaml, Makefile, bin/setup, .env.example
+compose.yaml, compose.production.yaml, Makefile, bin/, .env.example
+.github/workflows/ the images workflow
 infra/            proxy, database init, message broker, telemetry collector, Grafana
 platform/
   identity/       Dex configuration
@@ -214,7 +218,7 @@ sdk/php/          the shared PHP package
 services/<name>/  one folder per service (hello)
 frontends/admin/  the admin app
 tests/e2e/        the browser end-to-end check
-docs/             this document
+docs/             this document; operations.md: running the production server
 ```
 
 Services and frontends never import each other's code.
