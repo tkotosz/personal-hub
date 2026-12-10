@@ -141,6 +141,69 @@ services:
       traefik.http.services.grafana.loadbalancer.server.port: "3000"
     logging: *logging
 
+  # --- hello: the example service (Symfony on FrankenPHP). No login code: internal network only. ---
+  hello-migrate:
+    build: { context: services/hello, target: prod, additional_contexts: { sdk: sdk/php } }
+    image: personal-hub/hello
+    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
+    environment: &hello-environment
+      APP_SECRET: ${HELLO_APP_SECRET}
+      DATABASE_URL: postgresql://hello:${HELLO_DB_PASSWORD}@database:5432/hello
+      MESSAGE_BROKER_HOST: message-broker
+      MESSAGE_BROKER_DSN: amqp://${MESSAGE_BROKER_USER}:${MESSAGE_BROKER_PASSWORD}@message-broker:5672/%2f/events
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: hello
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+    logging: *logging
+
+  hello:
+    restart: unless-stopped
+    image: personal-hub/hello
+    environment: *hello-environment
+    depends_on:
+      hello-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker and runs the service's scheduled jobs.
+  hello-worker:
+    restart: unless-stopped
+    image: personal-hub/hello
+    command: bin/console messenger:consume outbox scheduler_default --no-interaction
+    environment:
+      <<: *hello-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    depends_on:
+      hello-migrate: { condition: service_completed_successfully }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  # One-off: tests and static analysis against the mounted source (make test / make lint).
+  hello-dev:
+    build: { context: services/hello, target: dev, additional_contexts: { sdk: sdk/php } }
+    image: personal-hub/hello-dev
+    profiles: [tools]
+    user: ${HOST_UID:-1000}:${HOST_GID:-1000}
+    environment:
+      <<: *hello-environment
+      APP_ENV: test
+      COMPOSER_HOME: /tmp/composer
+    volumes:
+      - ./services/hello:/app
+      - ./sdk/php:/sdk
+    depends_on:
+      hello-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
 volumes:
   database:
   message-broker:
