@@ -26,8 +26,8 @@ cd /opt/personal-hub
 
 ## Deploying
 
-1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-hello` and `…-admin` and
-   pushes them to Docker Hub tagged with the commit.
+1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-admin` and
+   `…-contract-tools` and pushes them to Docker Hub tagged with the commit.
 2. `make deploy` on the development machine. It waits for those images, checks the commit out
    on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`, pulls, runs
    `docker compose up -d --wait`, and restarts the containers whose configuration files
@@ -74,7 +74,7 @@ Tokens issued meanwhile stay valid until they expire (an hour).
 If the admin app itself is broken, the data is reachable directly:
 
 ```sh
-docker compose exec database psql -U postgres -d hello
+docker compose exec database psql -U postgres -d <service>
 ```
 
 ## Keeping secrets out of git
@@ -83,6 +83,14 @@ Three checks stop a secret before it becomes public: the gitleaks pre-commit hoo
 development machine (`bin/setup` turns it on), and on GitHub secret scanning with push
 protection, which refuses a push that contains a known kind of token. Secrets live only in
 the git-ignored `.env` files and in the repository's Actions secret `DOCKERHUB_TOKEN`.
+
+## Services
+
+A service is deployed from its own repository (`make deploy` there): its CI builds its image,
+the deploy copies its `compose.yaml` to `/opt/services/<name>/`, creates its database and
+broker user once (`bin/add-service`, settings in `/opt/services/<name>/.env`), starts it on
+the platform's network and runs `bin/compose-schema`. In that folder, `docker compose ps`,
+`logs` and `restart` work as for the platform.
 
 ## A new setting
 

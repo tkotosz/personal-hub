@@ -1,0 +1,9 @@
+{
+  "name": "fixture-subgraph",
+  "private": true,
+  "type": "module",
+  "description": "A tiny subgraph for personal-hub's own end-to-end check",
+  "dependencies": {
+    "graphql": "17.1.0"
+  }
+}

@@ -1,7 +1,5 @@
 // Shared steps for the end-to-end tests.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 export const env = process.env;
@@ -33,50 +31,21 @@ export async function logIn(context) {
   return admin;
 }
 
-export async function waitFor(timeoutMs, check) {
+/** The access token the admin app stored after logging in. */
+export async function tokenOf(page) {
+  const stored = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('oidc.user:'))?.[1]);
+  return JSON.parse(stored).access_token;
+}
+
+/**
+ * Polls `ask` until it returns something other than undefined; the gateways pick up a newly
+ * composed schema within 10 seconds, so a test right after composing waits for it.
+ */
+export async function eventually(ask, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await check()) return;
+  for (;;) {
+    const value = await ask();
+    if (value !== undefined || Date.now() > deadline) return value;
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error(`not true within ${timeoutMs / 1000}s`);
-}
-
-/** Runs a registered public operation (by its file name) through gateway-public, without login. */
-export async function publicOperation(context, name, variables = {}) {
-  const text = readFileSync(`/operations/${name}.graphql`);
-  const documentId = `sha256:${createHash('sha256').update(text).digest('hex')}`;
-  const response = await context.request.post(`https://${env.API_HOST}/graphql`, { data: { documentId, variables } });
-  return { status: response.status(), body: await response.json() };
-}
-
-/** A durable queue bound to the events exchange, read through the broker's management API. */
-export async function eventQueue(t, routingKey) {
-  const api = 'http://127.0.0.1:15672/api';
-  const authorization = `Basic ${Buffer.from(`${env.MESSAGE_BROKER_USER}:${env.MESSAGE_BROKER_PASSWORD}`).toString('base64')}`;
-  const name = `e2e-${Date.now()}`;
-  const call = (method, path, body) =>
-    fetch(`${api}${path}`, { method, headers: { authorization, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
-  assert.ok((await call('PUT', `/queues/%2f/${name}`, { durable: true })).ok, 'queue created');
-  assert.ok((await call('POST', `/bindings/%2f/e/events/q/${name}`, { routing_key: routingKey })).ok, 'queue bound');
-  t.after(() => call('DELETE', `/queues/%2f/${name}`));
-  return {
-    /** The CloudEvents in the queue so far (taken off the queue). */
-    async take() {
-      const response = await call('POST', `/queues/%2f/${name}/get`, { count: 50, ackmode: 'ack_requeue_false', encoding: 'auto' });
-      return (await response.json()).map((message) => JSON.parse(message.payload));
-    },
-  };
-}
-
-/** The service names and span names in a trace, read from Tempo through Grafana. */
-export async function readTrace(context, traceId) {
-  const response = await context.request.get(`https://${env.GRAFANA_HOST}/api/datasources/proxy/uid/tempo/api/traces/${traceId}`, {
-    headers: { accept: 'application/json' },
-  });
-  if (!response.ok()) return { services: [], spans: [] };
-  const batches = JSON.parse(await response.text()).batches ?? [];
-  const services = batches.flatMap((b) => b.resource.attributes.filter((a) => a.key === 'service.name').map((a) => a.value.stringValue));
-  const spans = batches.flatMap((b) => (b.scopeSpans ?? []).flatMap((s) => s.spans.map((span) => span.name)));
-  return { services: [...new Set(services)], spans };
 }

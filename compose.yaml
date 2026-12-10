@@ -52,7 +52,6 @@ services:
     environment:
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
-      HELLO_DB_PASSWORD: ${HELLO_DB_PASSWORD}
     command: postgres -c shared_buffers=128MB
     volumes:
       - database:/var/lib/postgresql
@@ -151,77 +150,6 @@ services:
       traefik.http.services.grafana.loadbalancer.server.port: "3000"
     logging: *logging
 
-  # --- hello: the example service (Symfony on FrankenPHP). No login code: internal network only. ---
-  hello-migrate:
-    build: { context: services/hello, target: prod, additional_contexts: { sdk: sdk/php } }
-    image: ${IMAGE_NAME_PREFIX:-personal-hub/}hello:${IMAGE_TAG:-latest}
-    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
-    environment: &hello-environment
-      APP_SECRET: ${HELLO_APP_SECRET}
-      DATABASE_URL: postgresql://hello:${HELLO_DB_PASSWORD}@database:5432/hello
-      MESSAGE_BROKER_HOST: message-broker
-      MESSAGE_BROKER_DSN: amqp://${MESSAGE_BROKER_USER}:${MESSAGE_BROKER_PASSWORD}@message-broker:5672/%2f/events
-      OTEL_PHP_AUTOLOAD_ENABLED: "true"
-      OTEL_SERVICE_NAME: hello
-      OTEL_TRACES_EXPORTER: otlp
-      OTEL_METRICS_EXPORTER: none
-      OTEL_LOGS_EXPORTER: none
-      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
-      OTEL_PROPAGATORS: tracecontext
-    healthcheck: { disable: true }
-    depends_on:
-      database: { condition: service_healthy }
-      # setup-transports declares the events exchange on the broker.
-      message-broker: { condition: service_healthy }
-    logging: *logging
-
-  hello:
-    restart: unless-stopped
-    image: ${IMAGE_NAME_PREFIX:-personal-hub/}hello:${IMAGE_TAG:-latest}
-    environment: *hello-environment
-    # Announces its GraphQL endpoints to bin/compose-schema.
-    labels:
-      personal-hub.metrics: "8080"
-      personal-hub.subgraph: hello
-      personal-hub.subgraph.admin: http://hello:8080/graphql/admin
-      personal-hub.subgraph.public: http://hello:8080/graphql/public
-    depends_on:
-      hello-migrate: { condition: service_completed_successfully }
-    logging: *logging
-
-  # Sends outbox events to the broker and runs the service's scheduled jobs.
-  hello-worker:
-    restart: unless-stopped
-    image: ${IMAGE_NAME_PREFIX:-personal-hub/}hello:${IMAGE_TAG:-latest}
-    command: bin/console messenger:consume outbox scheduler_default --no-interaction
-    environment:
-      <<: *hello-environment
-      # A long-running worker exports each span as it ends (batches would wait for the next one).
-      OTEL_PHP_TRACES_PROCESSOR: simple
-    healthcheck: { disable: true }
-    depends_on:
-      hello-migrate: { condition: service_completed_successfully }
-      message-broker: { condition: service_healthy }
-    logging: *logging
-
-  # One-off: tests and static analysis against the mounted source (make test / make lint).
-  hello-dev:
-    build: { context: services/hello, target: dev, additional_contexts: { sdk: sdk/php } }
-    image: personal-hub/hello-dev
-    profiles: [tools]
-    user: ${HOST_UID:-1000}:${HOST_GID:-1000}
-    environment:
-      <<: *hello-environment
-      APP_ENV: test
-      COMPOSER_HOME: /tmp/composer
-    volumes:
-      - ./services/hello:/app
-      - ./sdk/php:/sdk
-    depends_on:
-      hello-migrate: { condition: service_completed_successfully }
-    logging: *logging
-
   # --- GraphQL gateways (Hive Gateway). Both read the composed supergraph committed in git. ---
   # The one door to private data: checks the login token. The proxy routes /graphql on each
   # app's address straight here (same origin as the app, so no CORS).
@@ -306,6 +234,18 @@ services:
     user: ${HOST_UID:-1000}:${HOST_GID:-1000}
     logging: *logging
 
+  # Only during the end-to-end check (make e2e): a tiny subgraph, so the platform is tested
+  # without any real service.
+  fixture-subgraph:
+    build: tests/fixture-subgraph
+    image: personal-hub/fixture-subgraph
+    profiles: [tools]
+    labels:
+      personal-hub.subgraph: fixture
+      personal-hub.subgraph.admin: http://fixture-subgraph:4000/graphql/admin
+      personal-hub.subgraph.public: http://fixture-subgraph:4000/graphql/public
+    logging: *logging
+
   # One-off: browser end-to-end check (make e2e). Uses the host network to reach *.localhost.
   e2e:
     build: tests/e2e
@@ -324,10 +264,6 @@ services:
       ADMIN_HOST: ${ADMIN_HOST}
       API_HOST: ${API_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
-      MESSAGE_BROKER_USER: ${MESSAGE_BROKER_USER}
-      MESSAGE_BROKER_PASSWORD: ${MESSAGE_BROKER_PASSWORD}
-    volumes:
-      - ./platform/gateways/public/operations:/operations:ro
     logging: *logging
 
 volumes:

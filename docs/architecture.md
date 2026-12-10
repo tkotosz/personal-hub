@@ -9,8 +9,9 @@ A small personal platform: private apps behind one login, plus public data where
 wants it, run with Docker Compose on one server. Apps are added over time as independent
 services; adding one changes no existing service.
 
-The repository holds the platform and one example service, `hello`, that exercises every
-path a real service uses.
+The repository holds only the platform. Services live in their own repositories, are
+built into their own images, and join the platform without changes here (section 8). The
+example service, `hello`, is `tkotosz/personal-hub-hello`: the template for real ones.
 
 ## 2. Principles
 
@@ -41,7 +42,7 @@ path a real service uses.
                                                    │
  internal network only ────────────────────────────┼──────────────────────────────
                                                    ▼
-                       services (hello, later apps): /graphql/admin, /graphql/public
+          services (each from its own repository): /graphql/admin, /graphql/public
                           │                    │
                     database (PostgreSQL)   <service>-worker ──► message-broker (RabbitMQ)
                     one database per service      (outbox → events exchange)
@@ -142,10 +143,10 @@ What every service provides (checked by `make contract-verify` where marked ✓)
    starts.
 9. **No login code** (section 5).
 
-PHP services get what no maintained library offers from `sdk/php` (a Composer path
-package): the federation layer and the GraphQL endpoint, CloudEvents on Symfony Messenger
-(outbox, forwarding to the broker, plain CloudEvents JSON), purging of soft-deleted data,
-correlation ids and log fields. Everything else comes from Symfony and maintained libraries.
+What a PHP service needs and no maintained library offers (the federation layer and the
+GraphQL endpoint, CloudEvents on Symfony Messenger with the outbox, purging of soft-deleted
+data, correlation ids and log fields) lives for now in the hello repository (`sdk/php`); it
+becomes separate packages when the first real service needs it.
 
 ## 8. Adding a service
 
@@ -232,13 +233,13 @@ compose.yaml, compose.production.yaml, Makefile, bin/, .env.example
 infra/            proxy, database init, message broker, telemetry collector, Grafana
 platform/
   identity/       Dex configuration
-  gateways/       admin and public gateway configs, composed supergraphs, subgraph list,
+  gateways/       admin and public gateway configs, the no-services placeholder schema,
                   registered public operations
-contract/         GraphQL conventions, events, composed schema snapshots, contract tools
-sdk/php/          the shared PHP package
-services/<name>/  one folder per service (hello)
-frontends/admin/  the admin app
-tests/e2e/        the browser end-to-end check
+contract/         GraphQL conventions, events, contract tools (compose, verify)
+frontends/admin/  the admin app (every service's screens)
+tests/e2e/        the browser end-to-end check of the platform
+tests/fixture-subgraph/  a tiny subgraph used only by that check
+var/supergraph/   the composed supergraphs (git-ignored, written by bin/compose-schema)
 docs/             this document; operations.md: running the production server
 ```
 
