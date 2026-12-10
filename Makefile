@@ -5,10 +5,8 @@ RUN := docker compose run --rm --no-TTY
 # Runs an npm script in one Node project folder: $(call npm,<folder>,<script>)
 npm = docker run --rm -u $(HOST_UID):$(HOST_GID) -e npm_config_cache=/tmp/npm -v $(CURDIR)/$(1):/app -w /app node:26.15.0-alpine sh -c 'npm ci -s --no-audit --no-fund && npm run -s $(2)'
 NODE_PROJECTS := contract/tools frontends/admin
-# The shared PHP package is tested in the hello-dev image (same PHP and extensions).
-SDK := docker run --rm -u $(HOST_UID):$(HOST_GID) -e COMPOSER_HOME=/tmp/composer -v $(CURDIR)/sdk/php:/sdk -w /sdk personal-hub/hello-dev sh -c
 
-.PHONY: setup up down logs ps test lint compose-schema contract-verify e2e server-env deploy grafana-push
+.PHONY: setup up down logs ps lint compose-schema contract-verify e2e server-env deploy grafana-push
 
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
@@ -25,13 +23,7 @@ logs: ## Follow the logs of all containers
 ps:
 	docker compose ps
 
-test: ## Run every test suite (service tests use the running database)
-	$(SDK) 'composer install -q --no-progress && vendor/bin/phpunit'
-	$(RUN) hello-dev sh -c 'composer install -q --no-progress && vendor/bin/phpunit'
-
-lint: ## Static analysis: PHPStan and TypeScript
-	$(SDK) 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=512M'
-	$(RUN) hello-dev sh -c 'composer install -q --no-progress && vendor/bin/phpstan analyse --no-progress --memory-limit=512M'
+lint: ## Static analysis: TypeScript (services have their own checks in their repositories)
 	$(foreach project,$(NODE_PROJECTS),$(call npm,$(project),lint) &&) true
 
 compose-schema: ## Compose the gateways' supergraphs from the running services (var/supergraph/)
@@ -42,10 +34,12 @@ contract-verify: ## Check every running service against the contract
 	docker compose build -q contract-tools
 	bin/compose-schema verify
 
-e2e: ## Browser check: log in, publish a greeting, read it publicly, find its events and one trace
+e2e: ## Browser check of the platform, with a tiny fixture subgraph (plus hello's screens if hello runs)
 	docker compose build -q contract-tools
+	docker compose --profile tools up -d --build --wait fixture-subgraph
 	bin/compose-schema
-	$(RUN) --build e2e
+	$(RUN) --build e2e; status=$$?; \
+	docker compose --profile tools rm -sf fixture-subgraph >/dev/null; bin/compose-schema >/dev/null; exit $$status
 
 # --- Production (docs/operations.md); values come from the git-ignored .env.production ---
 

@@ -17,8 +17,6 @@ if [ ! -f .env ]; then
     -e "s|^DATABASE_PASSWORD=.*|DATABASE_PASSWORD=$(secret)|" \
     -e "s|^IDENTITY_DB_PASSWORD=.*|IDENTITY_DB_PASSWORD=$(secret)|" \
     -e "s|^IDENTITY_SESSION_KEY=.*|IDENTITY_SESSION_KEY=$(openssl rand -hex 16)|" \
-    -e "s|^HELLO_DB_PASSWORD=.*|HELLO_DB_PASSWORD=$(secret)|" \
-    -e "s|^HELLO_APP_SECRET=.*|HELLO_APP_SECRET=$(secret)|" \
     -e "s|^MESSAGE_BROKER_PASSWORD=.*|MESSAGE_BROKER_PASSWORD=$(secret)|" \
     .env.example > .env
   echo "Created .env. Admin login: $(grep '^ADMIN_EMAIL=' .env | cut -d= -f2) / $password (also in .env)"

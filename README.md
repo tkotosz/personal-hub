@@ -1,7 +1,8 @@
 # personal-hub
 
 A small personal platform: private apps behind one login, plus public data where an app
-wants it, on Docker Compose. It holds the platform and one example service, `hello`.
+wants it, on Docker Compose. This repository is the platform; services live in their own
+repositories (the example: [personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)).
 
 How it fits together, and the rules every service follows: [docs/architecture.md](docs/architecture.md).
 
@@ -20,7 +21,6 @@ Then open https://admin.localhost and log in with `ADMIN_EMAIL` / `ADMIN_PASSWOR
 ## Checks
 
 ```sh
-make test              # PHPUnit
 make lint              # PHPStan, TypeScript
 make contract-verify   # services against the contract, committed schemas
 make e2e               # the whole flow in a real browser

@@ -15,4 +15,4 @@ SQL
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" -c 'REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;'
 create identity "$IDENTITY_DB_PASSWORD"
-create hello "$HELLO_DB_PASSWORD"
+# Services get theirs with bin/add-service.
