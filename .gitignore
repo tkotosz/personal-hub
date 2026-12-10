@@ -1,0 +1,15 @@
+# Local secrets and settings
+.env
+.env.*
+!.env.example
+*.local.*
+
+# Generated local TLS certificates
+infra/proxy/certs/
+
+# Runtime data and build output
+data/
+var/
+vendor/
+node_modules/
+dist/

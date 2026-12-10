@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Blocks commits that contain secrets. Enabled by bin/setup (git config core.hooksPath .githooks).
+exec docker run --rm -v "$(git rev-parse --show-toplevel)":/repo -w /repo zricethezav/gitleaks:v8.30.1 \
+  git --staged --redact --no-banner --config /repo/.gitleaks.toml /repo

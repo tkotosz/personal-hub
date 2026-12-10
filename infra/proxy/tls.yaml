@@ -1,0 +1,5 @@
+# Local certificate created by bin/setup (mkcert). Production uses Let's Encrypt instead.
+tls:
+  certificates:
+    - certFile: /certs/local.pem
+      keyFile: /certs/local-key.pem

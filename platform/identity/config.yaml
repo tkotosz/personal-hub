@@ -1,0 +1,53 @@
+{{- /* Rendered by the Dex image with gomplate: values come from the environment. */ -}}
+issuer: https://{{ .Env.AUTH_HOST }}/dex
+
+storage:
+  type: postgres
+  config:
+    host: database
+    port: 5432
+    database: identity
+    user: identity
+    password: {{ .Env.IDENTITY_DB_PASSWORD }}
+    ssl:
+      mode: disable
+
+web:
+  http: 0.0.0.0:5556
+  # The admin app calls the token endpoint from the browser.
+  allowedOrigins:
+    - https://{{ .Env.ADMIN_HOST }}
+
+telemetry:
+  http: 0.0.0.0:5558
+
+logger:
+  level: info
+  format: json
+
+oauth2:
+  skipApprovalScreen: true
+  grantTypes:
+    - authorization_code
+    - refresh_token
+
+expiry:
+  idTokens: 1h
+
+# Every app that may call gateway-admin is a client here; its id is the token's audience,
+# and gateway-admin lists the accepted ones.
+staticClients:
+  # Browser admin app: public client (no secret), Authorization Code + PKCE.
+  - id: admin
+    name: Admin
+    public: true
+    redirectURIs:
+      - https://{{ .Env.ADMIN_HOST }}/callback
+
+# Static login. Google is added as a connector once the domain exists.
+enablePasswordDB: true
+staticPasswords:
+  - email: {{ .Env.ADMIN_EMAIL }}
+    hashFromEnv: ADMIN_PASSWORD_HASH
+    username: admin
+    userID: 00000000-0000-7000-8000-000000000001
