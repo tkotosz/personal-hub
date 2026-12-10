@@ -29,7 +29,10 @@ cd /opt/personal-hub
 1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-hello` and `…-admin` and
    pushes them to Docker Hub tagged with the commit.
 2. `make deploy` on the development machine. It waits for those images, checks the commit out
-   on the server, sets `IMAGE_TAG`, pulls, and runs `docker compose up -d --wait`.
+   on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`, pulls, runs
+   `docker compose up -d --wait`, and restarts the containers whose configuration files
+   (Dex, gateways, collector, broker) changed since the previous deploy, because Compose
+   does not notice a changed file that a container mounts.
 
 A schema change also needs `make compose-schema` locally and the composed files committed
 before merging (the gateways read them from the checkout). Dashboard or alert changes in
@@ -79,6 +82,13 @@ Three checks stop a secret before it becomes public: the gitleaks pre-commit hoo
 development machine (`bin/setup` turns it on), and on GitHub secret scanning with push
 protection, which refuses a push that contains a known kind of token. Secrets live only in
 the git-ignored `.env` files and in the repository's Actions secret `DOCKERHUB_TOKEN`.
+
+## A new setting
+
+`bin/server-env` never overwrites the server's `.env`. When a change adds a variable to
+`.env.example`, add it to `/opt/personal-hub/.env` on the server by hand before deploying
+that change (generate secrets there, for example `openssl rand -hex 16`), and to the local
+`.env` of every development machine.
 
 ## Changing a secret
 

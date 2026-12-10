@@ -92,6 +92,9 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH}
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
+      # Login sessions (experimental in Dex 2.46): see the sessions block in the config.
+      DEX_SESSIONS_ENABLED: "true"
+      IDENTITY_SESSION_KEY: ${IDENTITY_SESSION_KEY}
     volumes:
       - ./platform/identity/config.yaml:/etc/dex/config.yaml:ro
     depends_on:

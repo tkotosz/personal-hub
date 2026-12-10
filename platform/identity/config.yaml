@@ -25,6 +25,17 @@ logger:
   level: info
   format: json
 
+# Login sessions (Dex's experimental feature, switched on by DEX_SESSIONS_ENABLED in Compose):
+# Dex remembers who logged in with an encrypted cookie, so an app can get tokens again
+# without a login screen (prompt=none), for example in a new browser tab.
+sessions:
+  cookieName: dex_session
+  absoluteLifetime: 720h        # 30 days at most
+  validIfNotUsedFor: 168h       # 7 days without use
+  rememberMeCheckedByDefault: true   # the cookie survives a browser restart
+  cookieEncryptionKey: {{ .Env.IDENTITY_SESSION_KEY }}
+  ssoSharedWithDefault: all     # one login for every app of the platform
+
 oauth2:
   skipApprovalScreen: true
   grantTypes:
@@ -43,6 +54,9 @@ staticClients:
     public: true
     redirectURIs:
       - https://{{ .Env.ADMIN_HOST }}/callback
+    # Where Dex may send the browser after logging out.
+    postLogoutRedirectURIs:
+      - https://{{ .Env.ADMIN_HOST }}/
 
 # Static login. Google is added as a connector once the domain exists.
 enablePasswordDB: true
