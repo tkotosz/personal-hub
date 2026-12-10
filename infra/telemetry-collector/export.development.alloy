@@ -1,0 +1,6 @@
+// Local: send everything to the grafana container (OTLP_ENDPOINT), no login.
+otelcol.exporter.otlphttp "default" {
+  client {
+    endpoint = sys.env("OTLP_ENDPOINT")
+  }
+}
