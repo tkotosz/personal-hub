@@ -139,7 +139,8 @@ correlation ids and log fields. Everything else comes from Symfony and maintaine
    `.env.example`, `bin/setup` and the `database` container's environment. (An existing database volume needs the role created by
    hand, or the volume recreated.)
 2. A service meeting the contract (section 7), with `-migrate` and `-worker` containers in
-   `compose.yaml` and a scrape target in `infra/telemetry-collector/config.alloy`.
+   `compose.yaml` (`-migrate` waits for a healthy database and message broker: it also
+   declares the service's exchange) and a scrape target in `infra/telemetry-collector/config.alloy`.
 3. Listed in `platform/gateways/subgraphs.json`; `make compose-schema`; restart the gateways;
    commit the composed schemas.
 4. Its screens in the admin app, or its own frontend: a container serving its files, a
