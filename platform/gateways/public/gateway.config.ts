@@ -1,6 +1,7 @@
-// gateway-public: anyone can call it at api.<domain>/graphql, without login. Only registered
-// (persisted) operations run; introspection is off; depth, size and cost are limited.
-// Rate limiting happens at the proxy.
+// gateway-public: anyone can call it at api.<domain>/graphql, without login. In production
+// only registered (persisted) operations run and introspection is off; locally
+// (PUBLIC_API_OPEN=true) query text and introspection are allowed too, for writing new
+// public queries. Depth, size and cost are limited; rate limiting happens at the proxy.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +22,7 @@ function loadPersistedDocuments(root: string): Map<string, string> {
   return documents;
 }
 
+const open = process.env.PUBLIC_API_OPEN === 'true';
 const documents = loadPersistedDocuments('/persisted-documents');
 console.log(JSON.stringify({ level: 'info', msg: `loaded ${documents.size} persisted documents` }));
 
@@ -32,9 +34,9 @@ export const gatewayConfig = defineConfig({
   graphiql: false,
   persistedDocuments: {
     getPersistedOperation: (id: string) => documents.get(id.replace(/^sha256:/, '')) ?? null,
-    allowArbitraryDocuments: false,
+    allowArbitraryDocuments: open,
   },
-  disableIntrospection: {},
+  disableIntrospection: !open,
   maxDepth: 10,
   maxTokens: 1000,
   demandControl: { maxCost: 5000, listSize: 100 },

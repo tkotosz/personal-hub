@@ -247,6 +247,9 @@ services:
     environment:
       OTEL_SERVICE_NAME: gateway-public
       LOG_JSON: "1"
+      # Locally also query text and introspection, for writing public queries;
+      # compose.production.yaml switches this off.
+      PUBLIC_API_OPEN: "true"
     volumes:
       - ./platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./platform/gateways/public/supergraph.graphql:/gateway/supergraph.graphql:ro

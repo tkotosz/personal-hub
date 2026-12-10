@@ -44,8 +44,9 @@ The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admi
 - Soft-deletable data gets a restore mutation, a `Purger` and the `*.restored` / `*.purged`
   events.
 - Adding a service: follow "Adding a service" in the architecture document.
-- Adding a public operation: put the `.graphql` file in `platform/gateways/public/operations/`
-  and restart gateway-public; only registered operations run.
+- Adding a public operation: write and try it against `https://api.localhost/graphql` (open
+  locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
+  gateway-public; in production only registered operations run.
 - An nginx `add_header` inside a `location` drops the server-level ones: frontends include
   their security headers in every location.
 - Metrics follow the `<service>_…` names the dashboards in `infra/grafana/` query.

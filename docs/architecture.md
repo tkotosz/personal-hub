@@ -108,7 +108,10 @@ Production adds Google as a Dex connector once the platform has its domain.
 - `make contract-verify` checks every service against the contract and fails while a fresh
   composition differs from the committed schema.
 - Public operations are registered as files in `platform/gateways/public/operations/`; a
-  client sends the sha256 of the file's bytes as `documentId`. Anything else is refused.
+  client sends the sha256 of the file's bytes as `documentId`. In production anything else
+  is refused and introspection is off. Locally gateway-public also accepts query text and
+  introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
+  client against `api.localhost` before they are saved as files.
 - Naming, lists, mutations and payloads follow `contract/graphql-conventions.md`.
 
 ## 7. The service contract
