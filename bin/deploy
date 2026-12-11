@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 . ./.env.production
-ssh_() { ssh -i "$HOME/.ssh/personal-hub-deploy" -o IdentitiesOnly=yes "deploy@$DROPLET_IP" "$@"; }
+ssh_() { ssh -i "$HOME/.ssh/personal-hub-deploy" -o IdentitiesOnly=yes "deploy@$SERVER_IP" "$@"; }
 
 git fetch -q origin main
 commit=$(git rev-parse origin/main)

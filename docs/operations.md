@@ -4,7 +4,7 @@ How the production server is run. Design decisions are in [architecture.md](arch
 
 ## The server
 
-- One droplet; the platform lives in `/opt/personal-hub`, a clone of this repository with the
+- One server; the platform lives in `/opt/personal-hub`, a clone of this repository with the
   deployed commit checked out.
 - SSH only as `deploy`, with a key; root login and passwords are off. The `deploy` user is in
   the `docker` group and may use `sudo`.
@@ -14,8 +14,11 @@ How the production server is run. Design decisions are in [architecture.md](arch
 - `/opt/personal-hub/.env` holds the production settings and secrets. It names both Compose
   files (`COMPOSE_FILE=compose.yaml:compose.production.yaml`), so plain `docker compose …`
   in that folder works. It is created once by `bin/server-env` and edited only on the server.
-- The firewall lets in 22, 80 (redirects to HTTPS) and 443. The proxy gets one wildcard
-  certificate from Let's Encrypt through the Cloudflare DNS challenge and renews it itself.
+- The server's own firewall (`ufw`) lets in 22, 80 (redirects to HTTPS) and 443. Docker
+  bypasses `ufw` for the ports it publishes, so production publishes only the proxy's 80 and
+  443.
+- The proxy gets one wildcard certificate from Let's Encrypt through the Cloudflare DNS
+  challenge and renews it itself.
 - Unattended upgrades install Ubuntu's security updates. Docker's packages are held at their
   installed versions (`apt-mark showhold`); upgrade them deliberately.
 
