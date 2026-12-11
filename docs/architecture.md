@@ -144,10 +144,13 @@ What every service provides (checked by `make contract-verify` where marked ✓)
    starts.
 9. **No login code** (section 5).
 
-What a PHP service needs and no maintained library offers (the federation layer and the
-GraphQL endpoint, CloudEvents on Symfony Messenger with the outbox, purging of soft-deleted
-data, correlation ids and log fields) lives for now in the hello repository (`sdk/php`); it
-becomes separate packages when the first real service needs it.
+What a PHP service needs and no maintained library offers comes from three packages:
+`tkotosz/graphql-federation` (a schema-first Federation v2 subgraph with an explicit resolver
+map), `tkotosz/cloudevents-outbox` (CloudEvents through the transactional outbox, with a Symfony
+Messenger adapter and the trace context), and `tkotosz/personal-hub-sdk` (the platform's
+conventions: list paging, purging soft-deleted data, the correlation id, log fields). Each
+works without Symfony, so a service built with another framework (Turnout) uses them too;
+hello shows the Symfony wiring.
 
 ## 8. Adding a service
 
