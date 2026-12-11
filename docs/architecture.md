@@ -44,8 +44,8 @@ example service, `hello`, is `tkotosz/personal-hub-hello`: the template for real
                                                    ▼
           services (each from its own repository): /graphql/admin, /graphql/public
                           │                    │
-                    database (PostgreSQL)   <service>-worker ──► message-broker (RabbitMQ)
-                    one database per service      (outbox → events exchange)
+                    database (PostgreSQL)   message-broker (RabbitMQ)
+                    one database per service   the events exchange
 
  telemetry-collector (Alloy) gathers logs, metrics and traces from every container
  and sends them to Grafana (local: the grafana container; production: Grafana Cloud).
@@ -66,7 +66,7 @@ one-off containers that never start with `make up`.
 | gateway-admin | Hive Gateway | The one door to private data: checks the login token, then runs the query across the services' admin subgraphs. |
 | gateway-public | Hive Gateway | Public data without login: registered operations only, introspection off, depth and cost limits; the proxy rate-limits it. |
 | admin | nginx | Serves the admin app's built files, nothing else. |
-| `<service>`, `<service>-migrate`, `<service>-worker` | one image per service | The service's HTTP API; its migrations, run once before it starts; its worker sending outbox events to the broker and running scheduled jobs. |
+| `<service>`, `<service>-migrate`, `<service>-worker` | one image per service | The service's HTTP API; its migrations, run once before it starts; its worker, if it has background work (scheduled jobs, consuming events). |
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
 | grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
 | contract-tools (`tools`) | Node | Composes the supergraphs and checks services against the contract. |
@@ -134,8 +134,8 @@ What every service provides (checked by `make contract-verify` where marked ✓)
 1. ✓ **Admin GraphQL** at `/graphql/admin`: full data and mutations; a federation subgraph.
 2. ✓ **Public GraphQL** at `/graphql/public`, optional: published read model only, separate
    types; a federation subgraph.
-3. **Events:** CloudEvents on the `events` exchange, written through a transactional outbox;
-   consumers are idempotent (`contract/events.md`).
+3. **Events:** CloudEvents on the `events` exchange; consumers are idempotent
+   (`contract/events.md`).
 4. ✓ `GET /health`: liveness and dependency status.
 5. ✓ `GET /metrics`: Prometheus text, metric names `<service>_…`.
 6. **Logs:** JSON to stdout with `service`, `level`, `correlationId`, `traceId`.
@@ -198,8 +198,9 @@ becomes separate packages when the first real service needs it.
   `traceparent`) through gateway-admin and the service to the worker's publish to the
   broker.
 - Dashboards (platform overview, one service dashboard with a service picker) and alert
-  rules (container not answering, outbox not draining, failed messages) are code in
-  `infra/grafana/`; the local Grafana loads them at start.
+  rules (container not answering, outbox not draining for a service that has one, failed
+  messages, backup missing) are code in `infra/grafana/`; the local Grafana loads them at
+  start.
 
 ## 12. Security
 

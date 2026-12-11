@@ -43,8 +43,8 @@ The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admi
 - Services and frontends never import each other's code.
 - Services carry no UI hints. A frontend need is solved in the frontend.
 - Public data is a separate read model and a separate schema; never filter the admin types.
-- Every change a service makes that others may care about is an event dispatched to the
-  `outbox` transport, in the same transaction. Consumers are idempotent.
+- Every change a service makes that others may care about is announced as an event on the
+  `events` exchange (`contract/events.md`). Consumers are idempotent.
 - Soft-deletable data gets a restore mutation, a `Purger` and the `*.restored` / `*.purged`
   events.
 - Adding a service: follow "Adding a service" in the architecture document.
