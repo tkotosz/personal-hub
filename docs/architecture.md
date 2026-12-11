@@ -70,6 +70,7 @@ one-off containers that never start with `make up`.
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
 | grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
 | contract-tools (`tools`) | Node | Composes the supergraphs and checks services against the contract. |
+| backup (production) | PostgreSQL tools, age, rclone | Nightly: every database and the settings files, encrypted, to an R2 bucket (docs/operations.md). |
 | e2e (`tools`) | Playwright | The browser end-to-end check. |
 
 ## 5. Login

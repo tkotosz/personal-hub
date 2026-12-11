@@ -11,7 +11,7 @@ git fetch -q origin main
 commit=$(git rev-parse origin/main)
 echo "Deploying $(git log -1 --format='%h %s' "$commit")"
 
-for image in admin contract-tools; do
+for image in admin contract-tools backup; do
   tries=0
   until curl -sf -o /dev/null "https://hub.docker.com/v2/repositories/tkotosz/personal-hub-$image/tags/$commit"; do
     tries=$((tries + 1))

@@ -77,5 +77,32 @@ services:
       traefik.http.middlewares.admin-api-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.admin-api-rate-limit.ratelimit.burst: "50"
 
+  # Nightly backup of every database and the settings files, encrypted, to the R2 bucket
+  # (platform/backup/backup.sh; restoring: docs/operations.md). Production only.
+  backup:
+    restart: unless-stopped
+    image: ${IMAGE_NAME_PREFIX}backup:${IMAGE_TAG}
+    environment:
+      PGHOST: database
+      PGUSER: postgres
+      PGPASSWORD: ${DATABASE_PASSWORD}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT}
+      BACKUP_TARGET: r2:personal-hub-backups
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ENDPOINT: ${BACKUP_S3_ENDPOINT}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY}
+      # The token may write objects into this one bucket only, not check or create buckets.
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+    volumes:
+      - ./.env:/settings/personal-hub.env:ro
+      - /opt/services:/settings/services:ro
+    depends_on:
+      database: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
 volumes:
   letsencrypt:
