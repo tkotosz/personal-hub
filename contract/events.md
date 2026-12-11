@@ -28,16 +28,15 @@ on the RabbitMQ topic exchange `events`.
 
 ## Producing
 
-Dispatch the event to the service's `outbox` transport (stored in the service's database, in
-the same transaction as the change). The service's worker (`<service>-worker`) sends it to
-the `events` exchange: plain CloudEvents JSON, routing key = type, `traceparent` header.
-Publishers declare the `events` exchange (topic, durable) on connect.
+How a service gets its events onto the `events` exchange is up to the service. On the
+exchange every event is plain CloudEvents JSON, with routing key = type and the
+`traceparent` header. Publishers declare the `events` exchange (topic, durable) on connect.
 
 ## Consuming
 
 - One durable queue per consumer, named after it, bound to the patterns it needs
   (for example `*.*.published`).
-- Delivery is at least once: a worker can resend after a crash. Consumers are idempotent;
+- Delivery is at least once: a publisher can resend after a crash. Consumers are idempotent;
   deduplicate by event `id` where a repeat would matter.
 - Acknowledge only after the work is done.
 
