@@ -5,7 +5,7 @@
 # copied to BACKUP_TARGET with rclone.
 #
 #   backup.sh        every day at 03:30 UTC (after the daily purge), forever: the container's job
-#   backup.sh now    once, then exit
+#   backup.sh now    once, then exit; on the server: docker compose exec backup backup.sh now
 #
 # Settings (environment): PGHOST, PGUSER, PGPASSWORD (the database superuser),
 # BACKUP_AGE_RECIPIENT, BACKUP_TARGET (an rclone destination, for example
@@ -13,7 +13,14 @@
 set -eu
 
 log() {
-  printf '{"time":"%s","level":"%s","msg":"%s"%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "${3:-}"
+  line=$(printf '{"time":"%s","level":"%s","msg":"%s"%s}' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "${3:-}")
+  echo "$line"
+  # Run by `docker compose exec`, this output goes to the terminal only; the line is also
+  # written to the container's main process, so it reaches the container's log (and the
+  # "Backup missing" alert). Run by the daily loop, both are the same and it is written once.
+  if [ "$(readlink /proc/$$/fd/1)" != "$(readlink /proc/1/fd/1)" ] && [ -w /proc/1/fd/1 ]; then
+    echo "$line" > /proc/1/fd/1
+  fi
 }
 
 backup_once() {

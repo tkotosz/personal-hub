@@ -98,8 +98,10 @@ as `personal-hub-<date and time>.tar.age`.
   being deleted or overwritten before that, also by the server's token (it may write objects
   but not change bucket rules).
 - Each upload logs one line, `"msg":"backup uploaded"`, with the file name, size and the
-  databases. The alert "Backup missing" fires when there has been none for 26 hours.
-- A backup now, for example before a risky change: `docker compose run --rm backup now`.
+  databases. The alert "Backup missing" fires when there has been none for 26 hours; alerts
+  are emailed to `ADMIN_EMAIL` (`make grafana-push` sets the contact point).
+- A backup now, for example before a risky change: `docker compose exec backup backup.sh now`
+  (inside the running container, so its log line counts for the alert).
 - On the development machine, `bin/backup-fetch` lists the backups and
   `bin/backup-fetch latest` (or a file name) downloads and decrypts one into
   `var/backups/<name>/`: `globals.sql` (the roles), one `<database>.dump` per database, and

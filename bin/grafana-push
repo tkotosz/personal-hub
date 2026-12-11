@@ -5,7 +5,10 @@ The repository stays the source of truth: the same files the local Grafana loads
 are written to Grafana Cloud through its HTTP API, replacing what is there. Grafana Cloud's
 data sources have their own ids, so references to the local ones are translated.
 
-Reads GRAFANA_URL and GRAFANA_SERVICE_ACCOUNT_TOKEN from .env.production.
+Alerts are sent by email to ADMIN_EMAIL: a contact point `owner-email`, used by the default
+notification policy. The address lives only in .env.production, not in the repository.
+
+Reads GRAFANA_URL, GRAFANA_SERVICE_ACCOUNT_TOKEN and ADMIN_EMAIL from .env.production.
 """
 
 import json
@@ -95,6 +98,18 @@ def main() -> None:
         body = {'title': group['name'], 'interval': seconds, 'rules': rules}
         path = f'/api/v1/provisioning/folder/{FOLDER["uid"]}/rule-groups/{group["name"]}'
         check(*grafana.call('PUT', path, body), f'alert rules: {group["name"]} ({len(rules)})')
+
+    # Where alerts go: one email contact point, the default for every alert.
+    contact_point = {'uid': 'owner-email', 'name': 'owner-email', 'type': 'email',
+                     'settings': {'addresses': values['ADMIN_EMAIL'], 'singleEmail': True}}
+    status, _ = grafana.call('PUT', '/api/v1/provisioning/contact-points/owner-email', contact_point)
+    if status == 404:
+        status, body = grafana.call('POST', '/api/v1/provisioning/contact-points', contact_point)
+    else:
+        body = None
+    check(status, body, 'contact point owner-email (email to ADMIN_EMAIL)')
+    policy = {'receiver': 'owner-email', 'group_by': ['grafana_folder', 'alertname']}
+    check(*grafana.call('PUT', '/api/v1/provisioning/policies', policy), 'notification policy: everything to owner-email')
 
 
 main()
