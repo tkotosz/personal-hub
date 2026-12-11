@@ -64,3 +64,23 @@ groups:
           summary: Messages ended up in a failed transport
           description: "{{ $labels.service_name }} has failed messages; inspect and retry with messenger:failed:show / messenger:failed:retry."
           dashboardUId: platform-overview
+      - uid: backup-missing
+        title: Backup missing
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: { from: 93600, to: 0 }
+            model: {"refId": "A", "expr": "sum(count_over_time({service_name=\"backup\"} |= \"backup uploaded\" [26h]))", "queryType": "instant", "datasource": {"type": "loki", "uid": "loki"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"lt","params":[1]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        # No log lines at all is the failure this rule is for. Production only: locally there is
+        # no backup container, so the local Grafana shows it firing.
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: No database backup in the last 26 hours
+          description: "The backup container has not logged a successful upload for 26 hours: check `docker compose logs backup` on the server (docs/operations.md)."

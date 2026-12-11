@@ -1,0 +1,35 @@
+#!/usr/bin/env sh
+# Lists the backups in the R2 bucket, or downloads one and decrypts it into var/backups/ on
+# this machine with the private key ~/.config/personal-hub/backup.agekey. Uses the backup
+# image (age, rclone, pg_restore), so nothing needs installing. Reads the bucket's settings
+# from .env.production.
+#
+#   bin/backup-fetch            list the backups, newest last
+#   bin/backup-fetch latest     download and decrypt the newest
+#   bin/backup-fetch <file>     download and decrypt that one (personal-hub-….tar.age)
+set -eu
+cd "$(dirname "$0")/.."
+. ./.env.production
+key="$HOME/.config/personal-hub/backup.agekey"
+
+backup_image() {
+  docker run --rm \
+    -e RCLONE_CONFIG_R2_TYPE=s3 -e RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
+    -e RCLONE_CONFIG_R2_ENDPOINT="$BACKUP_S3_ENDPOINT" \
+    -e RCLONE_CONFIG_R2_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" \
+    -e RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY" \
+    -e RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true \
+    "$@"
+}
+list() { backup_image --entrypoint rclone tkotosz/personal-hub-backup:latest lsf r2:personal-hub-backups | sort; }
+
+file=${1:-}
+if [ -z "$file" ]; then list; exit 0; fi
+if [ "$file" = latest ]; then file=$(list | tail -n 1); fi
+[ -r "$key" ] || { echo "The private key $key is missing (a copy is in the password manager)." >&2; exit 1; }
+
+mkdir -p var/backups
+backup_image -v "$PWD/var/backups:/backups" -v "$key:/key:ro" --user "$(id -u):$(id -g)" \
+  --entrypoint sh tkotosz/personal-hub-backup:latest -c \
+  'rclone copyto "r2:personal-hub-backups/$1" "/tmp/$1" && age --decrypt --identity /key "/tmp/$1" | tar -C /backups -xf -' sh "$file"
+echo "Decrypted into var/backups/${file%.tar.age}/"

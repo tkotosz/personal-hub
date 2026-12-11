@@ -83,6 +83,60 @@ If the admin app itself is broken, the data is reachable directly:
 docker compose exec database psql -U postgres -d <service>
 ```
 
+## Backups
+
+Every night at 03:30 UTC the `backup` container (production only, `platform/backup/`)
+dumps every database on the database server, adds the settings files (`/opt/personal-hub/.env`
+and `/opt/services/*/`), packs them into one archive, encrypts it with
+[age](https://age-encryption.org) and uploads it to the R2 bucket `personal-hub-backups`
+as `personal-hub-<date and time>.tar.age`.
+
+- The server has only the public key (`BACKUP_AGE_RECIPIENT`), so it cannot read its own
+  backups. The private key is `~/.config/personal-hub/backup.agekey` on the development
+  machine; a copy is in the password manager. Without it the backups cannot be read.
+- The bucket deletes backups after 30 days (lifecycle rule) and a bucket lock keeps them from
+  being deleted or overwritten before that, also by the server's token (it may write objects
+  but not change bucket rules).
+- Each upload logs one line, `"msg":"backup uploaded"`, with the file name, size and the
+  databases. The alert "Backup missing" fires when there has been none for 26 hours.
+- A backup now, for example before a risky change: `docker compose run --rm backup now`.
+- On the development machine, `bin/backup-fetch` lists the backups and
+  `bin/backup-fetch latest` (or a file name) downloads and decrypts one into
+  `var/backups/<name>/`: `globals.sql` (the roles), one `<database>.dump` per database, and
+  `settings/`.
+
+### Restoring
+
+**One database, onto the running server** (data lost or damaged), for example hello's:
+
+```sh
+bin/backup-fetch latest                       # on the development machine
+scp -i ~/.ssh/personal-hub-deploy var/backups/<name>/hello.dump deploy@<server>:/tmp/
+# on the server, in /opt/personal-hub: stop the service, replace the database's contents, start it
+(cd /opt/services/hello && docker compose stop hello hello-worker)
+docker compose cp /tmp/hello.dump database:/tmp/hello.dump
+docker compose exec database pg_restore -U postgres --clean --if-exists --no-owner --role=hello -d hello /tmp/hello.dump
+(cd /opt/services/hello && docker compose start hello hello-worker)
+```
+
+To fetch back only some rows, restore the dump into a throwaway local PostgreSQL instead and
+copy them over by hand.
+
+**The whole server** (lost or replaced), onto a server prepared like the current one (the
+`deploy` user, Docker, a clone of this repository in `/opt/personal-hub`):
+
+1. `bin/backup-fetch latest` on the development machine.
+2. Copy `settings/personal-hub.env` to the server as `/opt/personal-hub/.env` (mode 600),
+   and each `settings/services/<name>/` to `/opt/services/<name>/`.
+3. `make deploy`: the platform starts with empty volumes, created with the passwords from the
+   restored `.env`.
+4. For each service: `bin/add-service <name> /opt/services/<name>/.env` on the server
+   (creates its database role and broker user again, with new passwords written into its env
+   file), restore its dump as above, then `make deploy` in the service's repository.
+5. Restore the identity provider's database (`identity.dump`, role `identity`) the same way,
+   then `docker compose restart identity`: logins and sessions continue.
+6. Point the DNS records at the new server if its address changed.
+
 ## Keeping secrets out of git
 
 Three checks stop a secret before it becomes public: the gitleaks pre-commit hook on the
