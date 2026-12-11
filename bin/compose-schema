@@ -21,4 +21,6 @@ docker ps --filter label=personal-hub.subgraph \
   | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3 } END { print "]" }' \
   > var/subgraphs.json
 
+# contract-tools writes into var/ as the user running this script (on the server, deploy).
+export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
 docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
