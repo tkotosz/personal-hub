@@ -23,6 +23,8 @@ backup_image() {
 }
 list() { backup_image --entrypoint rclone tkotosz/personal-hub-backup:latest lsf r2:personal-hub-backups | sort; }
 
+docker pull -q tkotosz/personal-hub-backup:latest >/dev/null
+
 file=${1:-}
 if [ -z "$file" ]; then list; exit 0; fi
 if [ "$file" = latest ]; then file=$(list | tail -n 1); fi
