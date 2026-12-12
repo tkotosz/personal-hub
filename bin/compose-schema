@@ -8,6 +8,7 @@
 #   personal-hub.subgraph.public=http://<container>:<port>/graphql/public   (if it has public data)
 # If composition fails, nothing is written and the gateways keep the last working schema.
 # gateway-mcp is restarted when the admin API changed (it reads its tools against it at start).
+# It also writes var/access/files.json, who may read and write which folders of files.
 # `bin/compose-schema verify` checks the running services against the contract instead.
 set -eu
 cd "$(dirname "$0")/.."
@@ -21,6 +22,36 @@ docker ps --filter label=personal-hub.subgraph \
   | sort -u \
   | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3 } END { print "]" }' \
   > var/subgraphs.json
+
+# Who may read and write which folders of files (contract/files.md): the labels
+# personal-hub.files.read and personal-hub.files.write on a service's main container (the one
+# with personal-hub.subgraph, whose value names the service). files re-reads the map when it
+# changes. A folder is `*` (read only) or a name of a-z, 0-9, _ and -; anything else is left
+# out with a warning.
+if [ "$command" = compose ]; then
+  mkdir -p var/access
+  docker ps --filter label=personal-hub.subgraph \
+    --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.files.read"}}|{{.Label "personal-hub.files.write"}}' \
+    | sort -u \
+    | awk -F'|' '
+        function list(service, value, kind,    n, parts, i, out, folder) {
+          n = split(value, parts, ","); out = ""
+          for (i = 1; i <= n; i++) {
+            folder = parts[i]; gsub(/^ +| +$/, "", folder)
+            if (folder == "") continue
+            if (!(folder ~ /^[a-z0-9][a-z0-9_-]*$/ || (folder == "*" && kind == "read"))) {
+              printf "Left out of the access map: %s %s %s\n", service, kind, folder > "/dev/stderr"; continue
+            }
+            out = out (out == "" ? "" : ",") "\"" folder "\""
+          }
+          return "[" out "]"
+        }
+        BEGIN { printf "{\"services\":{" }
+        $2 != "" || $3 != "" { printf "%s\"%s\":{\"read\":%s,\"write\":%s}", (count++ ? "," : ""), $1, list($1, $2, "read"), list($1, $3, "write") }
+        END { print "}}" }' \
+    > var/access/files.json.tmp
+  mv var/access/files.json.tmp var/access/files.json
+fi
 
 # contract-tools writes into var/ as the user running this script (on the server, deploy).
 export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
