@@ -202,6 +202,20 @@ Connecting Drive, once:
 
 Locally files keeps the bytes on a disk volume instead, and the Files screen says so.
 
+## Public links (shares)
+
+The shares service (its own repository, `personal-hub-shares`) serves public links to files at
+`https://share.<domain>/<token>`. The address needs a DNS record like the others (A and AAAA
+to the server, DNS only; the wildcard certificate covers it) and `SHARE_HOST=share.<domain>`
+in personal-hub's server `.env` and in shares' `.env` (`/opt/services/shares/.env`).
+
+- The owner makes links from the Files screen ("Share": 7 days, 30 days or never) or through
+  Claude (`shares_create`, which the Claude app asks about each time); services make them for
+  files they may read. The Shares screen (`/shares`) lists every link with who made it, its
+  expiry and views, and revokes it.
+- A leaked link: revoke it in the Shares screen; it answers 404 at once.
+- Every link at once: `docker compose stop shares` in `/opt/services/shares`.
+
 ## A new setting
 
 `bin/server-env` never overwrites the server's `.env`. When a change adds a variable to

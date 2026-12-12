@@ -44,6 +44,8 @@ example service, `hello`, is `tkotosz/personal-hub-hello`: the template for real
                │                                 listed operations only, as MCP tools
                ├─ admin.<domain>/files/…    ──► login-check, then files (the bytes)
                ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
+               ├─ share.<domain>/<token>    ──► shares ── public links to private files,
+               │                                 no login; reads them from files
                └─ api.<domain>/graphql      ──► gateway-public ── registered queries only
                                                    │
  internal network only ────────────────────────────┼──────────────────────────────
@@ -115,7 +117,7 @@ Production adds Google as a Dex connector once the platform has its domain.
 
 ### Callers of the platform's services
 
-The platform's own services (files now, shares next) act differently for different callers:
+The platform's own services (files, shares) act differently for different callers:
 a service may read and write its own folder of files and the folders granted to it, the owner
 everything. Callers say who they are with `Authorization: Bearer <caller>.<signature>`, the
 signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET`
@@ -165,8 +167,10 @@ marked `@mcpTool(name: "<service>_<what>", description: "…")`; inputs come fro
 variables, one named operation per tool, no fragments. At start gateway-mcp checks each
 against the composed admin API and leaves out the ones it cannot answer (a service not
 running), so `bin/compose-schema` restarts it when that API changed. Queries are offered as
-read-only, mutations as writing, `delete…` ones as destructive; in the Claude app each tool
-can be allowed, asked for, or blocked. Results are JSON text (no output schemas: custom
+read-only, mutations as writing; `delete…` and `revoke…` ones, and those listed in
+gateway-mcp's `ALWAYS_ASK` (`createShare`: it makes a private file public), as destructive,
+so the Claude app asks before them by default; there each tool can be allowed, asked for, or
+blocked. Results are JSON text (no output schemas: custom
 scalars would be described wrongly). `{ADMIN_URL}` in a tool file becomes the admin app's
 address, so a tool can hand the owner a link to a page there (a file to open, the upload
 screen): a model cannot carry files, so bytes move in the admin app, not through the chat.
@@ -291,9 +295,14 @@ hello shows the Symfony wiring.
   remove the connector in the Claude app; stop gateway-mcp; remove the `claude` client from
   Dex (its refresh tokens stop working).
 - Services, database, broker and collector have no proxy route (except files' route behind
-  login-check); the broker's management UI
+  login-check, and shares' public links); the broker's management UI
   and Traefik's dashboard are on localhost only.
 - The admin app sends a strict Content-Security-Policy and the usual security headers.
+- **Public links** (shares, `share.<domain>/<token>`) are the one way to private files
+  without a login: only the owner, or a service for a file it may read itself, makes one; a
+  token is 22 random characters (the proxy passes nothing else on to shares), each link
+  expires (30 days by default) or is revoked in the admin app; unknown, expired and revoked
+  links all answer 404, with `noindex`; HTML, SVG and XML are only ever downloaded.
 - Secrets come from runtime environment variables only: never in git, images or build
   arguments. `bin/setup` generates them into `.env`; a gitleaks pre-commit hook scans every
   commit.
