@@ -57,6 +57,9 @@ export const gatewayConfig = defineConfig({
   propagateHeaders: {
     fromClientToSubgraphs: ({ request }) => ({
       'x-correlation-id': request.headers.get('x-correlation-id'),
+      // The caller is the owner (the login was checked above): the platform's services that
+      // check callers (files, shares) see it by this token (contract/files.md); others ignore it.
+      authorization: `Bearer ${env('OWNER_TOKEN')}`,
     }),
   },
   prometheus: {

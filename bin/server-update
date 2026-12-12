@@ -29,6 +29,7 @@ platform/identity/ identity
 platform/gateways/admin/ gateway-admin
 platform/gateways/public/ gateway-public
 platform/gateways/mcp/ gateway-mcp
+platform/login-check/ login-check
 infra/telemetry-collector/ telemetry-collector
 infra/message-broker/ message-broker
 MOUNTS

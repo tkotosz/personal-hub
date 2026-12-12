@@ -169,6 +169,8 @@ services:
       # The apps allowed to call it: each is a client in the identity provider.
       ALLOWED_APPS: admin
       ADMIN_EMAIL: ${ADMIN_EMAIL}
+      # Put on its requests to the subgraphs: the platform's services (files, shares) see the owner.
+      OWNER_TOKEN: ${OWNER_TOKEN}
     volumes:
       - ./platform/gateways/admin/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./var/supergraph:/gateway/supergraph:ro
@@ -230,6 +232,7 @@ services:
       IDENTITY_JWKS_URL: http://identity:5556/dex/keys
       ALLOWED_APPS: claude
       ADMIN_EMAIL: ${ADMIN_EMAIL}
+      OWNER_TOKEN: ${OWNER_TOKEN}
     volumes:
       - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./platform/gateways/mcp/tools:/gateway/tools:ro
@@ -249,6 +252,32 @@ services:
       traefik.http.services.mcp.loadbalancer.server.port: "4000"
     logging: *logging
 
+  # The door for requests that need the login but are not GraphQL (the file route,
+  # contract/files.md): the proxy asks it first (forward auth, the `login-check` middleware
+  # defined on the admin container). It checks the login token as gateway-admin does and
+  # hands the request on with the owner's token instead. No proxy route of its own.
+  login-check:
+    restart: unless-stopped
+    image: node:26.15.0-alpine
+    command: node /login-check/server.mjs
+    user: node
+    read_only: true
+    environment:
+      IDENTITY_ISSUER: https://${AUTH_HOST}/dex
+      IDENTITY_JWKS_URL: http://identity:5556/dex/keys
+      ALLOWED_APPS: admin
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      OWNER_TOKEN: ${OWNER_TOKEN}
+    volumes:
+      - ./platform/login-check/server.mjs:/login-check/server.mjs:ro
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:8080/health
+      interval: 5s
+      retries: 20
+    depends_on:
+      identity: { condition: service_healthy }
+    logging: *logging
+
   # --- Frontends ---
   # nginx with the admin app's built files, nothing else. The proxy routes /graphql on the
   # same address to gateway-admin.
@@ -262,6 +291,12 @@ services:
       traefik.enable: "true"
       traefik.http.routers.admin.rule: Host(`${ADMIN_HOST}`)
       traefik.http.services.admin.loadbalancer.server.port: "8080"
+      # The `login-check` middleware for the routes on this address that need the login and
+      # are not GraphQL (the file route): defined here, where the platform always runs, not on
+      # login-check, which has no route. On success login-check replaces the request's
+      # Authorization with the owner's token.
+      traefik.http.middlewares.login-check.forwardauth.address: http://login-check:8080/check
+      traefik.http.middlewares.login-check.forwardauth.authResponseHeaders: Authorization
     logging: *logging
 
   # One-off: schema composition and contract verification, run by bin/compose-schema
@@ -283,6 +318,13 @@ services:
       personal-hub.subgraph: fixture
       personal-hub.subgraph.admin: http://fixture-subgraph:4000/graphql/admin
       personal-hub.subgraph.public: http://fixture-subgraph:4000/graphql/public
+      # A route behind login-check, as files has one, for the end-to-end check: it answers
+      # with the Authorization header it received.
+      traefik.enable: "true"
+      traefik.http.routers.fixture-files.rule: Host(`${ADMIN_HOST}`) && PathPrefix(`/fixture-files/`)
+      traefik.http.routers.fixture-files.priority: "100"
+      traefik.http.routers.fixture-files.middlewares: login-check@docker
+      traefik.http.services.fixture-files.loadbalancer.server.port: "4000"
     logging: *logging
 
   # One-off: browser end-to-end check (make e2e). Uses the host network to reach *.localhost.
@@ -301,6 +343,7 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_HOST: ${ADMIN_HOST}
+      OWNER_TOKEN: ${OWNER_TOKEN}
       AUTH_HOST: ${AUTH_HOST}
       API_HOST: ${API_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
