@@ -31,9 +31,17 @@ else
   done
 fi
 
-# The composed supergraphs (bin/compose-schema); created before the gateways mount it, or
-# Docker would create it owned by root.
-mkdir -p var/supergraph
+# The secret behind every caller's identity token, and the owner's token made from it (made
+# again on every run, so it always matches the secret).
+if ! grep -q '^SERVICE_TOKEN_SECRET=.' .env; then
+  sed -i "s|^SERVICE_TOKEN_SECRET=.*|SERVICE_TOKEN_SECRET=$(openssl rand -hex 32)|" .env
+  echo "Generated SERVICE_TOKEN_SECRET in .env"
+fi
+sed -i "s|^OWNER_TOKEN=.*|OWNER_TOKEN=$(bin/service-token owner)|" .env
+
+# The composed supergraphs and the access map (bin/compose-schema); created before the
+# gateways and services mount them, or Docker would create them owned by root.
+mkdir -p var/supergraph var/access
 
 mkdir -p infra/proxy/certs
 . ./.env
