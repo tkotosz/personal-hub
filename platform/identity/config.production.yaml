@@ -56,6 +56,13 @@ staticClients:
     # Where Dex may send the browser after logging out.
     postLogoutRedirectURIs:
       - https://{{ .Env.ADMIN_HOST }}/
+  # Claude (its apps' custom connector) through gateway-mcp: a public client, so the connector
+  # is set up with this client id and no secret. PKCE protects the login.
+  - id: claude
+    name: Claude
+    public: true
+    redirectURIs:
+      - https://claude.ai/api/mcp/auth_callback
 
 # Google is the only way to log in; with one connector Dex goes straight to it. Any Google
 # account can complete the login, and gateway-admin refuses every email but the allowed one.

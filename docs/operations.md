@@ -41,7 +41,8 @@ cd /opt/personal-hub
    does not notice a changed file that a container mounts.
 
 Every deploy ends with `bin/compose-schema`: the gateways' supergraphs are composed from the
-services running on the server and picked up within 10 seconds. If composition fails, the
+services running on the server and picked up within 10 seconds (gateway-mcp is restarted when
+the admin API changed, as it checks its tools at start). If composition fails, the
 deploy fails and the gateways keep the previous schema. Dashboard or alert changes in
 `infra/grafana/` need `make grafana-push`.
 
@@ -154,12 +155,33 @@ broker user once (`bin/add-service`, settings in `/opt/services/<name>/.env`), s
 the platform's network and runs `bin/compose-schema`. In that folder, `docker compose ps`,
 `logs` and `restart` work as for the platform.
 
+## Claude
+
+Claude reaches the private data through gateway-mcp at `https://mcp.<domain>/mcp`
+(architecture, section 5). The address needs a DNS record like the others (A and AAAA to the
+server, DNS only).
+
+Connecting it, once per Claude account: in the Claude app, Settings → Connectors → Add custom
+connector. URL `https://mcp.<domain>/mcp`; under Advanced settings, OAuth Client ID `claude`
+and no secret. Then Connect: Google login, then Dex's "Grant access". The connector works in
+the Claude apps and in Claude Code logged in with the same account. Each tool can then be set
+to always allowed, needs approval, or blocked.
+
+Which tools it offers: `docker compose logs gateway-mcp | grep 'MCP tools'` (and `left out`
+for the tools whose service is not composed). A tool is added with a `.graphql` file in
+`platform/gateways/mcp/tools/` and a deploy.
+
+Cutting Claude off, from fastest to most thorough: block its tools or remove the connector in
+the Claude app; `docker compose stop gateway-mcp`; remove the `claude` client from
+`platform/identity/config.production.yaml` and deploy (its refresh tokens stop working).
+
 ## A new setting
 
 `bin/server-env` never overwrites the server's `.env`. When a change adds a variable to
 `.env.example`, add it to `/opt/personal-hub/.env` on the server by hand before deploying
-that change (generate secrets there, for example `openssl rand -hex 16`), and to the local
-`.env` of every development machine.
+that change (generate secrets there, for example `openssl rand -hex 16`). Locally `make setup`
+(also part of `make up`) adds it to `.env` with the example's value; a new secret needs a
+real value there by hand.
 
 ## Changing a secret
 

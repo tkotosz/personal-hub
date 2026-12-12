@@ -27,6 +27,7 @@ done <<'MOUNTS'
 platform/identity/ identity
 platform/gateways/admin/ gateway-admin
 platform/gateways/public/ gateway-public
+platform/gateways/mcp/ gateway-mcp
 infra/telemetry-collector/ telemetry-collector
 infra/message-broker/ message-broker
 MOUNTS

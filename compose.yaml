@@ -150,8 +150,8 @@ services:
       traefik.http.services.grafana.loadbalancer.server.port: "3000"
     logging: *logging
 
-  # --- GraphQL gateways (Hive Gateway). Both read the composed supergraph committed in git. ---
-  # The one door to private data: checks the login token. The proxy routes /graphql on each
+  # --- GraphQL gateways (Hive Gateway). All read the composed supergraph in var/supergraph/. ---
+  # The apps' door to private data: checks the login token. The proxy routes /graphql on each
   # app's address straight here (same origin as the app, so no CORS).
   gateway-admin:
     restart: unless-stopped
@@ -210,6 +210,39 @@ services:
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 
+  # Claude's door: an MCP server whose tools are listed GraphQL operations
+  # (platform/gateways/mcp/tools), over the same admin supergraph. Checks the login token like
+  # gateway-admin, but only tokens issued to the `claude` client. Only /mcp and the protected
+  # resource metadata are routed here.
+  gateway-mcp:
+    restart: unless-stopped
+    image: ghcr.io/graphql-hive/gateway:3.0.2
+    command: supergraph --opentelemetry http://telemetry-collector:4318/v1/traces
+    environment:
+      OTEL_SERVICE_NAME: gateway-mcp
+      LOG_JSON: "1"
+      MCP_HOST: ${MCP_HOST}
+      IDENTITY_ISSUER: https://${AUTH_HOST}/dex
+      IDENTITY_JWKS_URL: http://identity:5556/dex/keys
+      ALLOWED_APPS: claude
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+    volumes:
+      - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./platform/gateways/mcp/tools:/gateway/tools:ro
+      # The end-to-end check's tools; compose.production.yaml leaves them out.
+      - ./tests/fixture-subgraph/mcp-tools:/gateway/test-tools:ro
+      - ./var/supergraph:/gateway/supergraph:ro
+      - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
+    healthcheck: *gateway-healthcheck
+    depends_on:
+      identity: { condition: service_healthy }
+    labels:
+      personal-hub.metrics: "4000"
+      traefik.enable: "true"
+      traefik.http.routers.mcp.rule: Host(`${MCP_HOST}`) && (Path(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
+      traefik.http.services.mcp.loadbalancer.server.port: "4000"
+    logging: *logging
+
   # --- Frontends ---
   # nginx with the admin app's built files, nothing else. The proxy routes /graphql on the
   # same address to gateway-admin.
@@ -257,13 +290,20 @@ services:
       - ${ADMIN_HOST}:127.0.0.1
       - ${AUTH_HOST}:127.0.0.1
       - ${API_HOST}:127.0.0.1
+      - ${MCP_HOST}:127.0.0.1
       - ${GRAFANA_HOST}:127.0.0.1
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_HOST: ${ADMIN_HOST}
+      AUTH_HOST: ${AUTH_HOST}
       API_HOST: ${API_HOST}
+      MCP_HOST: ${MCP_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
+      # The MCP client in the check is Node, not the browser: it trusts the local CA (mkcert).
+      NODE_EXTRA_CA_CERTS: /certs/root-ca.pem
+    volumes:
+      - ./infra/proxy/certs/root-ca.pem:/certs/root-ca.pem:ro
     logging: *logging
 
 volumes:
