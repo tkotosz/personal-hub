@@ -75,3 +75,8 @@ h2 { font-size: 1.1rem; margin: 2rem 0 0.25rem; }
 .chip.selected { border-color: var(--accent); color: var(--accent); }
 .upload { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
 .ok { color: var(--ok); }
+.badge.active { color: var(--ok); }
+.badge.expired { color: var(--muted); }
+.badge.revoked { color: var(--danger); }
+.share-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.share-choices input { min-width: 16rem; }

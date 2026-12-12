@@ -20,6 +20,7 @@ import {
   type Folder,
   type HubFile,
 } from './files.ts';
+import { createShare, EXPIRY_CHOICES } from './shares.ts';
 
 type Props = { token: string; driveClientId: string; onSessionExpired: () => void };
 
@@ -69,6 +70,8 @@ export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
   const [chosen, setChosen] = useState<File[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The file whose "Share" choices are open, and the link made for it.
+  const [sharing, setSharing] = useState<{ fileId: string; url: string | null } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(
@@ -197,6 +200,38 @@ export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
     await mutate(() => deleteFile(token, file.id));
   };
 
+  /** Makes a public link to the file (shares service); the link shows with a copy button. */
+  const onShare = async (file: HubFile, days: number | null) => {
+    const result = await run(() => createShare(token, file.id, days));
+    if (succeeded(result) && result?.share) setSharing({ fileId: file.id, url: result.share.url });
+  };
+
+  const copyLink = (url: string) =>
+    run(async () => {
+      await navigator.clipboard.writeText(url);
+      setNotice('Link copied.');
+    });
+
+  /** "Share" and, once open, the expiry choices or the new link. */
+  const shareControls = (file: HubFile) =>
+    sharing?.fileId !== file.id ? (
+      <button disabled={busy} onClick={() => setSharing({ fileId: file.id, url: null })}>Share</button>
+    ) : sharing.url === null ? (
+      <span className="share-choices" role="group" aria-label={`Share ${file.name} for`}>
+        <span className="muted">Public link for</span>
+        {EXPIRY_CHOICES.map((choice) => (
+          <button key={choice.label} disabled={busy} onClick={() => void onShare(file, choice.days)}>{choice.label}</button>
+        ))}
+        <button onClick={() => setSharing(null)}>Cancel</button>
+      </span>
+    ) : (
+      <span className="share-choices">
+        <input readOnly value={sharing.url} aria-label={`Public link to ${file.name}`} onFocus={(e) => e.target.select()} />
+        <button disabled={busy} onClick={() => void copyLink(sharing.url ?? '')}>Copy link</button>
+        <button onClick={() => setSharing(null)}>Done</button>
+      </span>
+    );
+
   const onDisconnect = async () => {
     setConfirmingDisconnect(false);
     if (succeeded(await run(() => disconnectGoogleDrive(token)))) await reload();
@@ -266,6 +301,7 @@ export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
           {previewKind(opened.file.mediaType) === null && <p className="muted">This kind of file cannot be shown here; download it.</p>}
           <div className="actions">
             <button disabled={busy} onClick={() => void onDownload(opened.file)}>Download</button>
+            {shareControls(opened.file)}
             <button onClick={closeOpened}>Close</button>
           </div>
         </section>
@@ -288,6 +324,7 @@ export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
               <div className="actions">
                 <button disabled={busy} onClick={() => void open(file)}>Open</button>
                 <button disabled={busy} onClick={() => void onDownload(file)}>Download</button>
+                {shareControls(file)}
                 {confirmingDelete === file.id ? (
                   <>
                     <button className="danger" disabled={busy} onClick={() => void onDelete(file)}>Really delete</button>

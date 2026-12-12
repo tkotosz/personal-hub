@@ -4,6 +4,7 @@ import { createUserManager, isUsable, isUserKey, loadConfig, type AppConfig } fr
 import { keepDriveCallback } from './drive.ts';
 import { FilesScreen } from './FilesScreen.tsx';
 import { GreetingsScreen } from './GreetingsScreen.tsx';
+import { SharesScreen } from './SharesScreen.tsx';
 
 type State =
   | { kind: 'loading' }
@@ -46,13 +47,14 @@ async function silentLogin(users: UserManager): Promise<void> {
   await users.signinRedirect({ prompt: 'none' });
 }
 
-/** The screens, by address: `/browse` is the files screen, anything else the greetings. */
-type Screen = 'greetings' | 'files';
+/** The screens, by address: `/browse` files, `/shares` the public links, anything else the greetings. */
+type Screen = 'greetings' | 'files' | 'shares';
 const SCREENS: { screen: Screen; path: string; label: string }[] = [
   { screen: 'greetings', path: '/', label: 'Greetings' },
   { screen: 'files', path: '/browse', label: 'Files' },
+  { screen: 'shares', path: '/shares', label: 'Shares' },
 ];
-const screenAt = (path: string): Screen => (path === '/browse' ? 'files' : 'greetings');
+const screenAt = (path: string): Screen => SCREENS.find((s) => s.path !== '/' && s.path === path)?.screen ?? 'greetings';
 
 /**
  * Login gate. Tokens are shared by all tabs (localStorage), so a new tab is usually logged in
@@ -175,6 +177,8 @@ export function App() {
           </header>
           {screen === 'files' ? (
             <FilesScreen token={state.user.access_token} driveClientId={state.config.driveClientId} onSessionExpired={sessionExpired} />
+          ) : screen === 'shares' ? (
+            <SharesScreen token={state.user.access_token} onSessionExpired={sessionExpired} />
           ) : (
             <GreetingsScreen token={state.user.access_token} onSessionExpired={sessionExpired} />
           )}
