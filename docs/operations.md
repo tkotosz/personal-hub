@@ -233,6 +233,27 @@ in personal-hub's server `.env` and in shares' `.env` (`/opt/services/shares/.en
 - A leaked link: revoke it in the Shares screen; it answers 404 at once.
 - Every link at once: `docker compose stop shares` in `/opt/services/shares`.
 
+## Activities
+
+The activities service (its own repository, `personal-hub-activities`; its README has the
+steps) keeps the owner's activities: synced from Garmin every hour, their FIT files in the
+shared `activities/` folder of files, names and descriptions kept the same on Strava and Ride
+with GPS. The admin app's Activities screen (`/activities`) sets the Garmin key, starts a sync,
+imports a Strava export uploaded to files, connects Ride with GPS, and renames activities;
+Claude has the same through the `activities_*` tools.
+
+- **Garmin key:** a Personal API key lives at most a year. The alert "Garmin key expires soon"
+  fires 10 days before the expiry entered with it; create a new key in Garmin Connect and enter
+  it on the Activities screen.
+- **Sync alerts:** "Garmin sync not running" (no sync for a day: is `activities-worker`
+  running?) and "Garmin sync failing" (every sync of the last day failed: the reason is on the
+  Activities screen).
+- **Strava** is connected on the server, once:
+  `docker compose exec activities bin/console activities:connect-strava` in
+  `/opt/services/activities` (the Strava app's id and secret in that folder's `.env` first).
+  **Ride with GPS** from the Activities screen (its API client's redirect URI
+  `https://admin.<domain>/ridewithgps/callback`).
+
 ## A new setting
 
 `bin/server-env` never overwrites the server's `.env`. When a change adds a variable to
