@@ -4,6 +4,10 @@ query FixtureAdmin @mcpTool(name: "fixture_admin", description: "Reads the fixtu
   fixtureAdmin
 }
 
+query FixtureCaller @mcpTool(name: "fixture_caller", description: "The Authorization header the fixture subgraph received.") {
+  fixtureCaller
+}
+
 # A tool of a service that is not running: gateway-mcp must leave it out and still offer the rest.
 mutation AbsentCreate($input: AbsentInput!) @mcpTool(name: "absent_create", description: "Belongs to no running service.") {
   createAbsent(input: $input) { id }

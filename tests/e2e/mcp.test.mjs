@@ -108,6 +108,9 @@ test('MCP: Claude logs in at Dex and uses the tools; tools of services that are 
   const result = await client.callTool({ name: 'fixture_admin', arguments: {} });
   assert.equal(result.isError, false);
   assert.deepEqual(JSON.parse(result.content[0].text), { fixtureAdmin: 'admin answer' });
+  // gateway-mcp calls the services as the owner too.
+  const caller = await client.callTool({ name: 'fixture_caller', arguments: {} });
+  assert.deepEqual(JSON.parse(caller.content[0].text), { fixtureCaller: `Bearer ${env.OWNER_TOKEN}` });
 });
 
 test('MCP: another account can log in at Dex but is refused', async (t) => {

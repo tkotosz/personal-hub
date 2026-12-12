@@ -18,6 +18,10 @@ test('the private API needs a login and serves the composed services; services h
   });
   assert.deepEqual(data, { fixtureAdmin: 'admin answer' });
 
+  // The gateway calls the services as the owner (contract/files.md), never with the login token.
+  const caller = await context.request.post(`https://${env.ADMIN_HOST}/graphql`, { headers: { authorization: `Bearer ${token}` }, data: { query: '{ fixtureCaller }' } });
+  assert.deepEqual((await caller.json()).data, { fixtureCaller: `Bearer ${env.OWNER_TOKEN}` });
+
   // Any other path on the admin address is the app's own page, never a service.
   const other = await context.request.post(`https://${env.ADMIN_HOST}/graphql/admin`, { data: query });
   assert.match(other.headers()['content-type'] ?? '', /text\/html/);

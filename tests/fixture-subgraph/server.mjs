@@ -7,7 +7,8 @@ import { buildSchema, graphql } from 'graphql';
 
 const federation = 'extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@shareable"])\n';
 const sdl = {
-  admin: 'type Query { fixtureAdmin: String }',
+  // fixtureCaller: the Authorization header the gateway sent (the owner's token, contract/files.md).
+  admin: 'type Query { fixtureAdmin: String fixtureCaller: String }',
   public: 'type Query { fixturePublic: String }',
 };
 const schemas = Object.fromEntries(
@@ -36,7 +37,7 @@ createServer(async (request, response) => {
     schema: schemas[variant],
     source: query,
     variableValues: variables,
-    rootValue: { ...answers, _service: { sdl: federation + sdl[variant] } },
+    rootValue: { ...answers, fixtureCaller: request.headers.authorization ?? null, _service: { sdl: federation + sdl[variant] } },
   });
   response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(result));
 }).listen(4000);
