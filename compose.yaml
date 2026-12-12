@@ -341,6 +341,7 @@ services:
       - ${ADMIN_HOST}:127.0.0.1
       - ${AUTH_HOST}:127.0.0.1
       - ${API_HOST}:127.0.0.1
+      - ${SHARE_HOST}:127.0.0.1
       - ${GRAFANA_HOST}:127.0.0.1
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
@@ -349,6 +350,7 @@ services:
       OWNER_TOKEN: ${OWNER_TOKEN}
       AUTH_HOST: ${AUTH_HOST}
       API_HOST: ${API_HOST}
+      SHARE_HOST: ${SHARE_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
       # The MCP client in the check is Node, not the browser: it trusts the local CA (mkcert).
       NODE_EXTRA_CA_CERTS: /certs/root-ca.pem
