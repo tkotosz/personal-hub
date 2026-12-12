@@ -57,6 +57,12 @@ migrations do not run backwards by themselves.
   `docker stats --no-stream`.
 - The message broker's management UI is not published in production. Use its command line
   instead: `docker compose exec message-broker rabbitmqctl list_queues`.
+- The broker keeps its users, permissions and exchanges in the `message-broker` volume, in
+  a folder named after its node, `rabbit@message-broker` (the fixed `hostname` in
+  `compose.yaml`; a changed hostname starts an empty node). If they are ever lost, run
+  `bin/add-service <name> /opt/services/<name>/.env` for each service, then
+  `docker compose up -d` in `/opt/services/<name>` (it runs the service's migrations, which
+  declare its exchanges, and picks up the new password).
 
 ## Emergency access: when Google login fails
 

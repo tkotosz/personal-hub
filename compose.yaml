@@ -67,6 +67,10 @@ services:
   message-broker:
     restart: unless-stopped
     image: rabbitmq:4.4.1-management-alpine
+    # RabbitMQ keeps its data in a folder named after its node, rabbit@<hostname>. A fixed
+    # hostname keeps that name when the container is recreated; without it a new container
+    # starts an empty node and the services' broker users are gone.
+    hostname: message-broker
     environment:
       RABBITMQ_DEFAULT_USER: ${MESSAGE_BROKER_USER}
       RABBITMQ_DEFAULT_PASS: ${MESSAGE_BROKER_PASSWORD}
