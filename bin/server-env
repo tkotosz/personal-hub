@@ -38,6 +38,8 @@ CLOUDFLARE_DNS_API_TOKEN=$CLOUDFLARE_DNS_API_TOKEN
 ADMIN_EMAIL=$ADMIN_EMAIL
 GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
 GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET
+# The files service's Google Drive client (the admin app's "Connect Google Drive").
+GOOGLE_DRIVE_CLIENT_ID=${GOOGLE_DRIVE_CLIENT_ID:-}
 # Emergency password login only (docs/operations.md); empty otherwise.
 IDENTITY_CONFIG=
 ADMIN_PASSWORD=

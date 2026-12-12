@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { ErrorResponse, type User, type UserManager } from 'oidc-client-ts';
-import { createUserManager, isUsable, isUserKey, loadConfig } from './auth.ts';
+import { createUserManager, isUsable, isUserKey, loadConfig, type AppConfig } from './auth.ts';
+import { keepDriveCallback } from './drive.ts';
+import { FilesScreen } from './FilesScreen.tsx';
 import { GreetingsScreen } from './GreetingsScreen.tsx';
 
 type State =
   | { kind: 'loading' }
   | { kind: 'signed-out'; users: UserManager }
-  | { kind: 'signed-in'; users: UserManager; user: User }
+  | { kind: 'signed-in'; users: UserManager; user: User; config: AppConfig }
   | { kind: 'failed'; message: string };
 
 /**
@@ -21,11 +23,36 @@ function silentLoginAllowed(): boolean {
   return Date.now() - last > SILENT_LOGIN_PAUSE_MS;
 }
 
+/**
+ * Where the tab was before a login sent it to Dex (a link to a file, for example), so it comes
+ * back there instead of to the start page.
+ */
+const RETURN_TO = 'return-to';
+
+function rememberPlace() {
+  if (location.pathname !== '/callback') sessionStorage.setItem(RETURN_TO, location.pathname + location.search);
+}
+
+function returnPlace(): string {
+  const place = sessionStorage.getItem(RETURN_TO) ?? '/';
+  sessionStorage.removeItem(RETURN_TO);
+  return place.startsWith('/') && !place.startsWith('//') ? place : '/';
+}
+
 /** Asks Dex whether you are still logged in, without a screen; Dex answers at /callback. */
 async function silentLogin(users: UserManager): Promise<void> {
   sessionStorage.setItem(LAST_SILENT_LOGIN, String(Date.now()));
+  rememberPlace();
   await users.signinRedirect({ prompt: 'none' });
 }
+
+/** The screens, by address: `/browse` is the files screen, anything else the greetings. */
+type Screen = 'greetings' | 'files';
+const SCREENS: { screen: Screen; path: string; label: string }[] = [
+  { screen: 'greetings', path: '/', label: 'Greetings' },
+  { screen: 'files', path: '/browse', label: 'Files' },
+];
+const screenAt = (path: string): Screen => (path === '/browse' ? 'files' : 'greetings');
 
 /**
  * Login gate. Tokens are shared by all tabs (localStorage), so a new tab is usually logged in
@@ -34,10 +61,21 @@ async function silentLogin(users: UserManager): Promise<void> {
  */
 export function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [screen, setScreen] = useState<Screen>(() => screenAt(location.pathname));
+
+  useEffect(() => {
+    const onBack = () => setScreen(screenAt(location.pathname));
+    addEventListener('popstate', onBack);
+    return () => removeEventListener('popstate', onBack);
+  }, []);
 
   useEffect(() => {
     (async () => {
-      const users = createUserManager(await loadConfig());
+      // Google's answer for connecting Drive, kept before a login may send the tab to Dex.
+      keepDriveCallback();
+      setScreen(screenAt(location.pathname));
+      const config = await loadConfig();
+      const users = createUserManager(config);
       if (location.pathname === '/callback') {
         try {
           await users.signinRedirectCallback();
@@ -45,16 +83,17 @@ export function App() {
           // Dex's answer to a silent login when it has no session: show "Log in".
           if (!(error instanceof ErrorResponse && error.error === 'login_required')) throw error;
         }
-        history.replaceState(null, '', '/');
+        history.replaceState(null, '', returnPlace());
+        setScreen(screenAt(location.pathname));
       }
 
       /** Shows whatever tokens are stored now: a renewal or logout may come from another tab. */
       const showStoredUser = async () => {
         const user = await users.getUser();
-        setState(isUsable(user) ? { kind: 'signed-in', users, user } : { kind: 'signed-out', users });
+        setState(isUsable(user) ? { kind: 'signed-in', users, user, config } : { kind: 'signed-out', users });
       };
       // This tab renewed the tokens.
-      users.events.addUserLoaded((user) => setState({ kind: 'signed-in', users, user }));
+      users.events.addUserLoaded((user) => setState({ kind: 'signed-in', users, user, config }));
       // Another tab renewed the tokens, or logged out.
       addEventListener('storage', (event) => {
         if (isUserKey(event.key)) void showStoredUser();
@@ -65,7 +104,7 @@ export function App() {
 
       const user = await users.getUser();
       if (isUsable(user)) {
-        setState({ kind: 'signed-in', users, user });
+        setState({ kind: 'signed-in', users, user, config });
       } else if (silentLoginAllowed()) {
         await silentLogin(users);
       } else {
@@ -88,7 +127,13 @@ export function App() {
       return (
         <main className="centered">
           <h1>personal-hub</h1>
-          <button className="primary" onClick={() => void state.users.signinRedirect()}>
+          <button
+            className="primary"
+            onClick={() => {
+              rememberPlace();
+              void state.users.signinRedirect();
+            }}
+          >
             Log in
           </button>
         </main>
@@ -109,10 +154,30 @@ export function App() {
         <>
           <header className="topbar">
             <strong>personal-hub</strong>
+            <nav className="screens">
+              {SCREENS.map((s) => (
+                <a
+                  key={s.screen}
+                  href={s.path}
+                  aria-current={screen === s.screen ? 'page' : undefined}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    history.pushState(null, '', s.path);
+                    setScreen(s.screen);
+                  }}
+                >
+                  {s.label}
+                </a>
+              ))}
+            </nav>
             <span className="muted">{state.user.profile.email}</span>
             <button onClick={signOut}>Log out</button>
           </header>
-          <GreetingsScreen token={state.user.access_token} onSessionExpired={sessionExpired} />
+          {screen === 'files' ? (
+            <FilesScreen token={state.user.access_token} driveClientId={state.config.driveClientId} onSessionExpired={sessionExpired} />
+          ) : (
+            <GreetingsScreen token={state.user.access_token} onSessionExpired={sessionExpired} />
+          )}
         </>
       );
     }

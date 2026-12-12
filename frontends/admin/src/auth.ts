@@ -1,7 +1,11 @@
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
 
-/** Written by the admin container from its environment (see nginx/default.conf.template). */
-export type AppConfig = { authority: string; clientId: string };
+/**
+ * Written by the admin container from its environment (see nginx/default.conf.template).
+ * `driveClientId`: the Google OAuth client for connecting the files service to Google Drive
+ * (empty when not set up).
+ */
+export type AppConfig = { authority: string; clientId: string; driveClientId: string };
 
 export async function loadConfig(): Promise<AppConfig> {
   const response = await fetch('/config.json', { cache: 'no-store' });
