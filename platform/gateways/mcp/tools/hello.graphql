@@ -9,3 +9,57 @@ query HelloListGreetings($first: Int = 20, $after: String)
     totalCount
   }
 }
+
+query HelloGetGreeting($id: ID!)
+@mcpTool(name: "hello_get_greeting", description: "Reads one greeting by id, deleted or not.") {
+  greeting(id: $id) { id message createdAt updatedAt publishedAt deletedAt }
+}
+
+query HelloListDeletedGreetings($first: Int = 20, $after: String)
+@mcpTool(name: "hello_list_deleted_greetings", description: "Lists soft-deleted greetings, most recently deleted first; they can be restored for 30 days, then they are purged.") {
+  deletedGreetings(first: $first, after: $after) {
+    nodes { id message createdAt updatedAt publishedAt deletedAt }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+mutation HelloCreateGreeting($message: String!)
+@mcpTool(name: "hello_create_greeting", description: "Creates a greeting as a draft (not public until published). userErrors explains a refused message.") {
+  createGreeting(input: { message: $message }) {
+    greeting { id message createdAt updatedAt publishedAt }
+    userErrors { path code message }
+  }
+}
+
+mutation HelloUpdateGreeting($id: ID!, $message: String!)
+@mcpTool(name: "hello_update_greeting", description: "Changes a greeting's message. A published greeting's public copy keeps the old text until it is published again.") {
+  updateGreeting(input: { id: $id, message: $message }) {
+    greeting { id message createdAt updatedAt publishedAt }
+    userErrors { path code message }
+  }
+}
+
+mutation HelloPublishGreeting($id: ID!)
+@mcpTool(name: "hello_publish_greeting", description: "Makes a greeting public: copies its current text to the public API (again, if it was already published).") {
+  publishGreeting(id: $id) {
+    greeting { id message createdAt updatedAt publishedAt }
+    userErrors { path code message }
+  }
+}
+
+mutation HelloDeleteGreeting($id: ID!)
+@mcpTool(name: "hello_delete_greeting", description: "Soft-deletes a greeting and removes its public copy. It can be restored for 30 days (hello_restore_greeting).") {
+  deleteGreeting(id: $id) {
+    greeting { id message deletedAt }
+    userErrors { path code message }
+  }
+}
+
+mutation HelloRestoreGreeting($id: ID!)
+@mcpTool(name: "hello_restore_greeting", description: "Undoes a delete within 30 days; the greeting comes back as a draft.") {
+  restoreGreeting(id: $id) {
+    greeting { id message createdAt updatedAt publishedAt deletedAt }
+    userErrors { path code message }
+  }
+}
