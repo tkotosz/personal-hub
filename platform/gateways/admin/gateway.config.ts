@@ -1,5 +1,6 @@
-// gateway-admin: the one door to private data. Every request needs a valid identity-provider
-// token for the one allowed, verified email address, issued to one of the listed apps.
+// gateway-admin: the apps' door to private data (Claude's is gateway-mcp). Every request needs
+// a valid identity-provider token for the one allowed, verified email address, issued to one
+// of the listed apps.
 // Services behind it have no login code: they are on the internal network only.
 import {
   createRemoteJwksSigningKeyProvider,

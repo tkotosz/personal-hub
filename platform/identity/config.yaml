@@ -57,6 +57,13 @@ staticClients:
     # Where Dex may send the browser after logging out.
     postLogoutRedirectURIs:
       - https://{{ .Env.ADMIN_HOST }}/
+  # Claude through gateway-mcp (the MCP login). Locally: Claude Code started with
+  # `--callback-port 33418`, and the end-to-end check, which uses the same address.
+  - id: claude
+    name: Claude
+    public: true
+    redirectURIs:
+      - http://localhost:33418/callback
 
 # Static login. Google is added as a connector once the domain exists.
 enablePasswordDB: true
@@ -65,3 +72,9 @@ staticPasswords:
     hashFromEnv: ADMIN_PASSWORD_HASH
     username: admin
     userID: 00000000-0000-7000-8000-000000000001
+  # An account that can log in but is not the allowed one, for the end-to-end check (the
+  # gateways must refuse it). Same password as the admin account.
+  - email: someone-else@example.com
+    hashFromEnv: ADMIN_PASSWORD_HASH
+    username: someone-else
+    userID: 00000000-0000-7000-8000-000000000002

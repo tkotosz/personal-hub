@@ -1,0 +1,11 @@
+# hello's tools for Claude: what the admin app's greetings screen does. One named operation per
+# tool; inputs come from the variables, descriptions from the directive and the schema.
+
+query HelloListGreetings($first: Int = 20, $after: String)
+@mcpTool(name: "hello_list_greetings", description: "Lists greetings, newest first (deleted ones are left out). Page with `after` = the previous page's endCursor.") {
+  greetings(first: $first, after: $after) {
+    nodes { id message createdAt updatedAt publishedAt }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}

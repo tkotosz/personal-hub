@@ -1,0 +1,10 @@
+# Tools used only by the end-to-end check (mounted into gateway-mcp locally, not in production).
+
+query FixtureAdmin @mcpTool(name: "fixture_admin", description: "Reads the fixture subgraph's admin field.") {
+  fixtureAdmin
+}
+
+# A tool of a service that is not running: gateway-mcp must leave it out and still offer the rest.
+mutation AbsentCreate($input: AbsentInput!) @mcpTool(name: "absent_create", description: "Belongs to no running service.") {
+  createAbsent(input: $input) { id }
+}

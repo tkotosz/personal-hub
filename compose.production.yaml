@@ -77,6 +77,17 @@ services:
       traefik.http.middlewares.admin-api-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.admin-api-rate-limit.ratelimit.burst: "50"
 
+  gateway-mcp:
+    volumes: !override
+      - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./platform/gateways/mcp/tools:/gateway/tools:ro
+      - ./var/supergraph:/gateway/supergraph:ro
+      - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
+    labels:
+      traefik.http.routers.mcp.middlewares: mcp-rate-limit
+      traefik.http.middlewares.mcp-rate-limit.ratelimit.average: "20"
+      traefik.http.middlewares.mcp-rate-limit.ratelimit.burst: "50"
+
   # Nightly backup of every database and the settings files, encrypted, to the R2 bucket
   # (platform/backup/backup.sh; restoring: docs/operations.md). Production only.
   backup:

@@ -24,7 +24,7 @@ pushed its images; `make grafana-push` uploads `infra/grafana/` to Grafana Cloud
 `make server-env` creates the server's `.env` once.
 
 The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admin.localhost`,
-`auth.localhost`, `api.localhost`, `grafana.localhost`, `traefik.localhost`.
+`auth.localhost`, `api.localhost`, `mcp.localhost`, `grafana.localhost`, `traefik.localhost`.
 
 ## Layout
 
@@ -39,7 +39,8 @@ The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admi
 
 ## Rules that are easy to break
 
-- Services have no login code and no proxy route. Only gateway-admin checks the login token.
+- Services have no login code and no proxy route. Only gateway-admin and gateway-mcp check
+  the login token.
 - Services and frontends never import each other's code.
 - Services carry no UI hints. A frontend need is solved in the frontend.
 - Public data is a separate read model and a separate schema; never filter the admin types.
@@ -48,6 +49,8 @@ The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admi
 - Soft-deletable data gets a restore mutation, a `Purger` and the `*.restored` / `*.purged`
   events.
 - Adding a service: follow "Adding a service" in the architecture document.
+- A service's admin screens and its tools for Claude (`platform/gateways/mcp/tools/<service>.graphql`)
+  come in the same change; a tool is one named operation, `@mcpTool(name: "<service>_<what>")`.
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
   gateway-public; in production only registered operations run.

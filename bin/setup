@@ -20,6 +20,15 @@ if [ ! -f .env ]; then
     -e "s|^MESSAGE_BROKER_PASSWORD=.*|MESSAGE_BROKER_PASSWORD=$(secret)|" \
     .env.example > .env
   echo "Created .env. Admin login: $(grep '^ADMIN_EMAIL=' .env | cut -d= -f2) / $password (also in .env)"
+else
+  # Settings added to .env.example since .env was created come over with their example value
+  # (fine for addresses; a new secret would need a value).
+  grep -E '^[A-Z_]+=' .env.example | while IFS= read -r line; do
+    if ! grep -q "^${line%%=*}=" .env; then
+      echo "$line" >> .env
+      echo "Added to .env: $line"
+    fi
+  done
 fi
 
 # The composed supergraphs (bin/compose-schema); created before the gateways mount it, or
@@ -27,10 +36,18 @@ fi
 mkdir -p var/supergraph
 
 mkdir -p infra/proxy/certs
-if [ ! -f infra/proxy/certs/local.pem ]; then
-  . ./.env
-  # Browsers reject wildcards directly under a top-level name like *.localhost, so every host is listed.
-  mkcert -cert-file infra/proxy/certs/local.pem -key-file infra/proxy/certs/local-key.pem \
-    "$ADMIN_HOST" "$AUTH_HOST" "$API_HOST" "$GRAFANA_HOST" "$TRAEFIK_HOST"
+. ./.env
+# Browsers reject wildcards directly under a top-level name like *.localhost, so every host is
+# listed; the certificate is made again when a host is added.
+hosts="$ADMIN_HOST $AUTH_HOST $API_HOST $MCP_HOST $GRAFANA_HOST $TRAEFIK_HOST"
+covered() {
+  names=$(openssl x509 -in infra/proxy/certs/local.pem -noout -ext subjectAltName 2>/dev/null) || return 1
+  for host in $hosts; do
+    printf '%s' "$names" | grep -q "DNS:$host\(,\|\$\)" || return 1
+  done
+}
+if [ ! -f infra/proxy/certs/local.pem ] || ! covered; then
+  # shellcheck disable=SC2086 # one argument per host
+  mkcert -cert-file infra/proxy/certs/local.pem -key-file infra/proxy/certs/local-key.pem $hosts
   cp "$(mkcert -CAROOT)/rootCA.pem" infra/proxy/certs/root-ca.pem
 fi

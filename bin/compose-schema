@@ -7,6 +7,7 @@
 #   personal-hub.subgraph.admin=http://<container>:<port>/graphql/admin
 #   personal-hub.subgraph.public=http://<container>:<port>/graphql/public   (if it has public data)
 # If composition fails, nothing is written and the gateways keep the last working schema.
+# gateway-mcp is restarted when the admin API changed (it reads its tools against it at start).
 # `bin/compose-schema verify` checks the running services against the contract instead.
 set -eu
 cd "$(dirname "$0")/.."
@@ -23,4 +24,15 @@ docker ps --filter label=personal-hub.subgraph \
 
 # contract-tools writes into var/ as the user running this script (on the server, deploy).
 export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
+schema=var/supergraph/admin.schema.graphql
+before=$(cksum "$schema" 2>/dev/null || true)
 docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
+
+# gateway-mcp checks its tools against the admin API when it starts (tools of services that are
+# not composed are left out), so it starts again when that API changed.
+if [ "$command" = compose ] && [ "$(cksum "$schema" 2>/dev/null || true)" != "$before" ] \
+  && [ -n "$(docker compose ps -q gateway-mcp)" ]; then
+  echo "Restarting gateway-mcp: the admin API changed"
+  docker compose restart gateway-mcp >/dev/null
+  docker compose up -d --no-build --no-recreate --wait gateway-mcp
+fi
