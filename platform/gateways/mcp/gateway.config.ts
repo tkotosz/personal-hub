@@ -36,7 +36,8 @@ function env(name: string): string {
 }
 
 const MCP_PATH = '/mcp';
-const RESOURCE = `https://${env('MCP_HOST')}${MCP_PATH}`;
+// On the admin app's address, beside its /graphql: admin.<domain>/mcp.
+const RESOURCE = `https://${env('ADMIN_HOST')}${MCP_PATH}`;
 const METADATA_PATHS = ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource'];
 const SCOPES = 'openid email profile offline_access';
 // The tool files: the platform's (one per service) and, locally, the end-to-end check's.
@@ -95,7 +96,7 @@ function mcpLogin(issuer: string, allowedEmail: string): GatewayPlugin {
       if (response.status === 401 && new URL(request.url).pathname === MCP_PATH) {
         response.headers.set(
           'www-authenticate',
-          `Bearer resource_metadata="https://${env('MCP_HOST')}${METADATA_PATHS[0]}", scope="${SCOPES}"`,
+          `Bearer resource_metadata="https://${env('ADMIN_HOST')}${METADATA_PATHS[0]}", scope="${SCOPES}"`,
         );
       }
     },

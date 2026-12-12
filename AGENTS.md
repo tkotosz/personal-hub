@@ -24,7 +24,8 @@ pushed its images; `make grafana-push` uploads `infra/grafana/` to Grafana Cloud
 `make server-env` creates the server's `.env` once.
 
 The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admin.localhost`,
-`auth.localhost`, `api.localhost`, `mcp.localhost`, `grafana.localhost`, `traefik.localhost`.
+`auth.localhost`, `api.localhost`, `grafana.localhost`, `traefik.localhost` (Claude's MCP
+server: `admin.localhost/mcp`).
 
 ## Layout
 

@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import { env, openBrowser } from './helpers.mjs';
 
-const MCP_URL = `https://${env.MCP_HOST}/mcp`;
+const MCP_URL = `https://${env.ADMIN_HOST}/mcp`;
 // The `claude` client's local redirect address (platform/identity/config.yaml).
 const REDIRECT = 'http://localhost:33418/callback';
 
@@ -74,14 +74,14 @@ async function connect(context, email) {
   return client;
 }
 
-test('MCP: without a token the answer points to the login; only /mcp and the metadata are routed', async () => {
+test('MCP: without a token the answer points to the login; GET gets 405; the admin app stays beside it', async () => {
   const answer = await fetch(MCP_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
   });
   assert.equal(answer.status, 401);
-  const metadataUrl = `https://${env.MCP_HOST}/.well-known/oauth-protected-resource/mcp`;
+  const metadataUrl = `https://${env.ADMIN_HOST}/.well-known/oauth-protected-resource/mcp`;
   assert.match(answer.headers.get('www-authenticate') ?? '', new RegExp(`resource_metadata="${metadataUrl}"`));
 
   const metadata = await (await fetch(metadataUrl)).json();
@@ -89,7 +89,8 @@ test('MCP: without a token the answer points to the login; only /mcp and the met
   assert.deepEqual(metadata.authorization_servers, [`https://${env.AUTH_HOST}/dex`]);
 
   assert.equal((await fetch(MCP_URL)).status, 405, 'no event stream on GET');
-  assert.equal((await fetch(`https://${env.MCP_HOST}/graphql`, { method: 'POST' })).status, 404);
+  // The admin app itself is still served on that address.
+  assert.match((await fetch(`https://${env.ADMIN_HOST}/`)).headers.get('content-type') ?? '', /text\/html/);
 });
 
 test('MCP: Claude logs in at Dex and uses the tools; tools of services that are not running are left out', async (t) => {

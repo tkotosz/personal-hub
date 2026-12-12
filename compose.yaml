@@ -213,7 +213,7 @@ services:
   # Claude's door: an MCP server whose tools are listed GraphQL operations
   # (platform/gateways/mcp/tools), over the same admin supergraph. Checks the login token like
   # gateway-admin, but only tokens issued to the `claude` client. Only /mcp and the protected
-  # resource metadata are routed here.
+  # resource metadata on the admin app's address are routed here.
   gateway-mcp:
     restart: unless-stopped
     image: ghcr.io/graphql-hive/gateway:3.0.2
@@ -221,7 +221,7 @@ services:
     environment:
       OTEL_SERVICE_NAME: gateway-mcp
       LOG_JSON: "1"
-      MCP_HOST: ${MCP_HOST}
+      ADMIN_HOST: ${ADMIN_HOST}
       IDENTITY_ISSUER: https://${AUTH_HOST}/dex
       IDENTITY_JWKS_URL: http://identity:5556/dex/keys
       ALLOWED_APPS: claude
@@ -239,7 +239,9 @@ services:
     labels:
       personal-hub.metrics: "4000"
       traefik.enable: "true"
-      traefik.http.routers.mcp.rule: Host(`${MCP_HOST}`) && (Path(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
+      # On the admin app's address, as /graphql is for gateway-admin; ahead of the app's own rule.
+      traefik.http.routers.mcp.rule: Host(`${ADMIN_HOST}`) && (Path(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
+      traefik.http.routers.mcp.priority: "100"
       traefik.http.services.mcp.loadbalancer.server.port: "4000"
     logging: *logging
 
@@ -290,7 +292,6 @@ services:
       - ${ADMIN_HOST}:127.0.0.1
       - ${AUTH_HOST}:127.0.0.1
       - ${API_HOST}:127.0.0.1
-      - ${MCP_HOST}:127.0.0.1
       - ${GRAFANA_HOST}:127.0.0.1
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
@@ -298,7 +299,6 @@ services:
       ADMIN_HOST: ${ADMIN_HOST}
       AUTH_HOST: ${AUTH_HOST}
       API_HOST: ${API_HOST}
-      MCP_HOST: ${MCP_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
       # The MCP client in the check is Node, not the browser: it trusts the local CA (mkcert).
       NODE_EXTRA_CA_CERTS: /certs/root-ca.pem
