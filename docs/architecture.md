@@ -167,7 +167,9 @@ against the composed admin API and leaves out the ones it cannot answer (a servi
 running), so `bin/compose-schema` restarts it when that API changed. Queries are offered as
 read-only, mutations as writing, `delete…` ones as destructive; in the Claude app each tool
 can be allowed, asked for, or blocked. Results are JSON text (no output schemas: custom
-scalars would be described wrongly).
+scalars would be described wrongly). `{ADMIN_URL}` in a tool file becomes the admin app's
+address, so a tool can hand the owner a link to a page there (a file to open, the upload
+screen): a model cannot carry files, so bytes move in the admin app, not through the chat.
 
 ## 6. GraphQL and the gateways
 

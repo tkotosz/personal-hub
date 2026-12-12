@@ -180,6 +180,28 @@ Cutting Claude off, from fastest to most thorough: block its tools or remove the
 the Claude app; `docker compose stop gateway-mcp`; remove the `claude` client from
 `platform/identity/config.production.yaml` and deploy (its refresh tokens stop working).
 
+## Files and Google Drive
+
+The files service (its own repository, `personal-hub-files`) keeps the bytes in the owner's
+Google Drive; the admin app's Files screen (`/browse`) lists, uploads, opens, downloads,
+deletes and restores them, through the file route behind login-check.
+
+Connecting Drive, once:
+
+1. Google Cloud console, the project of the Google login: enable the Google Drive API; Google
+   Auth Platform → Data Access: add the scope `.../auth/drive.file`; Audience: "In production"
+   (in "Testing" the connection stops after seven days). Publishing asks for the Branding page
+   (app name, support email, developer contact) first.
+2. Clients → Create client → Web application; authorized redirect URI
+   `https://admin.<domain>/drive/callback`. Its id goes into personal-hub's server `.env` as
+   `GOOGLE_DRIVE_CLIENT_ID` (the admin app's "Connect Google Drive"), the id and secret into
+   the files service's `.env` (`GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, with
+   `FILES_STORAGE=google-drive`); `docker compose up -d` in both folders.
+3. Admin app → Files → "Connect Google Drive": Google's consent screen, then back to the
+   Files screen, which shows the connected account.
+
+Locally files keeps the bytes on a disk volume instead, and the Files screen says so.
+
 ## A new setting
 
 `bin/server-env` never overwrites the server's `.env`. When a change adds a variable to

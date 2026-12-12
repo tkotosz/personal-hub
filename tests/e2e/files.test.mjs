@@ -1,0 +1,135 @@
+// The files service with the platform, when it runs on this machine (from the
+// personal-hub-files repository: `make up` there): the owner's path through the file route
+// (login-check, a real Dex login), GraphQL through gateway-admin, the admin app's Files screen,
+// and Claude's files tools through gateway-mcp. Skipped when files is not running.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { env, eventually, logIn, openBrowser, tokenOf } from './helpers.mjs';
+import { connect } from './mcp-client.mjs';
+
+const ADMIN = `https://${env.ADMIN_HOST}`;
+// Made-up test files only, in a folder of their own.
+const FOLDER = 'e2e-check';
+// A 1×1 PNG.
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+async function graphql(context, token, query, variables = {}) {
+  const answer = await context.request.post(`${ADMIN}/graphql`, { headers: { authorization: `Bearer ${token}` }, data: { query, variables } });
+  return (await answer.json()).data;
+}
+
+/** True when the composed admin API has the files service's types (files runs on this machine). */
+async function filesRuns(context, token) {
+  return (await graphql(context, token, '{ __type(name: "File") { name } }'))?.__type !== null;
+}
+
+test('files: the owner uploads, reads (also a range), lists and deletes through the file route; no token 401, another account 403', async (t) => {
+  const context = await openBrowser(t);
+  const page = await logIn(context);
+  const token = await tokenOf(page);
+  if (!(await filesRuns(context, token))) {
+    t.skip('files is not running on this machine (start it from the personal-hub-files repository)');
+    return;
+  }
+  const path = `${FOLDER}/route-${Date.now()}.txt`;
+  const content = 'made-up test content for the file route\n';
+
+  assert.equal((await context.request.put(`${ADMIN}/files/${path}`, { data: content })).status(), 401, 'no token');
+  const other = await openBrowser(t);
+  const otherToken = await tokenOf(await logIn(other, 'someone-else@example.com'));
+  assert.equal((await other.request.get(`${ADMIN}/files/${path}`, { headers: { authorization: `Bearer ${otherToken}` } })).status(), 403, 'another account');
+
+  const auth = { authorization: `Bearer ${token}` };
+  const put = await context.request.put(`${ADMIN}/files/${path}`, { headers: { ...auth, 'content-type': 'text/plain' }, data: content });
+  assert.equal(put.status(), 201);
+  const file = await put.json();
+  assert.equal(file.path, path);
+  assert.equal(file.size, Buffer.byteLength(content));
+
+  const read = await context.request.get(`${ADMIN}/ids/${file.id}`, { headers: auth });
+  assert.equal(read.status(), 200);
+  assert.equal(await read.text(), content);
+  const range = await context.request.get(`${ADMIN}/files/${path}`, { headers: { ...auth, range: 'bytes=0-9' } });
+  assert.equal(range.status(), 206);
+  assert.equal(await range.text(), content.slice(0, 10));
+
+  // The same file through GraphQL (gateway-admin → files, as the owner).
+  const listed = await eventually(async () => (await graphql(context, token, 'query($p: String!) { fileByPath(path: $p) { id folder name } }', { p: path }))?.fileByPath ?? undefined);
+  assert.deepEqual(listed, { id: file.id, folder: FOLDER, name: path.split('/').pop() });
+
+  assert.equal((await context.request.delete(`${ADMIN}/files/${path}`, { headers: auth })).status(), 204);
+  assert.equal((await context.request.get(`${ADMIN}/files/${path}`, { headers: auth })).status(), 404);
+});
+
+test("files: the admin app's Files screen uploads, shows, downloads, deletes and restores", async (t) => {
+  const context = await openBrowser(t);
+  const admin = await logIn(context);
+  if (!(await filesRuns(context, await tokenOf(admin)))) {
+    t.skip('files is not running on this machine (start it from the personal-hub-files repository)');
+    return;
+  }
+  const name = `pixel-${Date.now()}.png`;
+  await admin.getByRole('link', { name: 'Files' }).click();
+  await admin.getByRole('heading', { name: 'Files' }).waitFor();
+  await admin.getByText('the local stand-in for Google Drive').waitFor();
+
+  await admin.getByLabel('Upload to folder').fill(FOLDER);
+  await admin.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'image/png', buffer: PIXEL });
+  await admin.getByRole('button', { name: 'Upload', exact: true }).click();
+  await admin.getByText(`Uploaded ${name} to ${FOLDER}.`).waitFor();
+
+  const row = admin.locator('li', { hasText: name });
+  await row.getByRole('button', { name: 'Open' }).click();
+  const opened = admin.getByRole('region', { name: 'Opened file' });
+  await opened.getByRole('img', { name }).waitFor();
+  assert.match(admin.url(), /\/browse\?.*file=/, 'the opened file has its own address');
+  const id = new URL(admin.url()).searchParams.get('file');
+
+  const download = admin.waitForEvent('download');
+  await opened.getByRole('button', { name: 'Download' }).click();
+  assert.equal((await download).suggestedFilename(), name);
+
+  await row.getByRole('button', { name: 'Delete' }).click();
+  await row.getByRole('button', { name: 'Really delete' }).click();
+  await admin.getByRole('heading', { name: 'Recently deleted' }).waitFor();
+  await admin.locator('li', { hasText: name }).getByRole('button', { name: 'Restore' }).click();
+  await admin.locator('li', { hasText: name }).getByRole('button', { name: 'Open' }).waitFor();
+
+  // A link to the file (as Claude's files_get gives it) opens it after the page loads.
+  const linked = await context.newPage();
+  await linked.goto(`${ADMIN}/browse?file=${id}`);
+  await linked.getByRole('region', { name: 'Opened file' }).getByRole('img', { name }).waitFor();
+});
+
+test("files: Claude's tools list a file and point to the admin app for its bytes", async (t) => {
+  const context = await openBrowser(t);
+  const page = await logIn(context);
+  const token = await tokenOf(page);
+  if (!(await filesRuns(context, token))) {
+    t.skip('files is not running on this machine (start it from the personal-hub-files repository)');
+    return;
+  }
+  const path = `${FOLDER}/tools-${Date.now()}.txt`;
+  const put = await context.request.put(`${ADMIN}/files/${path}`, { headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain' }, data: 'made-up\n' });
+  const file = await put.json();
+
+  // A browser without a Dex session, so the MCP login shows Dex's password page.
+  const client = await connect(await openBrowser(t), env.ADMIN_EMAIL);
+  t.after(() => client.close());
+  const { tools } = await client.listTools();
+  const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
+  for (const name of ['files_list', 'files_get', 'files_upload_link', 'files_delete', 'files_restore']) assert.ok(byName[name], `${name} is offered`);
+  assert.match(byName.files_get.description, new RegExp(`${ADMIN}/browse\\?file=<id>`), 'the link names the admin app');
+  assert.equal(byName.files_list.annotations?.readOnlyHint, true);
+  assert.equal(byName.files_delete.annotations?.destructiveHint, true);
+
+  const listed = JSON.parse((await client.callTool({ name: 'files_list', arguments: { folder: FOLDER, first: 50 } })).content[0].text);
+  assert.ok(listed.files.nodes.some((node) => node.id === file.id), 'files_list finds the file');
+  const got = JSON.parse((await client.callTool({ name: 'files_get', arguments: { id: file.id } })).content[0].text);
+  assert.equal(got.file.path, path);
+  const deleted = JSON.parse((await client.callTool({ name: 'files_delete', arguments: { id: file.id } })).content[0].text);
+  assert.ok(deleted.deleteFile.file.deletedAt, 'files_delete deletes');
+  const restored = JSON.parse((await client.callTool({ name: 'files_restore', arguments: { id: file.id } })).content[0].text);
+  assert.equal(restored.restoreFile.file.deletedAt, null);
+  await client.callTool({ name: 'files_delete', arguments: { id: file.id } });
+});
