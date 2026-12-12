@@ -20,11 +20,11 @@ export async function openBrowser(t) {
   return context;
 }
 
-export async function logIn(context) {
+export async function logIn(context, email = env.ADMIN_EMAIL) {
   const admin = await context.newPage();
   await admin.goto(`https://${env.ADMIN_HOST}/`);
   await admin.getByRole('button', { name: 'Log in' }).click();
-  await admin.locator('input[name=login]').fill(env.ADMIN_EMAIL);
+  await admin.locator('input[name=login]').fill(email);
   await admin.locator('input[name=password]').fill(env.ADMIN_PASSWORD);
   await admin.locator('button[type=submit]').click();
   await admin.getByRole('button', { name: 'Log out' }).waitFor();
