@@ -38,7 +38,7 @@ example service, `hello`, is `tkotosz/personal-hub-hello`: the template for real
  Claude  ──►   │
                ├─ admin.<domain>            ──► admin (nginx: the admin app's files)
                ├─ admin.<domain>/graphql    ──► gateway-admin ── checks the login token
-               ├─ mcp.<domain>/mcp          ──► gateway-mcp ── checks the login token;
+               ├─ admin.<domain>/mcp        ──► gateway-mcp ── checks the login token;
                │                                 listed operations only, as MCP tools
                ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
                └─ api.<domain>/graphql      ──► gateway-public ── registered queries only
@@ -110,7 +110,7 @@ Production adds Google as a Dex connector once the platform has its domain.
 ### Claude
 
 Claude (its apps' custom connector, and Claude Code) reaches the private data as the owner,
-through gateway-mcp at `mcp.<domain>/mcp`, an MCP server following the MCP authorization
+through gateway-mcp at `admin.<domain>/mcp` (beside the admin app's `/graphql`), an MCP server following the MCP authorization
 specification:
 
 1. A request without a valid token gets 401 with `WWW-Authenticate: Bearer

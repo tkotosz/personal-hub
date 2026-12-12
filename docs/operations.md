@@ -157,12 +157,11 @@ the platform's network and runs `bin/compose-schema`. In that folder, `docker co
 
 ## Claude
 
-Claude reaches the private data through gateway-mcp at `https://mcp.<domain>/mcp`
-(architecture, section 5). The address needs a DNS record like the others (A and AAAA to the
-server, DNS only).
+Claude reaches the private data through gateway-mcp at `https://admin.<domain>/mcp`, beside
+the admin app's `/graphql` (architecture, section 5).
 
 Connecting it, once per Claude account: in the Claude app, Settings → Connectors → Add custom
-connector. URL `https://mcp.<domain>/mcp`; under Advanced settings, OAuth Client ID `claude`
+connector. URL `https://admin.<domain>/mcp`; under Advanced settings, OAuth Client ID `claude`
 and no secret. Then Connect: Google login, then Dex's "Grant access". The connector works in
 the Claude apps and in Claude Code logged in with the same account. Each tool can then be set
 to always allowed, needs approval, or blocked.
