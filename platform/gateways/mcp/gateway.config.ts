@@ -42,6 +42,9 @@ const METADATA_PATHS = ['/.well-known/oauth-protected-resource/mcp', '/.well-kno
 const SCOPES = 'openid email profile offline_access';
 // The tool files: the platform's (one per service) and, locally, the end-to-end check's.
 const TOOL_FOLDERS = ['/gateway/tools', '/gateway/test-tools'];
+// `{ADMIN_URL}` in a tool file (a description, typically) becomes the admin app's address, so a
+// tool can point the owner to a page there (a file, the upload screen).
+const ADMIN_URL = `https://${env('ADMIN_HOST')}`;
 // The composed admin API, written by bin/compose-schema; it restarts this gateway when it changes.
 const ADMIN_SCHEMA = '/gateway/supergraph/admin.schema.graphql';
 
@@ -117,14 +120,17 @@ function allowedEmailOnly(allowedEmail: string): GatewayPlugin {
   };
 }
 
-/** Every operation marked `@mcpTool` in the tool files (one named operation per tool, no fragments). */
+/**
+ * Every operation marked `@mcpTool` in the tool files (one named operation per tool, no
+ * fragments), with `{ADMIN_URL}` filled in.
+ */
 function toolOperations(): OperationDefinitionNode[] {
   return TOOL_FOLDERS.filter((folder) => existsSync(folder)).flatMap((folder) =>
     readdirSync(folder)
       .filter((file) => file.endsWith('.graphql'))
       .sort()
       .flatMap((file) =>
-        parse(readFileSync(join(folder, file), 'utf8')).definitions.filter(
+        parse(readFileSync(join(folder, file), 'utf8').replaceAll('{ADMIN_URL}', ADMIN_URL)).definitions.filter(
           (definition): definition is OperationDefinitionNode =>
             definition.kind === Kind.OPERATION_DEFINITION && definition.directives?.some((d) => d.name.value === 'mcpTool') === true,
         ),
