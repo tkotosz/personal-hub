@@ -147,13 +147,22 @@ function toolName(operation: OperationDefinitionNode): string {
 }
 
 /**
- * How Claude may treat a tool, from the operation itself: queries only read; mutations write,
- * and the `delete…` ones are destructive (MCP assumes destructive unless told otherwise).
+ * Mutations Claude should always ask about, though nothing is deleted: `createShare` makes a
+ * private file downloadable by anyone with the link.
+ */
+const ALWAYS_ASK = new Set(['createShare']);
+
+/**
+ * How Claude may treat a tool, from the operation itself: queries only read; mutations write;
+ * the `delete…` and `revoke…` ones (which cannot be undone, or only within 30 days) and those
+ * in ALWAYS_ASK are destructive (MCP assumes destructive unless told otherwise). In the Claude
+ * app a destructive tool asks for approval by default.
  */
 function annotations(operation: OperationDefinitionNode) {
   if (operation.operation === 'query') return { readOnlyHint: true, openWorldHint: false };
   const field = (operation.selectionSet.selections[0] as FieldNode).name.value;
-  return { readOnlyHint: false, destructiveHint: field.startsWith('delete'), openWorldHint: false };
+  const destructive = field.startsWith('delete') || field.startsWith('revoke') || ALWAYS_ASK.has(field);
+  return { readOnlyHint: false, destructiveHint: destructive, openWorldHint: false };
 }
 
 /**

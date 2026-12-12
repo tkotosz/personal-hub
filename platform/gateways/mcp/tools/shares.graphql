@@ -1,0 +1,29 @@
+# The shares service's tools for Claude: public links to the owner's files. `{ADMIN_URL}` is the
+# admin app's address. shares_create publishes a private file to anyone with the link, so
+# gateway-mcp marks it destructive (the Claude app asks the owner every time); so is
+# shares_revoke, which cannot be undone.
+
+query SharesList($first: Int = 20, $after: String, $fileId: ID, $activeOnly: Boolean = false)
+@mcpTool(name: "shares_list", description: "Lists the public links to the owner's files, newest first: the link (url), the file (fileName, file.id), who made it (`owner` or a service's name), when it expires (null: never), whether it was revoked, how often it was downloaded. `fileId` limits to one file, `activeOnly` to links that still work. The owner manages them at {ADMIN_URL}/shares.") {
+  shares(first: $first, after: $after, fileId: $fileId, activeOnly: $activeOnly) {
+    nodes { id url fileName file { id } createdBy createdAt expiresAt revokedAt views lastViewedAt active }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+mutation SharesCreate($fileId: ID!, $expiresInDays: Int = 30)
+@mcpTool(name: "shares_create", description: "Makes a public link to one of the owner's files (find its id with files_list): anyone with the link can download the file, without logging in, until it expires or is revoked. Only when the owner asked to share that file. `expiresInDays`: 1 to 3650, default 30; null for a link that never expires (only when the owner asked for that). Give the owner the returned url.") {
+  createShare(input: { fileId: $fileId, expiresInDays: $expiresInDays }) {
+    share { id url fileName expiresAt }
+    userErrors { path code message }
+  }
+}
+
+mutation SharesRevoke($id: ID!)
+@mcpTool(name: "shares_revoke", description: "Stops a public link at once (by the share's id from shares_list); it cannot be made to work again, only a new link can be made. userErrors explains a refusal.") {
+  revokeShare(id: $id) {
+    share { id url revokedAt active }
+    userErrors { path code message }
+  }
+}
