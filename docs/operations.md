@@ -188,6 +188,24 @@ that change (generate secrets there, for example `openssl rand -hex 16`). Locall
 (also part of `make up`) adds it to `.env` with the example's value; a new secret needs a
 real value there by hand.
 
+## Service tokens
+
+The platform's services that tell callers apart (files, shares) check tokens made from
+`SERVICE_TOKEN_SECRET` (architecture, section 5; `contract/files.md`). On the server:
+
+- **Once**, before the first deploy that has them (in `/opt/personal-hub`, values for `.env`):
+  ```sh
+  secret=$(openssl rand -hex 32)
+  owner=$(printf 'personal-hub:owner' | openssl dgst -sha256 -hmac "$secret" -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+  printf 'SERVICE_TOKEN_SECRET=%s\nOWNER_TOKEN=owner.%s\n' "$secret" "$owner" >> .env; unset secret owner
+  ```
+  (after that deploy, `bin/service-token owner` prints the same `OWNER_TOKEN`).
+- **A service's token:** `bin/add-service` writes it; `bin/service-token <name>` prints it.
+- **A new secret** (if it leaked): a new `SERVICE_TOKEN_SECRET`, `OWNER_TOKEN` from
+  `bin/service-token owner`, `docker compose up -d`; then every service's `SERVICE_TOKEN` (and
+  the secret in the env files of files and shares) again with `bin/add-service`, and each
+  service restarted.
+
 ## Changing a secret
 
 Edit `/opt/personal-hub/.env` on the server, then `docker compose up -d` (Compose recreates

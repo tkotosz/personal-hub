@@ -40,8 +40,11 @@ server: `admin.localhost/mcp`).
 
 ## Rules that are easy to break
 
-- Services have no login code and no proxy route. Only gateway-admin and gateway-mcp check
-  the login token.
+- Services have no login code and no proxy route (one exception: files' route on the admin
+  address, behind login-check). Only gateway-admin, gateway-mcp and login-check check the login
+  token. The owner's token (`OWNER_TOKEN`) never reaches a browser.
+- Callers of the platform's services (files, shares) are told apart by tokens made from
+  `SERVICE_TOKEN_SECRET` (`contract/files.md`, `bin/service-token`).
 - Services and frontends never import each other's code.
 - Services carry no UI hints. A frontend need is solved in the frontend.
 - Public data is a separate read model and a separate schema; never filter the admin types.

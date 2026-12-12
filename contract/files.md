@@ -9,20 +9,24 @@ the gateways and the file route behind the login (`docs/architecture.md`).
 
 Every request to files says who calls in `Authorization: Bearer <token>`:
 
-- **A service:** its `SERVICE_TOKEN`, written into its env file by `bin/add-service`.
+- **A service:** its `SERVICE_TOKEN`, written into its env file by `bin/add-service`
+  (`bin/service-token <name>` prints it again at any time).
 - **The owner:** `OWNER_TOKEN`. The platform adds it, never a browser: login-check puts it on
   requests through the file route after checking the login token; gateway-admin and
   gateway-mcp put it on their requests to the subgraphs of the platform's services (files,
   shares).
 
-A token is `<caller>.<signature>`, where `<caller>` is a service name (`[a-z][a-z0-9-]*`) or
-`owner`, and `<signature>` is the base64url encoding (no padding) of
+A token is `<caller>.<signature>`, where `<caller>` is a service name (`[a-z][a-z0-9_]*`, the
+name given to `bin/add-service`) or `owner`, and `<signature>` is the base64url encoding (no padding) of
 `HMAC-SHA256(key = SERVICE_TOKEN_SECRET, message = "personal-hub:" + <caller>)`. A platform
 service checks a token by computing the same signature (in constant time): nothing is stored,
 and a new `SERVICE_TOKEN_SECRET` replaces every token. Only the platform (`.env`) and the
-services that check tokens (files, shares) know the secret.
+services that check tokens (files, shares) know the secret: `bin/add-service <name> <env file>
+--checks-tokens` writes it into such a service's env file as `SERVICE_TOKEN_SECRET`.
 
 No token, a malformed one or a wrong signature: 401. A valid caller without access: 403.
+Not checked: `/health`, `/metrics`, and the subgraph's `{ _service { sdl } }` (the schema is not
+data; `bin/compose-schema` reads it without a token).
 
 ## Paths and folders
 
@@ -37,12 +41,15 @@ No token, a malformed one or a wrong signature: 401. A valid caller without acce
 
 - **A service** reads and writes its own folder (`<service>/…`).
 - **Shared folders** are granted with labels on the service's main container (the one with
-  `personal-hub.subgraph`, or any container of the service):
+  `personal-hub.subgraph`, whose value is the service's name):
   - `personal-hub.files.read=<folder>,<folder>`: read;
   - `personal-hub.files.write=<folder>,<folder>`: read and write;
   - `*` as a folder: every folder (for read only, and only for shares).
+  - A folder is `*` or a name of a-z, 0-9, `_` and `-`; anything else is left out with a
+    warning.
 - `bin/compose-schema` collects the labels of the running containers and writes
-  `var/access/files.json`, which files reads (mounted as a folder; re-read when it changes):
+  `var/access/files.json`, which files reads (it mounts the platform's `var/access/` folder,
+`/opt/personal-hub/var/access` on the server, and re-reads the file when it changes):
 
   ```json
   { "services": { "wornways": { "read": ["activities"], "write": [] },
@@ -77,8 +84,24 @@ file itself. A file's JSON:
 Errors: `{ "error": "<code>", "message": "…" }` with codes `invalid_path`, `unauthenticated`,
 `forbidden`, `not_found`, `conflict`, `precondition_failed`, `too_large`, `range`.
 
-Through the file route (`admin.<domain>/files/…` and `/ids/…`, behind login-check), the owner
-uses the same requests: the admin app uploads and downloads with them.
+### The file route (the owner, from the browser)
+
+The admin app uses the same requests on its own address: `admin.<domain>/files/…` and
+`/ids/…`. The files service declares the route with labels on its main container; the proxy
+asks login-check first (the `login-check@docker` middleware, defined by the platform), which
+checks the login token as gateway-admin does and passes the request on with
+`Authorization: Bearer <OWNER_TOKEN>` in place of the login token:
+
+```yaml
+traefik.enable: "true"
+traefik.http.routers.files.rule: Host(`${ADMIN_HOST}`) && (PathPrefix(`/files/`) || PathPrefix(`/ids/`))
+traefik.http.routers.files.priority: "100"
+traefik.http.routers.files.middlewares: login-check@docker
+traefik.http.services.files.loadbalancer.server.port: "8080"
+```
+
+Only routes behind `login-check@docker` may be added on the admin address, and only by the
+platform's own services (files). No token: 401; another account: 403.
 
 ## GraphQL (the list)
 
