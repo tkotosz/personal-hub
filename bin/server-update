@@ -14,6 +14,10 @@ sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
 mkdir -p var/supergraph var/access var/mcp-tools
 docker compose pull -q
 docker compose --profile tools pull -q contract-tools
+# The platform services' settings (database, broker user, tokens) need the database and the
+# broker running; made once, kept afterwards.
+docker compose up -d --no-build --wait database message-broker
+bin/platform-services
 docker compose up -d --no-build --wait --remove-orphans
 
 # `docker compose up` recreates a container only when its Compose settings change, not when

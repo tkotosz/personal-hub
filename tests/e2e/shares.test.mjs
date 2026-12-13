@@ -43,10 +43,8 @@ async function fetchPublic(t, url, headers = {}) {
 test('shares: a public link through GraphQL works without a login (also a range) until revoked, then 404', async (t) => {
   const context = await openBrowser(t);
   const token = await tokenOf(await logIn(context));
-  if (!(await sharesRun(context, token))) {
-    t.skip('shares or files is not running on this machine (start them from their repositories)');
-    return;
-  }
+  // A platform service: it always runs with the platform (docs/architecture.md).
+  assert.ok(await sharesRun(context, token), 'shares runs with the platform');
   const file = await upload(context, token, `share-${Date.now()}.txt`);
   const created = await eventually(async () => {
     const data = await graphql(context, token, 'mutation($f: ID!) { createShare(input: { fileId: $f, expiresInDays: 7 }) { share { id url createdBy expiresAt active } userErrors { message } } }', { f: file.id });
@@ -84,10 +82,8 @@ test("shares: the Files screen's Share action makes a link; the Shares screen sh
   const context = await openBrowser(t);
   const admin = await logIn(context);
   const token = await tokenOf(admin);
-  if (!(await sharesRun(context, token))) {
-    t.skip('shares or files is not running on this machine (start them from their repositories)');
-    return;
-  }
+  // A platform service: it always runs with the platform (docs/architecture.md).
+  assert.ok(await sharesRun(context, token), 'shares runs with the platform');
   const name = `screen-${Date.now()}.txt`;
   const file = await upload(context, token, name);
 
@@ -119,10 +115,8 @@ test("shares: the Files screen's Share action makes a link; the Shares screen sh
 test("shares: Claude's tools make, list and revoke a link; making one is marked destructive", async (t) => {
   const context = await openBrowser(t);
   const token = await tokenOf(await logIn(context));
-  if (!(await sharesRun(context, token))) {
-    t.skip('shares or files is not running on this machine (start them from their repositories)');
-    return;
-  }
+  // A platform service: it always runs with the platform (docs/architecture.md).
+  assert.ok(await sharesRun(context, token), 'shares runs with the platform');
   const file = await upload(context, token, `tools-${Date.now()}.txt`);
 
   // A browser without a Dex session, so the MCP login shows Dex's password page.

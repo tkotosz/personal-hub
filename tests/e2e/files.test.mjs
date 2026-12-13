@@ -18,7 +18,7 @@ async function graphql(context, token, query, variables = {}) {
   return (await answer.json()).data;
 }
 
-/** True when the composed admin API has the files service's types (files runs on this machine). */
+/** True when the composed admin API has the files service's types. */
 async function filesRuns(context, token) {
   return (await graphql(context, token, '{ __type(name: "File") { name } }'))?.__type !== null;
 }
@@ -27,10 +27,8 @@ test('files: the owner uploads, reads (also a range), lists and deletes through 
   const context = await openBrowser(t);
   const page = await logIn(context);
   const token = await tokenOf(page);
-  if (!(await filesRuns(context, token))) {
-    t.skip('files is not running on this machine (start it from the personal-hub-files repository)');
-    return;
-  }
+  // A platform service: it always runs with the platform (docs/architecture.md).
+  assert.ok(await filesRuns(context, token), 'files runs with the platform');
   const path = `${FOLDER}/route-${Date.now()}.txt`;
   const content = 'made-up test content for the file route\n';
 
@@ -64,10 +62,8 @@ test('files: the owner uploads, reads (also a range), lists and deletes through 
 test("files: the admin app's Files screen uploads, shows, downloads, deletes and restores", async (t) => {
   const context = await openBrowser(t);
   const admin = await logIn(context);
-  if (!(await filesRuns(context, await tokenOf(admin)))) {
-    t.skip('files is not running on this machine (start it from the personal-hub-files repository)');
-    return;
-  }
+  // A platform service: it always runs with the platform (docs/architecture.md).
+  assert.ok(await filesRuns(context, await tokenOf(admin)), 'files runs with the platform');
   const name = `pixel-${Date.now()}.png`;
   await admin.getByRole('link', { name: 'Files' }).click();
   await admin.getByRole('heading', { name: 'Files' }).waitFor();
@@ -105,10 +101,8 @@ test("files: Claude's tools list a file and point to the admin app for its bytes
   const context = await openBrowser(t);
   const page = await logIn(context);
   const token = await tokenOf(page);
-  if (!(await filesRuns(context, token))) {
-    t.skip('files is not running on this machine (start it from the personal-hub-files repository)');
-    return;
-  }
+  // A platform service: it always runs with the platform (docs/architecture.md).
+  assert.ok(await filesRuns(context, token), 'files runs with the platform');
   const path = `${FOLDER}/tools-${Date.now()}.txt`;
   const put = await context.request.put(`${ADMIN}/files/${path}`, { headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain' }, data: 'made-up\n' });
   const file = await put.json();

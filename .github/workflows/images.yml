@@ -1,4 +1,4 @@
-# Builds the platform's own images (the admin app, contract-tools, backup) on every push to main and pushes them to Docker Hub as
+# Builds the platform's own images (contract-tools, backup) on every push to main and pushes them to Docker Hub as
 # tkotosz/personal-hub-<image>:<commit> (and :latest). bin/deploy waits for them.
 #
 # Setup: a Docker Hub access token with Read & Write permission, saved as the repository
@@ -21,10 +21,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - image: admin
-            context: frontends/admin
-            target: ""
-            build-contexts: ""
           - image: contract-tools
             context: contract/tools
             target: ""
