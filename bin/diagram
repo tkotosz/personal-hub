@@ -1,0 +1,67 @@
+#!/usr/bin/env sh
+# Draws the platform as it runs into one self-contained HTML page, var/diagram/index.html
+# (`--stdout` prints it instead), from the containers' labels (contract/labels.md):
+#   - the core composition: `docker compose config` here (it follows .env: COMPOSE_FILE and
+#     COMPOSE_PROFILES, so on the server it draws production);
+#   - apps: running containers labelled personal-hub.subgraph outside the platform's project;
+#   - `--app <folder>`: an app's composition from its repository, running or not (repeatable).
+# Nothing is drawn by hand: a box, route, grant, event or outside service comes from a label.
+#   bin/diagram [--app <folder>]... [--stdout]
+set -eu
+here=$(pwd)
+cd "$(dirname "$0")/.."
+stdout=false
+apps=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --stdout) stdout=true ;;
+    --app)
+      [ $# -ge 2 ] || { echo "--app needs a folder" >&2; exit 2; }
+      case $2 in /*) folder=$2 ;; *) folder="$here/$2" ;; esac
+      apps="$apps
+$folder"
+      shift ;;
+    *) echo "usage: bin/diagram [--app <folder>]... [--stdout]" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+out=var/diagram
+rm -rf "$out/apps"
+mkdir -p "$out/apps"
+docker compose config --format json > "$out/core.json"
+# The project's name is the composition's first key.
+project=$(head -c 300 "$out/core.json" | grep -o '"name": *"[^"]*"' | head -n 1 | sed 's/.*"\([^"]*\)"$/\1/')
+
+# Running apps: containers of any other Compose project, from the projects whose main container
+# carries personal-hub.subgraph (their workers and migrations come along).
+running_projects=$(docker ps --filter label=personal-hub.subgraph --format '{{.Label "com.docker.compose.project"}}' | sort -u | grep -v -x -F "$project" || true)
+ids=""
+for running in $running_projects; do
+  ids="$ids $(docker ps -aq --filter "label=com.docker.compose.project=$running")"
+done
+if [ -n "$(echo "$ids" | tr -d ' ')" ]; then
+  # shellcheck disable=SC2086 # one id per word
+  docker inspect $ids > "$out/running.json"
+else
+  echo '[]' > "$out/running.json"
+fi
+
+# Apps given with --app, from their own repositories (missing env files are not needed to read
+# the labels).
+n=0
+echo "$apps" | while IFS= read -r folder; do
+  [ -n "$folder" ] || continue
+  n=$((n + 1))
+  (cd "$folder" && docker compose config --format json --no-interpolate 2>/dev/null) > "$out/apps/$n.json" \
+    || { echo "Cannot read the composition in $folder" >&2; rm -f "$out/apps/$n.json"; }
+done
+
+source="the platform at $(hostname)"
+export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
+docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools diagram --source "$source" >&2
+if [ "$stdout" = true ]; then
+  cat "$out/index.html"
+else
+  echo "Written: $out/index.html"
+fi

@@ -1,0 +1,67 @@
+# Labels
+
+A container tells the platform about itself with Docker labels. Services put them on their
+**main container** (the one with `personal-hub.subgraph`); the platform's own containers carry
+theirs in `compose.yaml`. `bin/compose-schema` reads them to compose the gateways, the collector
+reads `personal-hub.metrics`, `bin/diagram` draws the platform from all of them, and
+`make contract-verify` checks them.
+
+Lists are comma-separated; spaces around an item are ignored.
+
+## Every label
+
+| Label | On | Value | Used by |
+|---|---|---|---|
+| `personal-hub.subgraph` | a service's main container | the service's name (`a-z0-9-`) | compose-schema, everything below |
+| `personal-hub.subgraph.admin` | a service | `http://<container>:<port>/graphql/admin` | compose-schema (architecture, section 6) |
+| `personal-hub.subgraph.public` | a service with public data | `http://<container>:<port>/graphql/public` | compose-schema |
+| `personal-hub.mcp-tools` | a service with tools | `admin`, `public` or both | compose-schema (`mcp-tools.md`) |
+| `personal-hub.metrics` | any container | the port of `/metrics` | the collector |
+| `personal-hub.files.read`, `personal-hub.files.write` | a service using others' folders | folders (`files.md`) | compose-schema (the access map) |
+| `personal-hub.writable-volumes` | a service | volumes besides `<service>-cache` | contract-verify (temporary files) |
+| `personal-hub.events.publishes` | a service that publishes | event types or patterns | bin/diagram, contract-verify |
+| `personal-hub.events.consumes` | a service that consumes | binding patterns | bin/diagram, contract-verify |
+| `personal-hub.external` | any container talking to an outside service | outside service ids | bin/diagram, contract-verify |
+| `personal-hub.zone` | the platform's own containers | `edge`, `gateway`, `client` or `infrastructure` | bin/diagram |
+| `personal-hub.description` | any container | one short line | bin/diagram |
+
+## Events
+
+- `personal-hub.events.publishes=hello.greeting.*` lists the event types the service puts on the
+  `events` exchange (`events.md`), exact (`hello.greeting.published`) or as a pattern with `*`
+  for one word and `#` for any number of words, as RabbitMQ binds them. Every item starts with
+  the service's own name and a dot: a service publishes only its own types.
+- `personal-hub.events.consumes=activities.activity.imported` lists the binding patterns of
+  the service's queues (`<service>` or `<service>.*`) on the `events` exchange.
+  `make contract-verify` compares them with the broker's real bindings: a binding the label lacks,
+  or a pattern with no binding, fails. A consumer has its queue once its worker has run.
+- A service that neither publishes nor consumes has neither label.
+
+## Outside services
+
+`personal-hub.external=garmin,strava` names the services outside the platform a container talks
+to, by id (`a-z0-9-`). A service that reaches one only through another service (files for
+Google Drive) does not name it. Ids in use:
+
+| Id | Name |
+|---|---|
+| `google-drive` | Google Drive |
+| `google-login` | Google sign-in |
+| `garmin` | Garmin Connect |
+| `strava` | Strava |
+| `ride-with-gps` | Ride with GPS |
+| `cloudflare-r2` | Cloudflare R2 |
+| `grafana-cloud` | Grafana Cloud |
+| `web-push` | Browser push services |
+| `lets-encrypt` | Let's Encrypt |
+| `cloudflare-dns` | Cloudflare DNS |
+
+A new id is added to this table (and to `bin/diagram`'s names) in the same change; the diagram
+shows an unknown id as written.
+
+## Zones
+
+`personal-hub.zone` places the platform's own containers in the drawing: `edge` (the proxy,
+identity, login-check), `gateway` (the three gateways), `client` (the admin app),
+`infrastructure` (database, message broker, collector, grafana, backup). Services need no zone:
+a service in the core `compose.yaml` is a platform service, any other an app.

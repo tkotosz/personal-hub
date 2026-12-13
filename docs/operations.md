@@ -175,6 +175,12 @@ broker user once (`bin/add-service`, settings in `/opt/services/<name>/.env`), s
 the platform's network and runs `bin/compose-schema`. In that folder, `docker compose ps`,
 `logs` and `restart` work as for the platform.
 
+**The production drawing:** `bin/diagram` draws whatever platform it runs beside, so on the
+server it draws production (the server's `.env` selects `compose.production.yaml`):
+`ssh <server> 'cd /opt/personal-hub && bin/diagram --stdout' > production.html` on the
+development machine (it runs the deployed contract-tools image, so it needs a deploy that
+includes `bin/diagram`).
+
 ## Claude
 
 Claude reaches the private data through gateway-mcp at `https://admin.<domain>/mcp`, beside

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { Labels } from './platform.ts';
 
 export type Variant = 'admin' | 'public';
 
@@ -6,15 +7,32 @@ export type Variant = 'admin' | 'public';
  * A running service's GraphQL endpoints, from its Docker labels; `public` is absent for a
  * service without public data. `base` (for /health, /metrics and /mcp-tools/…) is the admin
  * URL's origin. `mcpTools`: the variants it serves MCP tool files for (label
- * `personal-hub.mcp-tools`, contract/mcp-tools.md).
+ * `personal-hub.mcp-tools`, contract/mcp-tools.md). `labels`: its event and outside-service
+ * labels (contract/labels.md).
  */
-export type Subgraph = { name: string; admin: string; public?: string; base: string; mcpTools: Variant[] };
+export type Subgraph = { name: string; admin: string; public?: string; base: string; mcpTools: Variant[]; labels: Labels };
 
 export async function readSubgraphs(path: string): Promise<Subgraph[]> {
-  const entries = JSON.parse(await readFile(path, 'utf8')) as { name: string; admin: string; public?: string; mcpTools?: string }[];
+  const entries = JSON.parse(await readFile(path, 'utf8')) as {
+    name: string;
+    admin: string;
+    public?: string;
+    mcpTools?: string;
+    publishes?: string;
+    consumes?: string;
+    external?: string;
+  }[];
   return entries.map((entry) => ({
     name: entry.name,
     admin: entry.admin,
+    // The labels contract-verify checks (contract/labels.md); empty ones are left out.
+    labels: Object.fromEntries(
+      [
+        ['personal-hub.events.publishes', entry.publishes],
+        ['personal-hub.events.consumes', entry.consumes],
+        ['personal-hub.external', entry.external],
+      ].filter((pair): pair is [string, string] => typeof pair[1] === 'string' && pair[1] !== ''),
+    ),
     ...(entry.public ? { public: entry.public } : {}),
     base: new URL(entry.admin).origin,
     mcpTools: (entry.mcpTools ?? '')

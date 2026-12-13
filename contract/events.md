@@ -26,6 +26,9 @@ on the RabbitMQ topic exchange `events`.
 - AMQP message: content type `application/cloudevents+json`, persistent, `message_id` = event id,
   header `traceparent` = the publishing span (consumers continue that trace).
 
+A service lists what it publishes and consumes in its labels (`labels.md`):
+`personal-hub.events.publishes` and `personal-hub.events.consumes`.
+
 ## Producing
 
 How a service gets its events onto the `events` exchange is up to the service. On the

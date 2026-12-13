@@ -39,6 +39,8 @@ services:
       - ./infra/proxy/tls.yaml:/etc/traefik/tls.yaml:ro
       - ./infra/proxy/certs:/certs:ro
     labels:
+      personal-hub.zone: "edge"
+      personal-hub.description: "HTTPS and routing by address"
       personal-hub.metrics: "8082"
       traefik.enable: "true"
       traefik.http.routers.dashboard.rule: Host(`${TRAEFIK_HOST}`)
@@ -61,6 +63,9 @@ services:
       test: pg_isready -h 127.0.0.1 -U postgres
       interval: 5s
       retries: 20
+    labels:
+      personal-hub.zone: "infrastructure"
+      personal-hub.description: "One database and one role per service"
     logging: *logging
 
   # RabbitMQ: topic exchange `events` for CloudEvents (declared by publishers). Management UI on localhost only.
@@ -84,6 +89,8 @@ services:
       interval: 5s
       retries: 30
     labels:
+      personal-hub.zone: "infrastructure"
+      personal-hub.description: "The events exchange"
       personal-hub.metrics: "15692"
     logging: *logging
 
@@ -110,6 +117,8 @@ services:
       interval: 5s
       retries: 20
     labels:
+      personal-hub.zone: "edge"
+      personal-hub.description: "Login page; signs the login tokens"
       personal-hub.metrics: "5558"
       traefik.enable: "true"
       traefik.http.routers.identity.rule: Host(`${AUTH_HOST}`)
@@ -131,6 +140,9 @@ services:
       - ./infra/telemetry-collector/export.development.alloy:/etc/alloy/export.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - telemetry-collector:/var/lib/alloy/data
+    labels:
+      personal-hub.zone: "infrastructure"
+      personal-hub.description: "Logs, metrics and traces of every container"
     logging: *logging
 
   # otel-lgtm (Grafana, Loki, Tempo, Mimir): local stand-in for Grafana Cloud.
@@ -149,6 +161,8 @@ services:
       interval: 5s
       retries: 40
     labels:
+      personal-hub.zone: "infrastructure"
+      personal-hub.description: "Local stand-in for Grafana Cloud"
       traefik.enable: "true"
       traefik.http.routers.grafana.rule: Host(`${GRAFANA_HOST}`)
       traefik.http.services.grafana.loadbalancer.server.port: "3000"
@@ -182,6 +196,8 @@ services:
     depends_on:
       identity: { condition: service_healthy }
     labels:
+      personal-hub.zone: "gateway"
+      personal-hub.description: "The door to private data; checks the login token"
       personal-hub.metrics: "4000"
       traefik.enable: "true"
       traefik.http.routers.admin-api.rule: Host(`${ADMIN_HOST}`) && Path(`/graphql`)
@@ -210,6 +226,8 @@ services:
       - ./platform/gateways/public/operations:/persisted-documents:ro
     healthcheck: *gateway-healthcheck
     labels:
+      personal-hub.zone: "gateway"
+      personal-hub.description: "Public data and public MCP tools, no login"
       personal-hub.metrics: "4000"
       traefik.enable: "true"
       # The public GraphQL API and the public MCP server, both without login.
@@ -248,6 +266,8 @@ services:
     depends_on:
       identity: { condition: service_healthy }
     labels:
+      personal-hub.zone: "gateway"
+      personal-hub.description: "Claude: the admin API as MCP tools"
       personal-hub.metrics: "4000"
       traefik.enable: "true"
       # On the admin app's address, as /graphql is for gateway-admin; ahead of the app's own rule.
@@ -280,6 +300,9 @@ services:
       retries: 20
     depends_on:
       identity: { condition: service_healthy }
+    labels:
+      personal-hub.zone: "edge"
+      personal-hub.description: "Checks the login on the file route"
     logging: *logging
 
   # --- Platform services (docs/architecture.md): capabilities the contract guarantees to every
@@ -332,6 +355,8 @@ services:
       # The folder grants, written by bin/compose-schema.
       - ./var/access:/access:ro
     labels:
+      personal-hub.description: "The platform's files: the bytes and the list"
+      personal-hub.events.publishes: "files.file.*"
       personal-hub.subgraph: files
       personal-hub.subgraph.admin: http://files:8080/graphql/admin
       personal-hub.mcp-tools: admin
@@ -398,6 +423,8 @@ services:
     environment: *shares-environment
     tmpfs: [/tmp]
     labels:
+      personal-hub.description: "Public links to private files"
+      personal-hub.events.publishes: "shares.share.*"
       personal-hub.subgraph: shares
       personal-hub.subgraph.admin: http://shares:8080/graphql/admin
       personal-hub.mcp-tools: admin
@@ -444,6 +471,8 @@ services:
       # secret; the files service keeps the client secret). Empty: the button says so.
       GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
     labels:
+      personal-hub.zone: "client"
+      personal-hub.description: "The admin app, also the phone app"
       traefik.enable: "true"
       traefik.http.routers.admin.rule: Host(`${ADMIN_HOST}`)
       traefik.http.services.admin.loadbalancer.server.port: "8080"

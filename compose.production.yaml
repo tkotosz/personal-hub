@@ -38,6 +38,9 @@ services:
     labels: !override
       # No dashboard router in production; metrics still collected.
       personal-hub.metrics: "8082"
+      personal-hub.zone: "edge"
+      personal-hub.description: "HTTPS and routing by address"
+      personal-hub.external: "lets-encrypt,cloudflare-dns"
       traefik.enable: "false"
 
   message-broker:
@@ -52,6 +55,7 @@ services:
       # IDENTITY_CONFIG=config.yaml switches on the emergency password login (docs/operations.md).
       - ./platform/identity/${IDENTITY_CONFIG:-config.production.yaml}:/etc/dex/config.yaml:ro
     labels:
+      personal-hub.external: "google-login"
       traefik.http.routers.identity.middlewares: auth-rate-limit
       traefik.http.middlewares.auth-rate-limit.ratelimit.average: "5"
       traefik.http.middlewares.auth-rate-limit.ratelimit.burst: "20"
@@ -65,6 +69,8 @@ services:
       - ./infra/telemetry-collector/export.production.alloy:/etc/alloy/export.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - telemetry-collector:/var/lib/alloy/data
+    labels:
+      personal-hub.external: "grafana-cloud"
 
   gateway-public:
     environment:
@@ -90,6 +96,8 @@ services:
   files:
     environment:
       FILES_STORAGE: google-drive
+    labels:
+      personal-hub.external: "google-drive"
   files-worker:
     environment:
       FILES_STORAGE: google-drive
@@ -119,6 +127,10 @@ services:
       - /opt/services:/settings/services:ro
     depends_on:
       database: { condition: service_healthy }
+    labels:
+      personal-hub.zone: "infrastructure"
+      personal-hub.description: "Nightly encrypted backup of every database"
+      personal-hub.external: "cloudflare-r2"
     logging:
       driver: json-file
       options: { max-size: 10m, max-file: "3" }

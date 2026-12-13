@@ -16,7 +16,11 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make compose-schema` — compose the gateways' supergraphs from the running services into
   `var/supergraph/` (after starting or changing a service; the gateways pick it up within 10 s).
 - `make contract-verify` — contract checks for every running service (GraphQL conventions,
-  health, metrics, MCP tool files, temporary files).
+  health, metrics, MCP tool files, temporary files, event and outside-service labels, consumed
+  events against the broker's bindings).
+- `make diagram` — draw the platform as it runs into `var/diagram/index.html` from the
+  containers' labels (`contract/labels.md`); `bin/diagram --app <folder>` adds an app that is
+  not running. `make test` — the contract tools' unit tests.
 - `bin/add-service <name> <env file>` — an app's database and broker user (passwords into its
   env file); run where the platform runs. Platform services get theirs from
   `bin/platform-services`.
