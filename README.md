@@ -1,8 +1,13 @@
 # personal-hub
 
 A small personal platform: private apps behind one login, plus public data where an app
-wants it, on Docker Compose. This repository is the platform; services live in their own
-repositories (the example: [personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)).
+wants it, on Docker Compose. This repository is the composition: configuration, the contract
+and the end-to-end checks. Everything with its own build lives in its own repository: the
+platform services ([files](https://github.com/tkotosz/personal-hub-files),
+[shares](https://github.com/tkotosz/personal-hub-shares)) and the
+[admin app](https://github.com/tkotosz/personal-hub-admin), run here from pinned images; the
+apps (the example: [personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)), which
+join on their own.
 
 How it fits together, and the rules every service follows: [docs/architecture.md](docs/architecture.md).
 
@@ -12,7 +17,7 @@ Needs Docker with Compose, `make`, `openssl` and [mkcert](https://github.com/Fil
 (with its CA installed: `mkcert -install`).
 
 ```sh
-make up        # creates .env (secrets, local login) and certificates, builds, starts
+make up        # creates .env (secrets, local login) and certificates, starts, composes
 ```
 
 Then open https://admin.localhost and log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from
@@ -21,7 +26,7 @@ Then open https://admin.localhost and log in with `ADMIN_EMAIL` / `ADMIN_PASSWOR
 ## Checks
 
 ```sh
-make lint              # PHPStan, TypeScript
-make contract-verify   # services against the contract, committed schemas
+make lint              # TypeScript (the contract tools)
+make contract-verify   # running services against the contract
 make e2e               # the whole flow in a real browser
 ```

@@ -9,9 +9,42 @@ A small personal platform: private apps behind one login, plus public data where
 wants it, run with Docker Compose on one server. Apps are added over time as independent
 services; adding one changes no existing service.
 
-The repository holds only the platform. Services live in their own repositories, are
-built into their own images, and join the platform without changes here (section 8). The
-example service, `hello`, is `tkotosz/personal-hub-hello`: the template for real ones.
+### How the platform is put together
+
+**The rule:** anything with its own build and toolchain has its own repository (services,
+frontends, packages). **This repository is the composition:** configuration, the contract,
+the end-to-end checks, and small glue without a build of its own (login-check, one
+dependency-free script).
+
+Three kinds of components:
+
+1. **Platform infrastructure**, no business logic: proxy, Dex, PostgreSQL, RabbitMQ, the
+   telemetry collector, the gateways, login-check, backup. Configured here; third-party images
+   pinned.
+2. **Platform services**: capabilities the contract guarantees to every service, and the
+   admin app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
+   (`tkotosz/personal-hub-shares`), the admin app (`tkotosz/personal-hub-admin`).
+   - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
+     (a `vX.Y.Z` tag). It has no deploy of its own.
+   - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
+     volumes are defined here (the platform decides how they run). `bin/platform-services`
+     (run by `make up` and every deploy) gives each its database, broker user, tokens and
+     secrets, in `var/platform-services/<name>.env`; no `add-service` for them.
+   - A release is the image tag there, then a pin bump here (Dependabot opens it). A deploy
+     refuses a pin that is not published.
+   - The end-to-end checks always run them: whatever the contract promises, they test.
+   - `make dev` in a platform service's repository builds that checkout and swaps it in for the
+     pinned image in the running platform (same network, same settings); the checks here then
+     run against it. `make dev-stop` goes back.
+3. **Apps**: optional and independent (`hello`, `tkotosz/personal-hub-hello`, the template;
+   activities; wornways). Each has its own repository, `compose.yaml` and deploy, and joins
+   through `bin/add-service` and labels without changes here (section 8). Apps use platform
+   services through the contract (files' API, `tkotosz/personal-hub-flysystem` for PHP) and
+   declare grants with labels.
+
+**Packages** (`tkotosz/personal-hub-sdk`, `graphql-federation`, `cloudevents-outbox`,
+`personal-hub-flysystem`) have their own repositories and are released to Packagist; services
+take them from Packagist, never from local folders.
 
 ## 2. Principles
 
@@ -76,8 +109,10 @@ one-off containers that never start with `make up`.
 | gateway-mcp | Hive Gateway with its MCP plugin | Claude's door: an MCP server whose tools are listed GraphQL operations over the admin supergraph (section 5, "Claude"). |
 | gateway-public | Hive Gateway with its MCP plugin | Public data without login: registered operations only, introspection off, depth and cost limits; also the public MCP server at `/mcp` (section 6); the proxy rate-limits both. |
 | login-check | Node (no dependencies) | The door for requests that need the login and are not GraphQL (the file route): the proxy asks it first; it checks the login token as gateway-admin does and passes the request on with the owner's token. No route of its own. |
-| admin | nginx | Serves the admin app's built files, nothing else. |
-| `<service>`, `<service>-migrate`, `<service>-worker` | one image per service | The service's HTTP API; its migrations, run once before it starts; its worker, if it has background work (scheduled jobs, consuming events). |
+| admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files, nothing else. |
+| files, files-migrate, files-worker | image of `personal-hub-files`, pinned | A platform service: the platform's files in the owner's Google Drive (a local folder locally); the HTTP API for the bytes, GraphQL for the list (`contract/files.md`). |
+| shares, shares-migrate, shares-worker | image of `personal-hub-shares`, pinned | A platform service: public links to private files, the only public route to them (`share.<domain>/<token>`). |
+| `<app>`, `<app>-migrate`, `<app>-worker` | one image per app, from its repository's `compose.yaml` | The app's HTTP API; its migrations, run once before it starts; its worker, if it has background work (scheduled jobs, consuming events). Platform services follow the same pattern. |
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
 | grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
 | contract-tools (`tools`) | Node | Composes the supergraphs and checks services against the contract. |
@@ -164,20 +199,22 @@ specification:
 4. Its only endpoint is `/mcp`, which speaks MCP, not GraphQL: only the operations listed as
    tools run. The proxy routes only `/mcp` and the metadata there.
 
-**Tools** are named GraphQL operations in `platform/gateways/mcp/tools/<service>.graphql`,
-marked `@mcpTool(name: "<service>_<what>", description: "…")`; inputs come from the
-variables, one named operation per tool, no fragments. At start gateway-mcp checks each
+**Tools** come from the services: each serves its own tool files
+(`GET /mcp-tools/admin.graphql`, and `/mcp-tools/public.graphql` with public data), announced
+with the label `personal-hub.mcp-tools`; `bin/compose-schema` collects them into
+`var/mcp-tools/<variant>/` (`contract/mcp-tools.md`). A tool is a named GraphQL operation
+marked `@mcpTool(name: "<service>_<what>", description: "…")`. At start gateway-mcp checks each
 against the composed admin API and leaves out the ones it cannot answer (a service not
-running), so `bin/compose-schema` restarts it when that API changed. Queries are offered as
-read-only, mutations as writing; `delete…` and `revoke…` ones, and those listed in
-gateway-mcp's `ALWAYS_ASK` (`createShare`: it makes a private file public), as destructive,
-so the Claude app asks before them by default; there each tool can be allowed, asked for, or
-blocked. Results are JSON text (no output schemas: custom
-scalars would be described wrongly). `{ADMIN_URL}` in a tool file becomes the admin app's
-address, so a tool can hand the owner a link to a page there (a file to open, the upload
-screen): a model cannot carry files, so bytes move in the admin app, not through the chat.
-Reading the tool files and keeping the usable ones is `platform/gateways/mcp-tools.ts`, shared
-by gateway-mcp and gateway-public's public MCP server (section 6).
+running), so `bin/compose-schema` restarts it when that API or the tool files changed. Queries
+are offered as read-only, mutations as writing; `delete…`, `revoke…` and `purge…` ones, and
+those marked `confirm: "always"` (`shares_create`: it makes a private file public), as
+destructive, so the Claude app asks before them by default; there each tool can be allowed,
+asked for, or blocked. Results are JSON text (no output schemas: custom scalars would be
+described wrongly). `{ADMIN_URL}` in a tool file becomes the admin app's address, so a tool can
+hand the owner a link to a page there (a file to open, the upload screen): a model cannot carry
+files, so bytes move in the admin app, not through the chat. Reading the tool files and keeping
+the usable ones is `platform/gateways/mcp-tools.ts`, shared by gateway-mcp and gateway-public's
+public MCP server (section 6).
 
 ## 6. GraphQL and the gateways
 
@@ -203,11 +240,12 @@ by gateway-mcp and gateway-public's public MCP server (section 6).
   introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
   client against `api.localhost` before they are saved as files.
 - **The public MCP server** is gateway-public's MCP plugin at `api.<domain>/mcp`: no login,
-  for anyone's assistant. Its tools are the operations in
-  `platform/gateways/public/mcp-tools/<service>.graphql`, marked `@mcpTool` as Claude's private
-  tools are; queries only (anything else is left out), all offered as read-only, checked
-  against the composed public API at start (so `bin/compose-schema` restarts gateway-public
-  when that API changed). Over the public supergraph only, no tool can reach private data.
+  for anyone's assistant. Its tools are the services' public tool files
+  (`/mcp-tools/public.graphql`, collected into `var/mcp-tools/public/`), marked `@mcpTool` as
+  Claude's private tools are, checked against the composed public API at start (so
+  `bin/compose-schema` restarts gateway-public when that API or the files changed). Whatever
+  the public API offers can be a tool, annotated as for gateway-mcp; the public API has no
+  mutation yet (section 9). Over the public supergraph only, no tool can reach private data.
   `/mcp` speaks MCP, not GraphQL: a client there cannot send a query of its own, so the
   registered-operations rule makes an exception for `/mcp` and the tool operations run in
   production too (without it every tool call answers `PersistedQueryOnly`). No login hints
@@ -230,10 +268,14 @@ What every service provides (checked by `make contract-verify` where marked ✓)
 8. **Migrations:** a one-off `<service>-migrate` container runs them before the service
    starts.
 9. **No login code** (section 5).
-10. **Temporary files:** `/tmp` is a `tmpfs` for small scratch work; larger or reused files
+10. ✓ **Temporary files:** `/tmp` is a `tmpfs` for small scratch work; larger or reused files
     (downloaded inputs, caches) go to the service's own named volume, `<service>-cache`, which
     may be emptied at any time and is never backed up; what must last goes to files (bytes,
-    `contract/files.md`) or the service's database.
+    `contract/files.md`) or the service's database. Another writable volume is listed in the
+    label `personal-hub.writable-volumes` on the main container (a documented exception: files'
+    local stand-in data). `make contract-verify` checks every running container.
+11. ✓ **MCP tools,** optional: the service's own tool files, served and announced as
+    `contract/mcp-tools.md` says.
 
 What a PHP service needs and no maintained library offers comes from three packages:
 `tkotosz/graphql-federation` (a schema-first Federation v2 subgraph with an explicit resolver
@@ -257,16 +299,21 @@ from an outbox table) is one.
    (`-migrate` runs after the database and the message broker are up: it also declares the
    service's exchange).
 3. **Labels on its main container:** `personal-hub.subgraph*` (section 6) for the gateways,
-   `personal-hub.metrics=<port>` for the collector, and, when it uses folders of files other
-   than its own, `personal-hub.files.read` / `personal-hub.files.write`
-   (`contract/files.md`). Logs and traces need nothing: the collector
-   reads every container on the platform's network.
+   `personal-hub.metrics=<port>` for the collector, `personal-hub.mcp-tools` when it serves
+   tool files, and, when it uses folders of files other than its own,
+   `personal-hub.files.read` / `personal-hub.files.write` (`contract/files.md`). Logs and
+   traces need nothing: the collector reads every container on the platform's network.
 4. `make compose-schema` locally; on the server the deploy composes.
-5. **Its screens in the admin app** (services have no UI of their own), and **its tools for
-   Claude** (section 5, "Claude") in the same change. Another client, such
-   as a separate frontend or a native app, gets its own client in Dex, added to
-   `ALLOWED_APPS`, and for a browser app a proxy rule sending `/graphql` on its address to
-   gateway-admin.
+5. **Its tools for Claude** in its own repository (`contract/mcp-tools.md`), and **its screens
+   in the admin app** (`personal-hub-admin`; services have no UI of their own) with a fresh
+   schema snapshot there, in the same change. Nothing changes in this repository. Another
+   client, such as a separate frontend or a native app, is its own repository too: it gets its
+   own client in Dex, added to `ALLOWED_APPS`, and for a browser app a route announced with
+   labels sending `/graphql` on its address to gateway-admin.
+
+A **platform service** is added differently: its pinned image, environment and labels go into
+the core `compose.yaml`, its name into `bin/platform-services`, its guaranteed API into the
+contract, and its checks into the end-to-end checks here.
 
 ## 9. Public and private data
 
@@ -275,6 +322,10 @@ from an outbox table) is one.
 2. **A public read model.** Public resolvers read only tables written on publish.
 3. **Network separation.** gateway-admin and gateway-mcp need a login; gateway-public runs
    registered operations and public MCP tools only; services have no route from outside.
+4. **No public writes yet, but not locked out.** The public API has no mutation today. The
+   first public write gets its own plan: abuse protection (a registered operation, rate limits,
+   a captcha or a token from a page) and where the input goes (a submissions area, never
+   straight into private data). The public MCP server would then offer it as a writing tool.
 
 ## 10. Conventions
 
@@ -335,7 +386,7 @@ from an outbox table) is one.
 | `<name>.<domain>` addresses, one wildcard certificate from Let's Encrypt (Cloudflare DNS challenge) | `*.localhost`, mkcert certificates (`bin/setup`) |
 | Google login through Dex; a password login only for emergencies (`docs/operations.md`) | Dex static login |
 | Grafana Cloud, reached through the OTLP gateway; dashboards and alerts uploaded from `infra/grafana/` | the `grafana` container |
-| Images built by GitHub Actions, pulled from Docker Hub, tagged with the commit | images built locally |
+| The platform's own images (contract-tools, backup) built by GitHub Actions, tagged with the commit; platform services' images published by their repositories (`vX.Y.Z`), pinned in `compose.yaml`; all pulled from Docker Hub | contract-tools and the fixture built locally; the pinned platform service images built in their repositories (`make image`) until they are on Docker Hub |
 
 The proxy listens on every address of the server; dashboards and the broker's management UI
 are not published. Deploying and running the server: `docs/operations.md`. Database backups
@@ -351,17 +402,18 @@ platform/
   identity/       Dex configuration
   login-check/    the door for the file route
   gateways/       admin, mcp and public gateway configs, the no-services placeholder
-                  schema, Claude's tools (mcp/tools), the public MCP tools
-                  (public/mcp-tools), registered public operations, mcp-tools.ts (both
-                  MCP servers' tool loading)
+                  schema, registered public operations, mcp-tools.ts (both MCP servers'
+                  tool loading)
 contract/         GraphQL conventions, events, files (identity tokens, access, the API),
-                  contract tools (compose, verify)
-frontends/admin/  the admin app (every service's screens)
+                  MCP tools, contract tools (compose, verify)
 tests/e2e/        the browser end-to-end check of the platform
-tests/fixture-subgraph/  a tiny subgraph and its tools, used only by that check
+tests/fixture-subgraph/  a tiny subgraph and its tool files, used only by that check
 var/supergraph/   the composed supergraphs (git-ignored, written by bin/compose-schema)
+var/mcp-tools/    the services' MCP tool files (git-ignored, same)
 var/access/       who may use which folders of files (git-ignored, same)
+var/platform-services/  the platform services' settings (git-ignored, bin/platform-services)
 docs/             this document; operations.md: running the production server
 ```
 
+The admin app, the platform services and the apps are in their own repositories (section 1).
 Services and frontends never import each other's code.

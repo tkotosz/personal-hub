@@ -5,18 +5,27 @@ design decisions. If a change deviates from it, update it in the same change.
 
 ## Commands
 
-- `make up` — create `.env` and local certificates if missing, build and start everything;
-  `make down` — stop (data volumes are kept).
-- `make lint` — `tsc --noEmit` for every Node project (services are checked in their own
-  repositories).
+- `make up` — create `.env` and local certificates if missing, give the platform services
+  their settings (`bin/platform-services`), start everything (platform services from their
+  pinned images), compose the schemas; `make down` — stop (data volumes are kept). The pinned
+  images of files, shares and the admin app come from Docker Hub; until they are published,
+  build them in their repositories with `make image` (`../personal-hub-files`,
+  `../personal-hub-shares`, `../personal-hub-admin`).
+- `make lint` — `tsc --noEmit` for the contract tools (services and the admin app are checked
+  in their own repositories).
 - `make compose-schema` — compose the gateways' supergraphs from the running services into
   `var/supergraph/` (after starting or changing a service; the gateways pick it up within 10 s).
-- `make contract-verify` — contract checks for every running service.
-- `bin/add-service <name> <env file>` — a service's database and broker user (passwords into
-  its env file); run where the platform runs.
-- `make e2e` — the browser end-to-end check of the platform, with a tiny fixture subgraph;
-  the admin app's greetings screens are checked too when hello runs locally (from
-  `../personal-hub-hello`: `make up` there).
+- `make contract-verify` — contract checks for every running service (GraphQL conventions,
+  health, metrics, MCP tool files, temporary files).
+- `bin/add-service <name> <env file>` — an app's database and broker user (passwords into its
+  env file); run where the platform runs. Platform services get theirs from
+  `bin/platform-services`.
+- `make e2e` — the browser end-to-end check of the platform, with a tiny fixture subgraph,
+  always including the platform services (files, shares, the admin app); the apps' checks
+  (hello, activities, wornways) run when the app runs locally (`make up` in its repository),
+  otherwise they skip.
+- Working on a platform service or the admin app: `make dev` in its repository swaps its
+  checkout's build into the running platform; `make dev-stop` goes back to the pinned image.
 
 Production (needs the git-ignored `.env.production` and the deploy key; see
 `docs/operations.md`): `make deploy` deploys the latest `main` commit once GitHub Actions has
@@ -29,12 +38,15 @@ server: `admin.localhost/mcp`).
 
 ## Layout
 
-- One folder per container image: `frontends/<name>`, `contract/tools`, `tests/e2e`,
-  `tests/fixture-subgraph`. Configuration-only containers live in `infra/<name>` and
-  `platform/<name>`.
-- Services are not here: each lives in its own repository (`tkotosz/personal-hub-hello` is the
-  template) and joins through labels and `bin/add-service` (docs/architecture.md, section 8).
-  Their screens are in the admin app.
+- This repository is the composition (docs/architecture.md, section 1): anything with its own
+  build lives in its own repository. Here: one folder per image built here (`contract/tools`,
+  `tests/e2e`, `tests/fixture-subgraph`, `platform/backup`); configuration-only containers in
+  `infra/<name>` and `platform/<name>`.
+- Platform services (files, shares) and the admin app: their own repositories, run here from
+  pinned images; their environment and labels are in `compose.yaml`.
+- Apps: their own repositories (`tkotosz/personal-hub-hello` is the template), joining through
+  labels and `bin/add-service` (docs/architecture.md, section 8). Their screens are in the admin
+  app's repository, their MCP tools in their own.
 - `compose.yaml` names containers after their job, not the tool. Profiles: `local` (local
   stand-ins for external services) and `tools` (one-off containers).
 
@@ -53,16 +65,16 @@ server: `admin.localhost/mcp`).
 - Soft-deletable data gets a restore mutation, a `Purger` and the `*.restored` / `*.purged`
   events.
 - Adding a service: follow "Adding a service" in the architecture document.
-- A service's admin screens and its tools for Claude (`platform/gateways/mcp/tools/<service>.graphql`)
-  come in the same change; a tool is one named operation, `@mcpTool(name: "<service>_<what>")`.
-- A public MCP tool (anyone, no login) is a query in
-  `platform/gateways/public/mcp-tools/<service>.graphql`, over the public API only; never point
-  one at private data.
+- MCP tools come from the services (`contract/mcp-tools.md`): each serves its own tool files;
+  nothing about a service's tools lives here. A service's admin screens (in the admin app) and
+  its tools come in the same change; a tool is one named operation,
+  `@mcpTool(name: "<service>_<what>")`. Public tools (anyone, no login) are over the public API
+  only; there is no public write yet (the first one gets its own plan).
+- A platform service's pin in `compose.yaml` changes only to a published release (a deploy
+  checks it).
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
   gateway-public; in production only registered operations run.
-- An nginx `add_header` inside a `location` drops the server-level ones: frontends include
-  their security headers in every location.
 - Metrics follow the `<service>_…` names the dashboards in `infra/grafana/` query.
 - Configuration comes from environment variables only; secrets never go into git, images or
   build args. New variables go into `.env.example` (placeholders) and `bin/setup` (generated

@@ -32,17 +32,26 @@ cd /opt/personal-hub
 
 ## Deploying
 
-1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-admin` and
-   `…-contract-tools` and pushes them to Docker Hub tagged with the commit.
-2. `make deploy` on the development machine. It waits for those images, checks the commit out
-   on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`, pulls, runs
-   `docker compose up -d --wait`, and restarts the containers whose configuration files
-   (Dex, gateways, collector, broker) changed since the previous deploy, because Compose
-   does not notice a changed file that a container mounts.
+1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-contract-tools` and
+   `…-backup` and pushes them to Docker Hub tagged with the commit.
+2. `make deploy` on the development machine. It waits for those images, checks that every
+   platform service image pinned in `compose.yaml` (files, shares, the admin app) is published,
+   checks the commit out on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`,
+   pulls, starts the database and the broker, gives the platform services their settings
+   (`bin/platform-services`: made once in `var/platform-services/<name>.env`, kept after),
+   runs `docker compose up -d --wait`, and restarts the containers whose configuration files
+   (Dex, gateways, collector, broker) changed since the previous deploy, because Compose does
+   not notice a changed file that a container mounts.
+
+**A platform service's new version** (files, shares, the admin app): released in its own
+repository (bump `VERSION`, tag `v<VERSION>`, push: its image workflow publishes
+`tkotosz/personal-hub-<name>:<VERSION>`), then the pin in `compose.yaml` bumped (Dependabot
+opens that pull request), merged and deployed as above.
 
 Every deploy ends with `bin/compose-schema`: the gateways' supergraphs are composed from the
-services running on the server and picked up within 10 seconds (gateway-mcp is restarted when
-the admin API changed, as it checks its tools at start). If composition fails, the
+services running on the server and picked up within 10 seconds, and the services' MCP tool
+files are collected (gateway-mcp and gateway-public are restarted when their API or tools
+changed, as they check their tools at start). If composition fails, the
 deploy fails and the gateways keep the previous schema. Dashboard or alert changes in
 `infra/grafana/` need `make grafana-push`.
 
@@ -149,13 +158,18 @@ copy them over by hand.
 ## Keeping secrets out of git
 
 Three checks stop a secret before it becomes public: the gitleaks pre-commit hook on the
-development machine (`bin/setup` turns it on), and on GitHub secret scanning with push
+development machine (`bin/setup` turns it on here; in the other repositories
+`git config core.hooksPath .githooks` once per clone), and on GitHub secret scanning with push
 protection, which refuses a push that contains a known kind of token. Secrets live only in
 the git-ignored `.env` files and in the repository's Actions secret `DOCKERHUB_TOKEN`.
 
 ## Services
 
-A service is deployed from its own repository (`make deploy` there): its CI builds its image,
+The platform services (files, shares, the admin app) are part of the platform's deploy, from
+their pinned images; their settings are in `/opt/personal-hub/var/platform-services/` (backed
+up nightly with the rest).
+
+An app is deployed from its own repository (`make deploy` there): its CI builds its image,
 the deploy copies its `compose.yaml` to `/opt/services/<name>/`, creates its database and
 broker user once (`bin/add-service`, settings in `/opt/services/<name>/.env`), starts it on
 the platform's network and runs `bin/compose-schema`. In that folder, `docker compose ps`,
@@ -173,16 +187,16 @@ the Claude apps and in Claude Code logged in with the same account. Each tool ca
 to always allowed, needs approval, or blocked.
 
 Which tools it offers: `docker compose logs gateway-mcp | grep 'MCP tools'` (and `left out`
-for the tools whose service is not composed). A tool is added with a `.graphql` file in
-`platform/gateways/mcp/tools/` and a deploy.
+for the tools whose service is not composed); the collected files are in `var/mcp-tools/admin/`.
+A service's tools change with that service's deploy (`contract/mcp-tools.md`).
 
 The public MCP server (`https://api.<domain>/mcp`, gateway-public; architecture, section 6)
 needs no login and offers the public tools only: anyone can add it. In a Claude app: Settings →
 Connectors → Add custom connector, URL `https://api.<domain>/mcp`; Claude finds no sign-in
 method, so nothing else is asked. In Claude Code: `claude mcp add --transport http
 personal-hub-public https://api.<domain>/mcp`. Its tools: `docker compose logs gateway-public |
-grep 'Public MCP tools'`; a tool is added with a `.graphql` file in
-`platform/gateways/public/mcp-tools/` and a deploy.
+grep 'Public MCP tools'`; they come from the services' public tool files
+(`var/mcp-tools/public/`).
 
 Cutting Claude off, from fastest to most thorough: block its tools or remove the connector in
 the Claude app; `docker compose stop gateway-mcp`; remove the `claude` client from
@@ -210,9 +224,9 @@ Connecting Drive, once:
    your email and is not affected.
 3. Clients → Create client → Web application; authorized redirect URI
    `https://admin.<domain>/drive/callback`. Its id goes into personal-hub's server `.env` as
-   `GOOGLE_DRIVE_CLIENT_ID` (the admin app's "Connect Google Drive"), the id and secret into
-   the files service's `.env` (`GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, with
-   `FILES_STORAGE=google-drive`); `docker compose up -d` in both folders.
+   `GOOGLE_DRIVE_CLIENT_ID` (the admin app's "Connect Google Drive" and the files service) and
+   its secret as `GOOGLE_DRIVE_CLIENT_SECRET` (the files service; production runs files with
+   `FILES_STORAGE=google-drive`, `compose.production.yaml`); `docker compose up -d`.
 4. Admin app → Files → "Connect Google Drive": Google's consent screen (allow full access; the
    hub refuses a connection with less), then back to the Files screen, which shows the
    connected account.
@@ -232,7 +246,7 @@ Locally files keeps the bytes on a disk volume instead, and the Files screen say
 The shares service (its own repository, `personal-hub-shares`) serves public links to files at
 `https://share.<domain>/<token>`. The address needs a DNS record like the others (A and AAAA
 to the server, DNS only; the wildcard certificate covers it) and `SHARE_HOST=share.<domain>`
-in personal-hub's server `.env` and in shares' `.env` (`/opt/services/shares/.env`).
+in personal-hub's server `.env` (shares runs from the platform's `compose.yaml`).
 
 - The owner makes links from the Files screen ("Share": 7 days, 30 days or never) or through
   Claude (`shares_create`, which the Claude app asks about each time); services make them for
@@ -303,9 +317,9 @@ The platform's services that tell callers apart (files, shares) check tokens mad
   (after that deploy, `bin/service-token owner` prints the same `OWNER_TOKEN`).
 - **A service's token:** `bin/add-service` writes it; `bin/service-token <name>` prints it.
 - **A new secret** (if it leaked): a new `SERVICE_TOKEN_SECRET`, `OWNER_TOKEN` from
-  `bin/service-token owner`, `docker compose up -d`; then every service's `SERVICE_TOKEN` (and
-  the secret in the env files of files and shares) again with `bin/add-service`, and each
-  service restarted.
+  `bin/service-token owner`, `bin/platform-services` (files' and shares' tokens and secret),
+  `docker compose up -d`; then every app's `SERVICE_TOKEN` again with `bin/add-service`, and
+  each app restarted.
 
 ## Changing a secret
 

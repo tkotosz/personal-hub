@@ -21,8 +21,9 @@ name given to `bin/add-service`) or `owner`, and `<signature>` is the base64url 
 `HMAC-SHA256(key = SERVICE_TOKEN_SECRET, message = "personal-hub:" + <caller>)`. A platform
 service checks a token by computing the same signature (in constant time): nothing is stored,
 and a new `SERVICE_TOKEN_SECRET` replaces every token. Only the platform (`.env`) and the
-services that check tokens (files, shares) know the secret: `bin/add-service <name> <env file>
---checks-tokens` writes it into such a service's env file as `SERVICE_TOKEN_SECRET`.
+services that check tokens (files, shares, platform services) know the secret:
+`bin/platform-services` writes it into their settings (`var/platform-services/<name>.env`) as
+`SERVICE_TOKEN_SECRET` (with `bin/add-service <name> <env file> --checks-tokens`).
 
 No token, a malformed one or a wrong signature: 401. A valid caller without access: 403.
 Not checked: `/health`, `/metrics`, and the subgraph's `{ _service { sdl } }` (the schema is not
@@ -113,7 +114,8 @@ names that are not valid paths.
 ### The file route (the owner, from the browser)
 
 The admin app uses the same requests on its own address: `admin.<domain>/files/…` and
-`/ids/…`. The files service declares the route with labels on its main container; the proxy
+`/ids/…`. The route is declared with labels on files' main container (in the platform's
+`compose.yaml`, which runs files as a platform service); the proxy
 asks login-check first (the `login-check@docker` middleware, defined by the platform), which
 checks the login token as gateway-admin does and passes the request on with
 `Authorization: Bearer <OWNER_TOKEN>` in place of the login token:
@@ -162,3 +164,7 @@ services:
   `<service>-cache`, declared in its `compose.yaml`; anything there may be deleted at any time
   and is never backed up.
 - What must last goes to files (bytes) or the service's database (records).
+- Another writable volume is a documented exception, listed in the label
+  `personal-hub.writable-volumes` on the main container (files' local stand-in data).
+  `make contract-verify` checks every running container: `/tmp` in memory, writable volumes
+  only the cache or the listed ones.
