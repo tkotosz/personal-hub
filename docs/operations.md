@@ -254,6 +254,25 @@ Claude has the same through the `activities_*` tools.
   **Ride with GPS** from the Activities screen (its API client's redirect URI
   `https://admin.<domain>/ridewithgps/callback`).
 
+## Wornways videos
+
+The wornways service (its own repository, `personal-hub-wornways`; its README has the steps)
+renders Wornways replay videos of the owner's activities on the server, with the Wornways CLI at
+a pinned release: it imports the shared `activities/` folder of files into the CLI's library
+(every hour, on new activities, before each render), renders one video at a time in
+`wornways-worker`, and keeps the videos in its own folder of files. The admin app's Videos
+screen (`/videos`) starts renders and follows them, plays, downloads, shares, deletes and
+restores videos; Claude has the same through the `wornways_*` tools (sharing through
+`shares_create`).
+
+- **CPU:** a render draws on several cores; `wornways-worker` may use `WORNWAYS_RENDER_CPUS`
+  (default 4) of the server's 6. A 40 s recap takes about a minute on 6 cores of the
+  development machine; on 1 core, two and a half (the server's own timing is still to measure).
+- **The cache volume** (`wornways-cache`: the library, map tiles, the render in progress) may be
+  emptied at any time: the library is imported again from files on the next sync.
+- **A render that failed** shows its reason on the Videos screen (for example "nothing matches
+  the filters").
+
 ## A new setting
 
 `bin/server-env` never overwrites the server's `.env`. When a change adds a variable to

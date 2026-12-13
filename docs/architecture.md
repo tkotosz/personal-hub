@@ -227,7 +227,9 @@ map), `tkotosz/cloudevents-outbox` (CloudEvents through the transactional outbox
 Messenger adapter and the trace context), and `tkotosz/personal-hub-sdk` (the platform's
 conventions: list paging, purging soft-deleted data, the correlation id, log fields). Each
 works without Symfony, so a service built with another framework (Turnout) uses them too;
-hello shows the Symfony wiring.
+hello shows the Symfony wiring. A service in another language meets the contract with its own
+code: the wornways service (Node and TypeScript, its database as the job queue, CloudEvents
+from an outbox table) is one.
 
 ## 8. Adding a service
 
