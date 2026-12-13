@@ -118,10 +118,13 @@ test("files: Claude's tools list a file and point to the admin app for its bytes
   t.after(() => client.close());
   const { tools } = await client.listTools();
   const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
-  for (const name of ['files_list', 'files_get', 'files_upload_link', 'files_delete', 'files_restore']) assert.ok(byName[name], `${name} is offered`);
+  for (const name of ['files_list', 'files_get', 'files_upload_link', 'files_delete', 'files_restore', 'files_check_drive']) assert.ok(byName[name], `${name} is offered`);
   assert.match(byName.files_get.description, new RegExp(`${ADMIN}/browse\\?file=<id>`), 'the link names the admin app');
   assert.equal(byName.files_list.annotations?.readOnlyHint, true);
   assert.equal(byName.files_delete.annotations?.destructiveHint, true);
+  // On the local stand-in there is no Drive to check: the tool answers that nothing changed.
+  const checked = JSON.parse((await client.callTool({ name: 'files_check_drive', arguments: {} })).content[0].text);
+  assert.deepEqual(checked.scanDrive.userErrors, []);
 
   const listed = JSON.parse((await client.callTool({ name: 'files_list', arguments: { folder: FOLDER, first: 50 } })).content[0].text);
   assert.ok(listed.files.nodes.some((node) => node.id === file.id), 'files_list finds the file');

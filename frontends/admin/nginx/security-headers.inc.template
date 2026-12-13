@@ -1,9 +1,5 @@
 # Included in every location: an add_header inside a location drops the server-level ones.
-# Google's file picker ("Add from Drive"): its script comes from apis.google.com (script-src)
-# and it shows itself in a frame of docs.google.com (frame-src); nothing else from Google runs
-# in the page. Referrer-Policy strict-origin: other sites learn only the app's origin, never a
-# path; the picker's API key is restricted to that origin, which Google checks by the Referer.
 add_header X-Frame-Options DENY always;
 add_header X-Content-Type-Options nosniff always;
-add_header Referrer-Policy strict-origin always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://apis.google.com; frame-src https://docs.google.com; connect-src 'self' https://${AUTH_HOST}; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+add_header Referrer-Policy no-referrer always;
+add_header Content-Security-Policy "default-src 'self'; connect-src 'self' https://${AUTH_HOST}; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;

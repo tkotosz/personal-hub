@@ -189,41 +189,33 @@ deletes and restores them, through the file route behind login-check.
 Connecting Drive, once:
 
 1. Google Cloud console, the project of the Google login: enable the Google Drive API; Google
-   Auth Platform → Data Access: add the scopes `.../auth/drive.file` and `.../auth/drive.item`; Audience: "In production"
-   (in "Testing" the connection stops after seven days). Publishing asks for the Branding page
-   (app name, support email, developer contact) first.
-2. Clients → Create client → Web application; authorized redirect URI
+   Auth Platform → Data Access: add the scope `.../auth/drive` ("See, edit, create and delete
+   all of your Google Drive files"; listed under "restricted scopes"). The hub needs full
+   access to see files you add to its folder by hand (`drive.file`, `drive.item` and folders
+   picked in Google's file picker were tried on 2026-12-13: none of them shows such files). The
+   files service still works only inside its `personal-hub` folder.
+2. Audience: "In production" (in "Testing" the connection stops after seven days). Publishing
+   asks for the Branding page (app name, support email, developer contact) first. A restricted
+   scope is used under Google's personal-use exception (you are the app's only user): no
+   verification; the consent screen warns that Google has not verified the app (Advanced → Go
+   to …, once), and the app is limited to 100 users. Your login to the hub (Dex) asks only for
+   your email and is not affected.
+3. Clients → Create client → Web application; authorized redirect URI
    `https://admin.<domain>/drive/callback`. Its id goes into personal-hub's server `.env` as
    `GOOGLE_DRIVE_CLIENT_ID` (the admin app's "Connect Google Drive"), the id and secret into
    the files service's `.env` (`GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, with
    `FILES_STORAGE=google-drive`); `docker compose up -d` in both folders.
-3. Admin app → Files → "Connect Google Drive": Google's consent screen, then back to the
-   Files screen, which shows the connected account.
+4. Admin app → Files → "Connect Google Drive": Google's consent screen (allow full access; the
+   hub refuses a connection with less), then back to the Files screen, which shows the
+   connected account.
 
-Files put into Drive by hand (in the Drive app or website) are invisible to the hub, even in its
-own folders (scope `drive.file`, checked 2026-12-13). "Add from Drive" (Google's file picker)
-brings them in; it needs, once:
-
-1. Google Cloud console, the same project: enable the **Google Picker API**.
-2. APIs & Services → Credentials → Create credentials → API key; edit it: API restrictions →
-   restrict to the Google Picker API; Application restrictions → Websites →
-   `https://admin.<domain>/*`.
-3. Its key as `GOOGLE_PICKER_API_KEY`, and the project's **number** (Cloud console → the
-   project's dashboard, "Project number"; not the project id) as `GOOGLE_PROJECT_NUMBER`, in
-   personal-hub's server `.env`; `docker compose up -d admin`.
-
-Files screen → choose the folder → "Add from Drive" → pick files or folders: files join that
-folder under their Drive names, moved into the hub's folder in Drive where Drive allows
-(otherwise they stay where they are); a folder's files join under its name, left in place.
-Picking the hub's own folder, `personal-hub`, grants all of it: the Files screen then says "the
-whole hub folder is granted" and offers "Scan Drive", which registers files added there by hand
-as far as Google lets the hub see them (the connection asks for scopes `drive.file` and
-`drive.item`; add both under Data Access). Google Docs, Sheets and the like have no file to keep and are refused. A folder
-of the hub that holds files added by hand cannot be deleted from the hub (Drive refuses; the
-Files screen says which folder): move or delete those files in Drive first. Locally (disk
-storage) there is no button. The picker has not been tried against the real Google yet: if the
-browser console reports a blocked address, the Content-Security-Policy in
-`frontends/admin/nginx/security-headers.inc.template` needs it.
+Files you put into the hub's Drive folder by hand (in the Drive app or website), or move,
+rename, trash or delete there, are picked up by the files service's hourly check of the folder;
+"Check Drive now" on the Files screen runs it at once, and the screen shows when it last ran
+and what it changed. A file moved out of the folder, or deleted for good in Drive, is deleted in
+the hub and cannot be restored there (move it back into the folder in Drive; the next check
+finds it). Google Docs, Sheets and the like have no file to keep and are left out, as are files
+directly in `personal-hub/` (put them in a folder).
 
 Locally files keeps the bytes on a disk volume instead, and the Files screen says so.
 

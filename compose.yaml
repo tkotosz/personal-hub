@@ -290,11 +290,6 @@ services:
       # The Google OAuth client for connecting the files service to Google Drive (not a
       # secret; the files service keeps the client secret). Empty: the button says so.
       GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
-      # Google's file picker ("Add from Drive"): an API key restricted to the Picker API and the
-      # admin address, and the Cloud project's number (neither is a secret: the browser gets
-      # both). Empty: no "Add from Drive" button.
-      GOOGLE_PICKER_API_KEY: ${GOOGLE_PICKER_API_KEY:-}
-      GOOGLE_PROJECT_NUMBER: ${GOOGLE_PROJECT_NUMBER:-}
     labels:
       traefik.enable: "true"
       traefik.http.routers.admin.rule: Host(`${ADMIN_HOST}`)

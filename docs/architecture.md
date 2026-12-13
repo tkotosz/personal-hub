@@ -297,9 +297,10 @@ hello shows the Symfony wiring.
 - Services, database, broker and collector have no proxy route (except files' route behind
   login-check, and shares' public links); the broker's management UI
   and Traefik's dashboard are on localhost only.
-- The admin app sends a strict Content-Security-Policy and the usual security headers. The one
-  outside script it allows is Google's file picker (`apis.google.com`, in a frame of
-  `docs.google.com`), loaded only when the owner uses "Add from Drive".
+- The admin app sends a strict Content-Security-Policy and the usual security headers.
+- The files service has full access to the owner's Google Drive (so it sees what the owner adds
+  to its folder by hand) but works only inside its own folder (`personal-hub/`): it refuses any
+  other Drive object before calling Drive (contract/files.md).
 - **Public links** (shares, `share.<domain>/<token>`) are the one way to private files
   without a login: only the owner, or a service for a file it may read itself, makes one; a
   token is 22 random characters (the proxy passes nothing else on to shares), each link

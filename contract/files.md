@@ -79,17 +79,36 @@ file itself. A file's JSON:
 | `POST /copy` `{ "from": "<path>", "to": "<path>", "overwrite": false }` | Copies a file (a new id); read access to `from`, write to `to`. `overwrite` as for move. | 200 / 404 / 409 |
 | `PUT /directories/<path>` | Creates a directory (and its parents). | 201 / 200 if it exists |
 | `HEAD /directories/<path>` | Whether a directory exists. | 200 / 404 |
-| `DELETE /directories/<path>` | Soft-deletes the directory and everything in it; in Google Drive its folder goes to the trash. Refused, with nothing deleted, when the folder holds files the owner added in Drive by hand (the hub may not touch those, and Drive will not trash a folder holding them). | 204 / 404 / 409 `folder_has_foreign_files` |
+| `DELETE /directories/<path>` | Soft-deletes the directory and everything in it; in Google Drive its folder goes to the trash. Refused, with nothing deleted, in the rare case Drive will not let the hub trash the folder (a file in it someone else owns). | 204 / 404 / 409 `folder_has_foreign_files` |
 
 Errors: `{ "error": "<code>", "message": "…" }` with codes `invalid_path`, `unauthenticated`,
-`forbidden`, `not_found`, `conflict`, `folder_has_foreign_files`, `precondition_failed`,
-`too_large`, `range`.
+`forbidden`, `not_found`, `conflict`, `folder_has_foreign_files`, `left_storage`,
+`precondition_failed`, `too_large`, `range`.
 
-Files the owner puts into the hub's folders by hand (in the Drive app) are invisible to the hub
-(scope `drive.file`, checked 2026-12-13; also with `drive.item` added, for files dropped into a
-folder the app created); "Add from Drive" in the admin app (Google's file picker) is how such
-files join the hub. The connection asks for `drive.file` and `drive.item`: whether picking a
-folder (the hub's root) grants its contents, files added later included, is being tried out.
+### Google Drive: full access, only inside the hub's folder
+
+The connection has full Drive access (scope `drive`): with less, the hub cannot see files the
+owner adds to its folder by hand (checked 2026-12-13 for `drive.file`, `drive.item` and a folder
+picked in Google's file picker). files still works only inside its root folder
+(`personal-hub/`): it touches a Drive object only when it created it or found it under the root,
+and refuses anything else before calling Drive. The one look outside is finding the root folder
+by its name in My Drive.
+
+What the owner changes by hand in the hub's folder is brought in by a scan (every hour, and
+`scanDrive`):
+
+- a file added: registered at the path its folders give it (`files.file.created`); a folder
+  made: a directory;
+- a file moved or renamed inside the folder: moved (`files.file.moved`), unless another file
+  holds that path;
+- a file trashed in Drive: deleted (`files.file.deleted`), restorable (restoring takes it out of
+  Drive's trash);
+- a file moved out of the folder or deleted for good: deleted, not restorable
+  (`restoreFile` answers `left_storage`; the purge leaves the owner's Drive alone for it);
+- a deleted file taken out of Drive's trash by hand: restored (`files.file.restored`).
+
+Left out: Google Docs, Sheets and the like (no file to keep), files directly in the root folder,
+names that are not valid paths.
 
 ### The file route (the owner, from the browser)
 
@@ -116,22 +135,18 @@ An admin subgraph (`personal-hub.subgraph=files`), for the admin app, Claude and
 services:
 
 - `File` is an entity (`@key(fields: "id")`): `id`, `path`, `folder`, `name`, `size`,
-  `mediaType`, `sha256`, `createdAt`, `updatedAt`, `deletedAt`. Another service's type points
+  `mediaType`, `sha256`, `createdAt`, `updatedAt`, `deletedAt`, `restorable` (false for a file
+  that left the hub's Drive folder by hand). Another service's type points
   to a file with `file: File` (a federation reference) and the gateways fill in the rest.
 - Queries: `files(folder, prefix, first, after)`, `file(id)`, `fileByPath(path)`, `folders`,
   `deletedFiles(first, after)`, `drive` (the Google Drive connection: connected or not, the
-  account, the last error).
-- Mutations: `deleteFile(id)`, `restoreFile(id)`, `deleteDirectory(path)` (userError
-  `FOLDER_HAS_FOREIGN_FILES` as above), `connectGoogleDrive(code, redirectUri, codeVerifier)`,
-  `disconnectGoogleDrive`, and for the owner `addFromDrive(driveFileIds, directory)`: records
-  what was picked with Google's file picker: a file under its Drive name (moved into the hub's
-  folder in Drive where Drive allows, otherwise left where it is), a folder's files under
-  `<directory>/<folder name>/` (left in place), and for the hub's own root folder: the Drive
-  counts as granted (`drive { rootGranted }`) and is scanned; Google Docs files have no bytes and
-  are refused. `scanDrive` registers the files in the hub's Drive folders the hub does not know
-  yet, as far as Drive lets it see them. Payloads with `userErrors` as the conventions say.
-- `drivePicker` (owner only): a short-lived access token (scope `drive.file`) for Google's file
-  picker in the admin app; null unless the files are in a connected Google Drive.
+  account, the last error, the last scan and what it changed).
+- Mutations: `deleteFile(id)`, `restoreFile(id)` (userError `LEFT_STORAGE` as above),
+  `deleteDirectory(path)` (userError `FOLDER_HAS_FOREIGN_FILES` as above),
+  `connectGoogleDrive(code, redirectUri, codeVerifier)` (refused, `GOOGLE_REFUSED`, when Google
+  grants less than full Drive access), `disconnectGoogleDrive`, and for the owner `scanDrive`
+  (the scan above, now: what it added, moved, removed, restored, skipped). Payloads with
+  `userErrors` as the conventions say.
 - The same access rules: through the gateways the caller is the owner; a service calling the
   subgraph directly sees its own and its granted folders.
 

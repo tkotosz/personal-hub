@@ -1,7 +1,7 @@
 /**
- * Connecting the files service to the owner's Google Drive: Google's consent screen (scopes
- * drive.file and drive.item, offline access, PKCE; drive.item so a folder picked in Google's
- * file picker may grant its contents, which is being tried out) sends the browser back to /drive/callback with a code; the
+ * Connecting the files service to the owner's Google Drive: Google's consent screen (full Drive
+ * access, scope `drive`, so the files service sees what the owner adds to its folder by hand; it
+ * works only inside that folder; offline access, PKCE) sends the browser back to /drive/callback with a code; the
  * app hands code, redirect address and PKCE verifier to the files service (connectGoogleDrive),
  * which trades them for tokens with its client secret. The app never sees Google's tokens.
  */
@@ -28,7 +28,7 @@ export async function startDriveConnect(clientId: string): Promise<void> {
     client_id: clientId,
     redirect_uri: `${location.origin}${DRIVE_CALLBACK_PATH}`,
     response_type: 'code',
-    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.item',
+    scope: 'https://www.googleapis.com/auth/drive',
     access_type: 'offline',
     prompt: 'consent',
     code_challenge: challenge,

@@ -1,33 +1,30 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from './useApi.ts';
 import { startDriveConnect, takeDriveCallback } from './drive.ts';
-import { pickFromDrive } from './drive-picker.ts';
-import type { AppConfig } from './auth.ts';
 import {
-  addFromDrive,
   connectGoogleDrive,
   deleteFile,
   disconnectGoogleDrive,
   downloadFile,
   formatSize,
   getDrive,
-  getDrivePicker,
-  scanDrive,
   getFile,
   listDeletedFiles,
   listFiles,
   listFolders,
   previewKind,
   restoreFile,
+  scanDrive,
   uploadFile,
   type DriveConnection,
+  type DriveScan,
   type FilePage,
   type Folder,
   type HubFile,
 } from './files.ts';
 import { createShare, EXPIRY_CHOICES } from './shares.ts';
 
-type Props = { token: string; config: AppConfig; onSessionExpired: () => void };
+type Props = { token: string; driveClientId: string; onSessionExpired: () => void };
 
 const RETENTION_DAYS = 30;
 
@@ -60,8 +57,7 @@ function save(blob: Blob, name: string) {
  * and the connection to Google Drive. Bytes go through the file route (`/files/…`, `/ids/…`,
  * behind login-check); the list through GraphQL.
  */
-export function FilesScreen({ token, config, onSessionExpired }: Props) {
-  const { driveClientId } = config;
+export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
   const { busy, error, setError, run, succeeded } = useApi(onSessionExpired);
   const initial = useRef(readLocation());
   const [folder, setFolder] = useState<string | null>(initial.current.folder);
@@ -238,48 +234,18 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
       </span>
     );
 
-  const onDisconnect = async () => {
-    setConfirmingDisconnect(false);
-    if (succeeded(await run(() => disconnectGoogleDrive(token)))) await reload();
-  };
-
-  // "Add from Drive" needs a connected Drive and the picker's settings (operations, "Files and
-  // Google Drive"); locally the files are on a disk, and the button is not shown.
-  const canPick = drive !== null && drive.storage === 'google-drive' && drive.connected && config.pickerApiKey !== '' && config.googleProjectNumber !== '';
-
-  const onAddFromDrive = async () => {
-    const target = uploadFolder.trim().replace(/^\/+|\/+$/g, '');
-    setNotice(null);
-    const settings = await run(() => getDrivePicker(token));
-    if (settings === undefined) return;
-    if (settings === null) {
-      setError('Google Drive is not connected.');
-      return;
-    }
-    let picked: string[];
-    try {
-      picked = await pickFromDrive({ accessToken: settings.accessToken, apiKey: config.pickerApiKey, projectNumber: config.googleProjectNumber });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      return;
-    }
-    if (picked.length === 0) return;
-    const result = await run(() => addFromDrive(token, picked, target));
-    if (result === undefined) return;
-    const refused = [...result.userErrors, ...result.added.flatMap((a) => a.userErrors)];
-    const added = result.added.reduce((sum, a) => sum + a.files.length, 0);
-    setNotice(`Added ${added} file${added === 1 ? '' : 's'} from ${picked.length} picked in Google Drive.`);
-    if (refused.length > 0) setError(refused.map((e) => e.message).join(' '));
-    await reload();
-  };
-
+  // The files service scans the hub's Drive folder every hour for what was changed there by hand
+  // (files added, moved, trashed or moved out); this runs the scan now.
   const onScanDrive = async () => {
-    setNotice(null);
     const result = await run(() => scanDrive(token));
     if (result === undefined) return;
     if (result.userErrors.length > 0) setError(result.userErrors.map((e) => e.message).join(' '));
-    else setNotice(`Found ${result.added.length} new file${result.added.length === 1 ? '' : 's'} in Google Drive${result.skipped > 0 ? ` (${result.skipped} left out)` : ''}.`);
     await reload();
+  };
+
+  const onDisconnect = async () => {
+    setConfirmingDisconnect(false);
+    if (succeeded(await run(() => disconnectGoogleDrive(token)))) await reload();
   };
 
   return (
@@ -293,11 +259,14 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
               <div className="message">
                 <span>
                   Google Drive connected{drive.account !== null && <> as <strong>{drive.account}</strong></>}
-                  {drive.rootGranted && <span className="muted"> · the whole hub folder is granted</span>}
+                  {drive.lastScanAt !== null && (
+                    <span className="muted">
+                      {' '}· checked for changes made in Drive {new Date(drive.lastScanAt).toLocaleString()}
+                      {drive.lastScan !== null && scanSummary(drive.lastScan)}
+                    </span>
+                  )}
                 </span>
-                {drive.rootGranted && (
-                  <button disabled={busy} onClick={() => void onScanDrive()}>Scan Drive</button>
-                )}
+                <button disabled={busy} onClick={() => void onScanDrive()}>Check Drive now</button>
                 {confirmingDisconnect ? (
                   <>
                     <button className="danger" disabled={busy} onClick={() => void onDisconnect()}>Really disconnect</button>
@@ -402,15 +371,6 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
         <input ref={fileInput} type="file" multiple aria-label="Files to upload" onChange={(e) => setChosen(Array.from(e.target.files ?? []))} />
         <button className="primary" disabled={busy || chosen.length === 0 || uploadFolder.trim() === ''}>Upload</button>
       </form>
-      {canPick && (
-        <p>
-          <button disabled={busy || uploadFolder.trim() === ''} onClick={() => void onAddFromDrive()}>Add from Drive</button>{' '}
-          <span className="muted">
-            Files or folders you put into Google Drive yourself: pick them, and they join the folder above. Picking the hub's own
-            folder (personal-hub) grants all of it.
-          </span>
-        </p>
-      )}
       {progress !== null && <p className="muted" role="status">{progress}</p>}
 
       {deleted.length > 0 && (
@@ -425,7 +385,11 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
                   <span className="muted">{file.path} · deleted {new Date(file.deletedAt ?? '').toLocaleString()}</span>
                 </div>
                 <div className="actions">
-                  <button disabled={busy} onClick={() => void mutate(() => restoreFile(token, file.id))}>Restore</button>
+                  {file.restorable ? (
+                    <button disabled={busy} onClick={() => void mutate(() => restoreFile(token, file.id))}>Restore</button>
+                  ) : (
+                    <span className="muted">Moved out of the hub's Drive folder or deleted in Drive</span>
+                  )}
                 </div>
               </li>
             ))}
@@ -434,4 +398,17 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
       )}
     </main>
   );
+}
+
+/** What the last check of Drive changed, in a few words; nothing when it changed nothing. */
+function scanSummary(scan: DriveScan): string {
+  const parts = [
+    [scan.added, 'added'],
+    [scan.moved, 'moved'],
+    [scan.removed, 'deleted'],
+    [scan.restored, 'restored'],
+  ]
+    .filter(([count]) => count !== 0)
+    .map(([count, what]) => `${count} ${what}`);
+  return parts.length === 0 ? '' : ` (${parts.join(', ')})`;
 }
