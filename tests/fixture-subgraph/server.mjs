@@ -1,7 +1,9 @@
 // A tiny subgraph that exists only for personal-hub's own end-to-end check, so the platform
 // (login, gateways, composition) is tested without any real service. One field on the admin
-// API and one on the public API; `_service { sdl }` for composition. Also an endpoint behind
-// login-check (`/fixture-files/…`), answering with the Authorization header it received.
+// API and one on the public API; `_service { sdl }` for composition; its MCP tool files at
+// `/mcp-tools/<variant>.graphql`. Also an endpoint behind login-check (`/fixture-files/…`),
+// answering with the Authorization header it received.
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { buildSchema, graphql } from 'graphql';
 
@@ -23,6 +25,12 @@ createServer(async (request, response) => {
   // Behind login-check (the fixture-files route): shows what the service behind it receives.
   if (request.url?.startsWith('/fixture-files/')) {
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ authorization: request.headers.authorization ?? null }));
+    return;
+  }
+  // Its MCP tool files (contract/mcp-tools.md).
+  const tools = { '/mcp-tools/admin.graphql': 'admin', '/mcp-tools/public.graphql': 'public' }[request.url ?? ''];
+  if (request.method === 'GET' && tools !== undefined) {
+    response.writeHead(200, { 'content-type': 'application/graphql; charset=utf-8' }).end(readFileSync(new URL(`mcp-tools/${tools}.graphql`, import.meta.url)));
     return;
   }
   const variant = { '/graphql/admin': 'admin', '/graphql/public': 'public' }[request.url ?? ''];

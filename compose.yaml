@@ -203,9 +203,8 @@ services:
     volumes:
       - ./platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
-      - ./platform/gateways/public/mcp-tools:/gateway/mcp-tools:ro
-      # The end-to-end check's public tools; compose.production.yaml leaves them out.
-      - ./tests/fixture-subgraph/public-mcp-tools:/gateway/test-mcp-tools:ro
+      # The services' MCP tool files, collected by bin/compose-schema.
+      - ./var/mcp-tools:/gateway/mcp-tools:ro
       - ./var/supergraph:/gateway/supergraph:ro
       - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
       - ./platform/gateways/public/operations:/persisted-documents:ro
@@ -221,8 +220,8 @@ services:
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 
-  # Claude's door: an MCP server whose tools are listed GraphQL operations
-  # (platform/gateways/mcp/tools), over the same admin supergraph. Checks the login token like
+  # Claude's door: an MCP server whose tools are listed GraphQL operations (the services' tool
+  # files, collected into var/mcp-tools/admin), over the same admin supergraph. Checks the login token like
   # gateway-admin, but only tokens issued to the `claude` client. Only /mcp and the protected
   # resource metadata on the admin app's address are routed here.
   gateway-mcp:
@@ -241,9 +240,8 @@ services:
     volumes:
       - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
-      - ./platform/gateways/mcp/tools:/gateway/tools:ro
-      # The end-to-end check's tools; compose.production.yaml leaves them out.
-      - ./tests/fixture-subgraph/mcp-tools:/gateway/test-tools:ro
+      # The services' MCP tool files, collected by bin/compose-schema.
+      - ./var/mcp-tools:/gateway/mcp-tools:ro
       - ./var/supergraph:/gateway/supergraph:ro
       - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
     healthcheck: *gateway-healthcheck
@@ -327,6 +325,7 @@ services:
       personal-hub.subgraph: fixture
       personal-hub.subgraph.admin: http://fixture-subgraph:4000/graphql/admin
       personal-hub.subgraph.public: http://fixture-subgraph:4000/graphql/public
+      personal-hub.mcp-tools: admin,public
       # A route behind login-check, as files has one, for the end-to-end check: it answers
       # with the Authorization header it received.
       traefik.enable: "true"

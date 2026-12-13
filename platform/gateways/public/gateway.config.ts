@@ -4,16 +4,18 @@
 // public queries. Depth, size and cost are limited; rate limiting happens at the proxy.
 //
 // It is also the public MCP server, at api.<domain>/mcp, without login: its tools are the
-// operations in the public tool files (platform/gateways/public/mcp-tools), queries only, over
-// the same public supergraph, so no tool can reach private data.
+// operations in the services' public tool files (collected by bin/compose-schema into
+// var/mcp-tools/public), over the same public supergraph, so no tool can reach private data.
+// Whatever the public API offers can become a tool; the contract allows no public mutation yet
+// (the first one gets its own plan), and one would be offered as a writing tool.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type GatewayPlugin } from '@graphql-hive/gateway';
 import { useMCP } from '@graphql-hive/plugin-mcp';
-import { print, type OperationDefinitionNode } from 'graphql';
+import { print } from 'graphql';
 // Shared with gateway-mcp: reading tool files, keeping the usable ones.
-import { toolName, toolOperations, usableTools } from './mcp-tools.ts';
+import { annotations, toolName, toolOperations, usableTools } from './mcp-tools.ts';
 
 /**
  * Registered operations: every .graphql file under /persisted-documents (mounted read-only
@@ -32,18 +34,11 @@ function loadPersistedDocuments(root: string): Map<string, string> {
 
 const open = process.env.PUBLIC_API_OPEN === 'true';
 const MCP_PATH = '/mcp';
-// The public tool files and, locally, the end-to-end check's.
-const TOOL_FOLDERS = ['/gateway/mcp-tools', '/gateway/test-mcp-tools'];
+// The services' public tool files, collected by bin/compose-schema into var/mcp-tools/public
+// (var/mcp-tools is mounted as a folder: compose-schema replaces its subfolders whole).
+const TOOL_FOLDERS = ['/gateway/mcp-tools/public'];
 // The composed public API, written by bin/compose-schema; it restarts this gateway when it changes.
 const PUBLIC_SCHEMA = '/gateway/supergraph/public.schema.graphql';
-
-/** Public tools only read: a mutation or subscription in a public tool file is left out. */
-function queriesOnly(operations: OperationDefinitionNode[], log: { info: (message: string) => void }): OperationDefinitionNode[] {
-  return operations.filter((operation) => {
-    if (operation.operation !== 'query') log.info(`Tool ${toolName(operation)} left out: public tools are queries only`);
-    return operation.operation === 'query';
-  });
-}
 
 /** This server offers no event stream: anything but POST on /mcp gets 405. */
 function mcpPostOnly(): GatewayPlugin {
@@ -79,7 +74,7 @@ export const gatewayConfig = defineConfig({
   maxTokens: 1000,
   demandControl: { maxCost: 5000, listSize: 100 },
   plugins: (ctx) => {
-    const tools = queriesOnly(usableTools(toolOperations(TOOL_FOLDERS), PUBLIC_SCHEMA, ctx.log), ctx.log);
+    const tools = usableTools(toolOperations(TOOL_FOLDERS), PUBLIC_SCHEMA, ctx.log);
     ctx.log.info(`Public MCP tools: ${tools.map(toolName).join(', ') || 'none'}`);
     return [
       mcpPostOnly(),
@@ -88,12 +83,12 @@ export const gatewayConfig = defineConfig({
         version: '1.0.0',
         path: MCP_PATH,
         operationsStr: tools.map((operation) => print(operation)).join('\n\n') || undefined,
-        // Every public tool only reads public data. Output schemas off, as in gateway-mcp: the
+        // Annotations as in gateway-mcp (a query reads, a mutation writes). Output schemas off: the
         // plugin describes custom scalars as objects there; results come back as JSON text.
         tools: tools.map((operation) => ({
           name: toolName(operation),
           source: { type: 'graphql' as const, operationName: operation.name!.value, operationType: operation.operation },
-          tool: { annotations: { readOnlyHint: true, openWorldHint: false } },
+          tool: { annotations: annotations(operation) },
           output: { schema: false as const },
         })),
       }),

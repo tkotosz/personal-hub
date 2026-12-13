@@ -36,7 +36,7 @@ test('MCP: Claude logs in at Dex and uses the tools; tools of services that are 
   assert.ok(fixture, `fixture_admin is offered (got ${tools.map((tool) => tool.name).join(', ')})`);
   assert.equal(fixture.description, "Reads the fixture subgraph's admin field.");
   assert.equal(fixture.annotations?.readOnlyHint, true);
-  assert.equal(tools.find((tool) => tool.name === 'absent_create'), undefined, 'the absent service’s tool is left out');
+  assert.equal(tools.find((tool) => tool.name === 'fixture_absent_create'), undefined, 'the absent service’s tool is left out');
 
   const result = await client.callTool({ name: 'fixture_admin', arguments: {} });
   assert.equal(result.isError, false);

@@ -1,5 +1,6 @@
 import { checkConventions } from './conventions.ts';
-import { fetchSdl, type Subgraph } from './subgraphs.ts';
+import { Kind, parse, type OperationDefinitionNode } from 'graphql';
+import { fetchSdl, fetchToolFile, type Subgraph } from './subgraphs.ts';
 
 export type Check = { name: string; ok: boolean; detail?: string };
 
@@ -36,5 +37,39 @@ export async function verifyService(service: Subgraph): Promise<Check[]> {
     });
   }
 
+  for (const variant of service.mcpTools) {
+    await check(`${variant} MCP tool file (contract/mcp-tools.md)`, async () => problemsInToolFile(service.name, await fetchToolFile(service, variant)));
+  }
+
   return checks;
+}
+
+/**
+ * A tool file holds only named operations, each marked `@mcpTool(name: "<service>_…",
+ * description: "…")`, no fragments. Whether the composed API can answer them is checked by the
+ * gateways at start (they leave a tool out, with the reason, when it cannot).
+ */
+function problemsInToolFile(service: string, text: string): string | undefined {
+  const problems: string[] = [];
+  for (const definition of parse(text).definitions) {
+    if (definition.kind !== Kind.OPERATION_DEFINITION) {
+      problems.push(`a ${definition.kind}: only operations belong in a tool file`);
+      continue;
+    }
+    const operation = definition as OperationDefinitionNode;
+    const tool = operation.directives?.find((d) => d.name.value === 'mcpTool');
+    const arg = (name: string) => {
+      const value = tool?.arguments?.find((a) => a.name.value === name)?.value;
+      return value?.kind === Kind.STRING ? value.value : undefined;
+    };
+    const label = operation.name?.value ?? 'an unnamed operation';
+    if (!operation.name) problems.push('an operation without a name');
+    if (tool === undefined) problems.push(`${label} has no @mcpTool`);
+    else {
+      const name = arg('name');
+      if (name === undefined || !name.startsWith(`${service}_`)) problems.push(`${label}: the tool name must start with "${service}_"`);
+      if (!arg('description')) problems.push(`${label}: no description`);
+    }
+  }
+  return problems.length === 0 ? undefined : problems.join('; ');
 }

@@ -13,10 +13,10 @@ import {
   type GatewayPlugin,
 } from '@graphql-hive/gateway';
 import { useMCP } from '@graphql-hive/plugin-mcp';
-import { GraphQLError, print, type FieldNode, type OperationDefinitionNode } from 'graphql';
+import { GraphQLError, print } from 'graphql';
 import { existsSync, readFileSync } from 'node:fs';
 // Shared with gateway-public's MCP server: reading tool files, keeping the usable ones.
-import { toolName, toolOperations, usableTools } from './mcp-tools.ts';
+import { annotations, toolName, toolOperations, usableTools } from './mcp-tools.ts';
 
 function env(name: string): string {
   const value = process.env[name];
@@ -29,8 +29,9 @@ const MCP_PATH = '/mcp';
 const RESOURCE = `https://${env('ADMIN_HOST')}${MCP_PATH}`;
 const METADATA_PATHS = ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource'];
 const SCOPES = 'openid email profile offline_access';
-// The tool files: the platform's (one per service) and, locally, the end-to-end check's.
-const TOOL_FOLDERS = ['/gateway/tools', '/gateway/test-tools'];
+// The services' admin tool files, collected by bin/compose-schema into var/mcp-tools/admin
+// (var/mcp-tools is mounted as a folder: compose-schema replaces its subfolders whole).
+const TOOL_FOLDERS = ['/gateway/mcp-tools/admin'];
 // `{ADMIN_URL}` in a tool file (a description, typically) becomes the admin app's address, so a
 // tool can point the owner to a page there (a file, the upload screen).
 const ADMIN_URL = `https://${env('ADMIN_HOST')}`;
@@ -107,25 +108,6 @@ function allowedEmailOnly(allowedEmail: string): GatewayPlugin {
       }
     },
   };
-}
-
-/**
- * Mutations Claude should always ask about, though nothing is deleted: `createShare` makes a
- * private file downloadable by anyone with the link.
- */
-const ALWAYS_ASK = new Set(['createShare']);
-
-/**
- * How Claude may treat a tool, from the operation itself: queries only read; mutations write;
- * the `delete…` and `revoke…` ones (which cannot be undone, or only within 30 days) and those
- * in ALWAYS_ASK are destructive (MCP assumes destructive unless told otherwise). In the Claude
- * app a destructive tool asks for approval by default.
- */
-function annotations(operation: OperationDefinitionNode) {
-  if (operation.operation === 'query') return { readOnlyHint: true, openWorldHint: false };
-  const field = (operation.selectionSet.selections[0] as FieldNode).name.value;
-  const destructive = field.startsWith('delete') || field.startsWith('revoke') || ALWAYS_ASK.has(field);
-  return { readOnlyHint: false, destructiveHint: destructive, openWorldHint: false };
 }
 
 export const gatewayConfig = defineConfig({

@@ -1,10 +1,10 @@
 // contract-tools: `compose` composes the gateways' supergraphs from the running services;
 // `verify` checks every running service against the service contract.
 // Both read the services from a JSON file that bin/compose-schema writes from Docker labels.
-import { rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { compose, type Composition } from './compose.ts';
-import { readSubgraphs, type Variant } from './subgraphs.ts';
+import { fetchToolFile, readSubgraphs, type Variant } from './subgraphs.ts';
 import { verifyService } from './verify.ts';
 
 const { positionals, values } = parseArgs({
@@ -12,6 +12,7 @@ const { positionals, values } = parseArgs({
   options: {
     subgraphs: { type: 'string', default: '/work/subgraphs.json' },
     out: { type: 'string', default: '/work/supergraph' },
+    'tools-out': { type: 'string', default: '/work/mcp-tools' },
   },
 });
 const command = positionals[0];
@@ -45,6 +46,24 @@ if (command === 'compose') {
     await rename(`${target}.tmp`, target);
     // The API as clients see it (without federation details), for reading and tools.
     await writeFile(`${values.out}/${variant}.schema.graphql`, result.publicSdl);
+  }
+  // The services' MCP tool files, one folder per variant, written whole and swapped in: a
+  // gateway reads the folder at start (bin/compose-schema restarts it when the files changed).
+  // A service whose file cannot be fetched has no tools this time (contract-verify fails it).
+  for (const variant of variants) {
+    const folder = `${values['tools-out']}/${variant}`;
+    await rm(`${folder}.new`, { recursive: true, force: true });
+    await mkdir(`${folder}.new`, { recursive: true });
+    for (const service of subgraphs.filter((s) => s.mcpTools.includes(variant) && s[variant] !== undefined)) {
+      try {
+        await writeFile(`${folder}.new/${service.name}.graphql`, await fetchToolFile(service, variant));
+      } catch (error) {
+        console.error(`${service.name}: no ${variant} MCP tools: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    await rm(folder, { recursive: true, force: true });
+    await rename(`${folder}.new`, folder);
+    console.log(`MCP tools ${variant}: ${subgraphs.filter((s) => s.mcpTools.includes(variant) && s[variant] !== undefined).map((s) => s.name).join(', ') || '(none)'}`);
   }
 } else if (command === 'verify') {
   let failed = false;

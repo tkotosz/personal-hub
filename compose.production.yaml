@@ -70,13 +70,6 @@ services:
     environment:
       # Registered queries only; no introspection.
       PUBLIC_API_OPEN: "false"
-    volumes: !override
-      - ./platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
-      - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
-      - ./platform/gateways/public/mcp-tools:/gateway/mcp-tools:ro
-      - ./var/supergraph:/gateway/supergraph:ro
-      - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
-      - ./platform/gateways/public/operations:/persisted-documents:ro
 
   gateway-admin:
     labels:
@@ -85,12 +78,6 @@ services:
       traefik.http.middlewares.admin-api-rate-limit.ratelimit.burst: "50"
 
   gateway-mcp:
-    volumes: !override
-      - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
-      - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
-      - ./platform/gateways/mcp/tools:/gateway/tools:ro
-      - ./var/supergraph:/gateway/supergraph:ro
-      - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
     labels:
       traefik.http.routers.mcp.middlewares: mcp-rate-limit
       traefik.http.middlewares.mcp-rate-limit.ratelimit.average: "20"

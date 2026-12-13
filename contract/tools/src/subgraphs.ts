@@ -4,18 +4,32 @@ export type Variant = 'admin' | 'public';
 
 /**
  * A running service's GraphQL endpoints, from its Docker labels; `public` is absent for a
- * service without public data. `base` (for /health and /metrics) is the admin URL's origin.
+ * service without public data. `base` (for /health, /metrics and /mcp-tools/…) is the admin
+ * URL's origin. `mcpTools`: the variants it serves MCP tool files for (label
+ * `personal-hub.mcp-tools`, contract/mcp-tools.md).
  */
-export type Subgraph = { name: string; admin: string; public?: string; base: string };
+export type Subgraph = { name: string; admin: string; public?: string; base: string; mcpTools: Variant[] };
 
 export async function readSubgraphs(path: string): Promise<Subgraph[]> {
-  const entries = JSON.parse(await readFile(path, 'utf8')) as { name: string; admin: string; public?: string }[];
+  const entries = JSON.parse(await readFile(path, 'utf8')) as { name: string; admin: string; public?: string; mcpTools?: string }[];
   return entries.map((entry) => ({
     name: entry.name,
     admin: entry.admin,
     ...(entry.public ? { public: entry.public } : {}),
     base: new URL(entry.admin).origin,
+    mcpTools: (entry.mcpTools ?? '')
+      .split(',')
+      .map((variant) => variant.trim())
+      .filter((variant): variant is Variant => variant === 'admin' || variant === 'public'),
   }));
+}
+
+/** A service's MCP tool file for one variant (`GET <base>/mcp-tools/<variant>.graphql`). */
+export async function fetchToolFile(subgraph: Subgraph, variant: Variant): Promise<string> {
+  const url = `${subgraph.base}/mcp-tools/${variant}.graphql`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return await response.text();
 }
 
 /** Fetches a subgraph's SDL with the federation `_service` query. */

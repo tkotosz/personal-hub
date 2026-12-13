@@ -4,5 +4,6 @@ WORKDIR /fixture
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY server.mjs ./
+COPY mcp-tools ./mcp-tools
 USER node
 CMD ["node", "server.mjs"]

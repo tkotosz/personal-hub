@@ -6,6 +6,8 @@
 #   personal-hub.subgraph=<name>
 #   personal-hub.subgraph.admin=http://<container>:<port>/graphql/admin
 #   personal-hub.subgraph.public=http://<container>:<port>/graphql/public   (if it has public data)
+#   personal-hub.mcp-tools=admin,public   (the MCP tool files it serves, contract/mcp-tools.md)
+# The tool files are collected into var/mcp-tools/<variant>/<service>.graphql.
 # If composition fails, nothing is written and the gateways keep the last working schema.
 # gateway-mcp and gateway-public are restarted when their API changed (they read their MCP tools
 # against it at start).
@@ -14,14 +16,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 command=${1:-compose}
-mkdir -p var/supergraph
+mkdir -p var/supergraph var/mcp-tools
 
 # One JSON object per labelled container (identical containers, for example the old and the
 # new one during a switch-over, are listed once).
 docker ps --filter label=personal-hub.subgraph \
-  --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.subgraph.admin"}}|{{.Label "personal-hub.subgraph.public"}}' \
+  --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.subgraph.admin"}}|{{.Label "personal-hub.subgraph.public"}}|{{.Label "personal-hub.mcp-tools"}}' \
   | sort -u \
-  | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3 } END { print "]" }' \
+  | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\",\"mcpTools\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3, $4 } END { print "]" }' \
   > var/subgraphs.json
 
 # Who may read and write which folders of files (contract/files.md): the labels
@@ -56,21 +58,24 @@ fi
 
 # contract-tools writes into var/ as the user running this script (on the server, deploy).
 export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
-# The two MCP servers check their tools against these APIs when they start (below).
-before_admin=$(cksum var/supergraph/admin.schema.graphql 2>/dev/null || true)
-before_public=$(cksum var/supergraph/public.schema.graphql 2>/dev/null || true)
+# The two MCP servers read their tools and check them against their API when they start (below).
+state() { # <variant>: its API and its tool files, as one checksum
+  cat "var/supergraph/$1.schema.graphql" var/mcp-tools/"$1"/*.graphql 2>/dev/null | cksum
+}
+before_admin=$(state admin)
+before_public=$(state public)
 docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
 
-# The MCP servers check their tools against their API when they start (tools of services that
-# are not composed are left out), so each starts again when its API changed: gateway-mcp for the
-# admin API, gateway-public for the public one.
-restart_when_changed() { # <schema file> <checksum before> <gateway>
-  if [ "$command" = compose ] && [ "$(cksum "$1" 2>/dev/null || true)" != "$2" ] \
+# The MCP servers read their tools and check them against their API when they start (tools of
+# services that are not composed are left out), so each starts again when its API or its tool
+# files changed: gateway-mcp for the admin variant, gateway-public for the public one.
+restart_when_changed() { # <variant> <checksum before> <gateway>
+  if [ "$command" = compose ] && [ "$(state "$1")" != "$2" ] \
     && [ -n "$(docker compose ps -q "$3")" ]; then
-    echo "Restarting $3: its API changed"
+    echo "Restarting $3: its API or tools changed"
     docker compose restart "$3" >/dev/null
     docker compose up -d --no-build --no-recreate --wait "$3"
   fi
 }
-restart_when_changed var/supergraph/admin.schema.graphql "$before_admin" gateway-mcp
-restart_when_changed var/supergraph/public.schema.graphql "$before_public" gateway-public
+restart_when_changed admin "$before_admin" gateway-mcp
+restart_when_changed public "$before_public" gateway-public

@@ -11,7 +11,7 @@ commit=$(git rev-parse HEAD)
 sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
 # The composed supergraphs and the access map (bin/compose-schema); must exist before the
 # gateways and services mount them.
-mkdir -p var/supergraph var/access
+mkdir -p var/supergraph var/access var/mcp-tools
 docker compose pull -q
 docker compose --profile tools pull -q contract-tools
 docker compose up -d --no-build --wait --remove-orphans

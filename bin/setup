@@ -41,7 +41,7 @@ sed -i "s|^OWNER_TOKEN=.*|OWNER_TOKEN=$(bin/service-token owner)|" .env
 
 # The composed supergraphs and the access map (bin/compose-schema); created before the
 # gateways and services mount them, or Docker would create them owned by root.
-mkdir -p var/supergraph var/access
+mkdir -p var/supergraph var/access var/mcp-tools
 
 mkdir -p infra/proxy/certs
 . ./.env
