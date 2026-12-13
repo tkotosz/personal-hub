@@ -360,8 +360,6 @@ services:
       OTEL_PHP_TRACES_PROCESSOR: simple
     tmpfs: [/tmp]
     volumes: *files-volumes
-    labels:
-      personal-hub.writable-volumes: files-data
     healthcheck: { disable: true }
     depends_on:
       files-migrate: { condition: service_completed_successfully }

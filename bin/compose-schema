@@ -64,7 +64,13 @@ state() { # <variant>: its API and its tool files, as one checksum
 }
 before_admin=$(state admin)
 before_public=$(state public)
-docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
+verify_status=0
+if [ "$command" = verify ]; then
+  # The contract checks of the GraphQL side; the temporary-files check below runs either way.
+  docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools verify || verify_status=1
+else
+  docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
+fi
 
 # The MCP servers read their tools and check them against their API when they start (tools of
 # services that are not composed are left out), so each starts again when its API or its tool
@@ -79,3 +85,43 @@ restart_when_changed() { # <variant> <checksum before> <gateway>
 }
 restart_when_changed admin "$before_admin" gateway-mcp
 restart_when_changed public "$before_public" gateway-public
+
+# Temporary files (contract: "Temporary and cached files"): every running container of a
+# service has /tmp in memory (tmpfs), and its writable volumes are its `<service>-cache` volume or
+# ones its main container lists in `personal-hub.writable-volumes` (a documented exception).
+# A service's containers: those of its Compose project, or for a platform service in the
+# platform's own project, those named <service> or <service>-….
+if [ "$command" = verify ]; then
+  failed=$verify_status
+  platform_project=$(grep '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2)
+  for main in $(docker ps -q --filter label=personal-hub.subgraph); do
+    name=$(docker inspect -f '{{index .Config.Labels "personal-hub.subgraph"}}' "$main")
+    project=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$main")
+    allowed=",$name-cache,$(docker inspect -f '{{index .Config.Labels "personal-hub.writable-volumes"}}' "$main"),"
+    problems=""
+    for container in $(docker ps -q --filter "label=com.docker.compose.project=$project"); do
+      service=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$container")
+      if [ "$project" = "$platform_project" ]; then
+        case $service in "$name"|"$name"-*) ;; *) continue ;; esac
+      fi
+      docker inspect -f '{{json .HostConfig.Tmpfs}}' "$container" | grep -q '"/tmp"' \
+        || problems="$problems $service: /tmp is not a tmpfs;"
+      for mount in $(docker inspect -f '{{range .Mounts}}{{if .RW}}{{.Type}}|{{.Name}}|{{.Destination}} {{end}}{{end}}' "$container"); do
+        type=${mount%%|*} rest=${mount#*|} volume=${rest%%|*} destination=${rest#*|}
+        if [ "$type" = volume ]; then
+          case $allowed in *",${volume#"$project"_},"*) ;; *) problems="$problems $service: writable volume ${volume#"$project"_} at $destination;" ;; esac
+        elif [ "$type" = bind ]; then
+          problems="$problems $service: writable bind mount at $destination;"
+        fi
+      done
+    done
+    if [ -z "$problems" ]; then
+      echo "ok   $name: temporary files (/tmp in memory, writable volumes: its cache or listed)"
+    else
+      echo "FAIL $name: temporary files (/tmp in memory, writable volumes: its cache or listed)"
+      echo "      $problems"
+      failed=1
+    fi
+  done
+  exit $failed
+fi
