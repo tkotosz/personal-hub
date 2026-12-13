@@ -503,6 +503,7 @@ services:
     environment:
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: "true"
+    tmpfs: [/tmp]
     volumes:
       - search-cache:/meili_data
     labels:
