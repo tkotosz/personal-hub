@@ -23,9 +23,9 @@ Three kinds of components:
    pinned.
 2. **Platform services**: capabilities the contract guarantees to every service, and the
    admin app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
-   (`tkotosz/personal-hub-shares`), the admin app (`tkotosz/personal-hub-admin`); contracts
-   written, services in the making: notifier (`contract/notifications.md`) and search
-   (`contract/search.md`).
+   (`tkotosz/personal-hub-shares`), search (`tkotosz/personal-hub-search`, with its engine,
+   Meilisearch, `contract/search.md`), the admin app (`tkotosz/personal-hub-admin`); contract
+   written, service in the making: notifier (`contract/notifications.md`).
    - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
      (a `vX.Y.Z` tag). It has no deploy of its own.
    - The core `compose.yaml` runs them from **pinned images**; their environment, labels and

@@ -33,4 +33,15 @@ for name in files shares; do
   [ "$name" = files ] && add_once "$file" FILES_ENCRYPTION_KEY "$(openssl rand -base64 32)"
   chmod 600 "$file"
 done
+# search (a Turnout service): its database and broker user, and the search engine's key, which
+# the engine gets as its master key (search-engine.env, nothing else in it). Made once, kept after.
+file=var/platform-services/search.env
+if ! grep -q '^DATABASE_URL=' "$file" 2>/dev/null; then
+  bin/add-service search "$file"
+fi
+add_once "$file" SEARCH_ENGINE_KEY "$(openssl rand -hex 32)"
+touch var/platform-services/search-engine.env
+set_value var/platform-services/search-engine.env MEILI_MASTER_KEY "$(grep '^SEARCH_ENGINE_KEY=' "$file" | cut -d= -f2-)"
+chmod 600 "$file" var/platform-services/search-engine.env
+
 echo "platform services' settings: $(ls var/platform-services | tr '\n' ' ')"

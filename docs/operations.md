@@ -35,7 +35,7 @@ cd /opt/personal-hub
 1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-contract-tools` and
    `…-backup` and pushes them to Docker Hub tagged with the commit.
 2. `make deploy` on the development machine. It waits for those images, checks that every
-   platform service image pinned in `compose.yaml` (files, shares, the admin app) is published,
+   platform service image pinned in `compose.yaml` (files, shares, search, the admin app) is published,
    checks the commit out on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`,
    pulls, starts the database and the broker, gives the platform services their settings
    (`bin/platform-services`: made once in `var/platform-services/<name>.env`, kept after),
@@ -165,9 +165,11 @@ the git-ignored `.env` files and in the repository's Actions secret `DOCKERHUB_T
 
 ## Services
 
-The platform services (files, shares, the admin app) are part of the platform's deploy, from
-their pinned images; their settings are in `/opt/personal-hub/var/platform-services/` (backed
-up nightly with the rest).
+The platform services (files, shares, search, the admin app) are part of the platform's deploy,
+from their pinned images; their settings are in `/opt/personal-hub/var/platform-services/`
+(backed up nightly with the rest). Search's index (the `search-cache` volume) is not backed up:
+emptied, it is rebuilt by search asking every service for its documents again (also by hand:
+`reindexSearch` in the admin API).
 
 An app is deployed from its own repository (`make deploy` there): its CI builds its image,
 the deploy copies its `compose.yaml` to `/opt/services/<name>/`, creates its database and
