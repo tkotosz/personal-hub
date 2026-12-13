@@ -36,7 +36,9 @@ data; `bin/compose-schema` reads it without a token).
 - In Google Drive a path is `personal-hub/<path>`; on the local disk, `<root>/<path>`.
 - A file has a path (unique among the files not deleted) and an id (UUIDv7) that stays the same
   when it is moved or replaced.
-- Directories exist when created (`PUT /directories/…`) or when a file is in them.
+- Directories exist when created (`PUT /directories/…`, `createDirectory`) or when a file is in
+  them; an empty one is listed too. In Google Drive each is a folder; one deleted there by hand
+  goes with the next scan (unless a file is still recorded below it).
 
 ## Who may read and write
 
@@ -140,11 +142,14 @@ services:
   `mediaType`, `sha256`, `createdAt`, `updatedAt`, `deletedAt`, `restorable` (false for a file
   that left the hub's Drive folder by hand). Another service's type points
   to a file with `file: File` (a federation reference) and the gateways fill in the rest.
-- Queries: `files(folder, prefix, first, after)`, `file(id)`, `fileByPath(path)`, `folders`,
+- Queries: `files(folder, prefix, first, after)`, `file(id)`, `fileByPath(path)`, `folders`
+  (empty ones too), `directory(path)` (a folder or a directory below one: its `directories`,
+  empty ones too, and its `files(first, after)`, both by name; for browsing),
   `deletedFiles(first, after)`, `drive` (the Google Drive connection: connected or not, the
   account, the last error, the last scan and what it changed).
 - Mutations: `deleteFile(id)`, `restoreFile(id)` (userError `LEFT_STORAGE` as above),
-  `deleteDirectory(path)` (userError `FOLDER_HAS_FOREIGN_FILES` as above),
+  `createDirectory(path)` (and the ones above it; an empty folder in Drive too; existing is
+  fine), `deleteDirectory(path)` (userError `FOLDER_HAS_FOREIGN_FILES` as above),
   `connectGoogleDrive(code, redirectUri, codeVerifier)` (refused, `GOOGLE_REFUSED`, when Google
   grants less than full Drive access), `disconnectGoogleDrive`, and for the owner `scanDrive`
   (the scan above, now: what it added, moved, removed, restored, skipped). Payloads with

@@ -291,7 +291,7 @@ services:
   # files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
   # Google Drive (production) or a local folder (the local stand-in).
   files-migrate:
-    image: tkotosz/personal-hub-files:0.1.0
+    image: tkotosz/personal-hub-files:0.1.1
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: &files-environment
@@ -320,7 +320,7 @@ services:
 
   files:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.1.0
+    image: tkotosz/personal-hub-files:0.1.1
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: *files-environment
     tmpfs: [/tmp]
@@ -351,7 +351,7 @@ services:
   # Sends outbox events to the broker, runs the scheduled purge and the hourly Drive scan.
   files-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.1.0
+    image: tkotosz/personal-hub-files:0.1.1
     command: bin/console messenger:consume outbox scheduler_default scheduler_drive --no-interaction
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment:
@@ -437,7 +437,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:0.1.1
+    image: tkotosz/personal-hub-admin:0.1.3
     environment:
       AUTH_HOST: ${AUTH_HOST}
       # The Google OAuth client for connecting the files service to Google Drive (not a
