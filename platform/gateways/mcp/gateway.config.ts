@@ -13,21 +13,10 @@ import {
   type GatewayPlugin,
 } from '@graphql-hive/gateway';
 import { useMCP } from '@graphql-hive/plugin-mcp';
-import {
-  buildSchema,
-  GraphQLError,
-  Kind,
-  KnownDirectivesRule,
-  parse,
-  print,
-  specifiedRules,
-  validate,
-  type FieldNode,
-  type GraphQLSchema,
-  type OperationDefinitionNode,
-} from 'graphql';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { GraphQLError, print, type FieldNode, type OperationDefinitionNode } from 'graphql';
+import { existsSync, readFileSync } from 'node:fs';
+// Shared with gateway-public's MCP server: reading tool files, keeping the usable ones.
+import { toolName, toolOperations, usableTools } from './mcp-tools.ts';
 
 function env(name: string): string {
   const value = process.env[name];
@@ -121,32 +110,6 @@ function allowedEmailOnly(allowedEmail: string): GatewayPlugin {
 }
 
 /**
- * Every operation marked `@mcpTool` in the tool files (one named operation per tool, no
- * fragments), with `{ADMIN_URL}` filled in.
- */
-function toolOperations(): OperationDefinitionNode[] {
-  return TOOL_FOLDERS.filter((folder) => existsSync(folder)).flatMap((folder) =>
-    readdirSync(folder)
-      .filter((file) => file.endsWith('.graphql'))
-      .sort()
-      .flatMap((file) =>
-        parse(readFileSync(join(folder, file), 'utf8').replaceAll('{ADMIN_URL}', ADMIN_URL)).definitions.filter(
-          (definition): definition is OperationDefinitionNode =>
-            definition.kind === Kind.OPERATION_DEFINITION && definition.directives?.some((d) => d.name.value === 'mcpTool') === true,
-        ),
-      ),
-  );
-}
-
-function toolName(operation: OperationDefinitionNode): string {
-  const argument = operation.directives
-    ?.find((d) => d.name.value === 'mcpTool')
-    ?.arguments?.find((a) => a.name.value === 'name');
-  if (argument?.value.kind !== Kind.STRING) throw new Error(`@mcpTool on ${operation.name?.value ?? 'an operation'} has no name`);
-  return argument.value.value;
-}
-
-/**
  * Mutations Claude should always ask about, though nothing is deleted: `createShare` makes a
  * private file downloadable by anyone with the link.
  */
@@ -163,31 +126,6 @@ function annotations(operation: OperationDefinitionNode) {
   const field = (operation.selectionSet.selections[0] as FieldNode).name.value;
   const destructive = field.startsWith('delete') || field.startsWith('revoke') || ALWAYS_ASK.has(field);
   return { readOnlyHint: false, destructiveHint: destructive, openWorldHint: false };
-}
-
-/**
- * The tools that work against the composed admin API. A tool of a service that is not running
- * (or not composed yet) is left out: one tool the schema cannot answer would stop the whole
- * MCP server, and one that would only fail should not be offered.
- */
-function usableTools(log: { info: (message: string) => void }): OperationDefinitionNode[] {
-  const operations = toolOperations();
-  if (!existsSync(ADMIN_SCHEMA)) {
-    if (operations.length > 0) log.info(`No services composed yet: no tools (${operations.length} in the tool files)`);
-    return [];
-  }
-  const schema: GraphQLSchema = buildSchema(readFileSync(ADMIN_SCHEMA, 'utf8'));
-  // The @mcp… directives are the MCP plugin's, not the schema's.
-  const rules = specifiedRules.filter((rule) => rule !== KnownDirectivesRule);
-  return operations.filter((operation) => {
-    if (!operation.name) {
-      log.info(`Tool ${toolName(operation)} left out: its operation has no name`);
-      return false;
-    }
-    const errors = validate(schema, { kind: Kind.DOCUMENT, definitions: [operation] }, rules);
-    if (errors.length > 0) log.info(`Tool ${toolName(operation)} left out: ${errors[0].message}`);
-    return errors.length === 0;
-  });
 }
 
 export const gatewayConfig = defineConfig({
@@ -212,7 +150,7 @@ export const gatewayConfig = defineConfig({
     reject: { missingToken: true, invalidToken: true },
   },
   plugins: (ctx) => {
-    const tools = usableTools(ctx.log);
+    const tools = usableTools(toolOperations(TOOL_FOLDERS, { ADMIN_URL }), ADMIN_SCHEMA, ctx.log);
     ctx.log.info(`MCP tools: ${tools.map(toolName).join(', ') || 'none'}`);
     return [
       mcpLogin(env('IDENTITY_ISSUER'), env('ADMIN_EMAIL')),
