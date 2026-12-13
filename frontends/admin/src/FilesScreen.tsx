@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useApi } from './useApi.ts';
 import { startDriveConnect, takeDriveCallback } from './drive.ts';
+import { pickFromDrive } from './drive-picker.ts';
+import type { AppConfig } from './auth.ts';
 import {
+  addFromDrive,
   connectGoogleDrive,
   deleteFile,
   disconnectGoogleDrive,
   downloadFile,
   formatSize,
   getDrive,
+  getDrivePicker,
   getFile,
   listDeletedFiles,
   listFiles,
@@ -22,7 +26,7 @@ import {
 } from './files.ts';
 import { createShare, EXPIRY_CHOICES } from './shares.ts';
 
-type Props = { token: string; driveClientId: string; onSessionExpired: () => void };
+type Props = { token: string; config: AppConfig; onSessionExpired: () => void };
 
 const RETENTION_DAYS = 30;
 
@@ -55,7 +59,8 @@ function save(blob: Blob, name: string) {
  * and the connection to Google Drive. Bytes go through the file route (`/files/…`, `/ids/…`,
  * behind login-check); the list through GraphQL.
  */
-export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
+export function FilesScreen({ token, config, onSessionExpired }: Props) {
+  const { driveClientId } = config;
   const { busy, error, setError, run, succeeded } = useApi(onSessionExpired);
   const initial = useRef(readLocation());
   const [folder, setFolder] = useState<string | null>(initial.current.folder);
@@ -237,6 +242,36 @@ export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
     if (succeeded(await run(() => disconnectGoogleDrive(token)))) await reload();
   };
 
+  // "Add from Drive" needs a connected Drive and the picker's settings (operations, "Files and
+  // Google Drive"); locally the files are on a disk, and the button is not shown.
+  const canPick = drive !== null && drive.storage === 'google-drive' && drive.connected && config.pickerApiKey !== '' && config.googleProjectNumber !== '';
+
+  const onAddFromDrive = async () => {
+    const target = uploadFolder.trim().replace(/^\/+|\/+$/g, '');
+    setNotice(null);
+    const settings = await run(() => getDrivePicker(token));
+    if (settings === undefined) return;
+    if (settings === null) {
+      setError('Google Drive is not connected.');
+      return;
+    }
+    let picked: string[];
+    try {
+      picked = await pickFromDrive({ accessToken: settings.accessToken, apiKey: config.pickerApiKey, projectNumber: config.googleProjectNumber });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    if (picked.length === 0) return;
+    const result = await run(() => addFromDrive(token, picked, target));
+    if (result === undefined) return;
+    const refused = [...result.userErrors, ...result.added.flatMap((a) => a.userErrors)];
+    const added = result.added.filter((a) => a.file !== null).length;
+    setNotice(`Added ${added} of ${picked.length} from Google Drive to ${target}.`);
+    if (refused.length > 0) setError(refused.map((e) => e.message).join(' '));
+    await reload();
+  };
+
   return (
     <main className="content">
       <h1>Files</h1>
@@ -353,6 +388,12 @@ export function FilesScreen({ token, driveClientId, onSessionExpired }: Props) {
         <input ref={fileInput} type="file" multiple aria-label="Files to upload" onChange={(e) => setChosen(Array.from(e.target.files ?? []))} />
         <button className="primary" disabled={busy || chosen.length === 0 || uploadFolder.trim() === ''}>Upload</button>
       </form>
+      {canPick && (
+        <p>
+          <button disabled={busy || uploadFolder.trim() === ''} onClick={() => void onAddFromDrive()}>Add from Drive</button>{' '}
+          <span className="muted">Files you put into Google Drive yourself: pick them, and they join the folder above.</span>
+        </p>
+      )}
       {progress !== null && <p className="muted" role="status">{progress}</p>}
 
       {deleted.length > 0 && (

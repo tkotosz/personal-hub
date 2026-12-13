@@ -41,6 +41,8 @@ GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
 GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET
 # The files service's Google Drive client (the admin app's "Connect Google Drive").
 GOOGLE_DRIVE_CLIENT_ID=${GOOGLE_DRIVE_CLIENT_ID:-}
+GOOGLE_PICKER_API_KEY=${GOOGLE_PICKER_API_KEY:-}
+GOOGLE_PROJECT_NUMBER=${GOOGLE_PROJECT_NUMBER:-}
 # Emergency password login only (docs/operations.md); empty otherwise.
 IDENTITY_CONFIG=
 ADMIN_PASSWORD=

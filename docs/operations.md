@@ -200,6 +200,27 @@ Connecting Drive, once:
 3. Admin app → Files → "Connect Google Drive": Google's consent screen, then back to the
    Files screen, which shows the connected account.
 
+Files put into Drive by hand (in the Drive app or website) are invisible to the hub, even in its
+own folders (scope `drive.file`, checked 2026-12-13). "Add from Drive" (Google's file picker)
+brings them in; it needs, once:
+
+1. Google Cloud console, the same project: enable the **Google Picker API**.
+2. APIs & Services → Credentials → Create credentials → API key; edit it: API restrictions →
+   restrict to the Google Picker API; Application restrictions → Websites →
+   `https://admin.<domain>/*`.
+3. Its key as `GOOGLE_PICKER_API_KEY`, and the project's **number** (Cloud console → the
+   project's dashboard, "Project number"; not the project id) as `GOOGLE_PROJECT_NUMBER`, in
+   personal-hub's server `.env`; `docker compose up -d admin`.
+
+Files screen → choose the folder → "Add from Drive" → pick files: they join that folder under
+their Drive names, moved into the hub's folder in Drive where Drive allows (otherwise they stay
+where they are). Google Docs, Sheets and the like have no file to keep and are refused. A folder
+of the hub that holds files added by hand cannot be deleted from the hub (Drive refuses; the
+Files screen says which folder): move or delete those files in Drive first. Locally (disk
+storage) there is no button. The picker has not been tried against the real Google yet: if the
+browser console reports a blocked address, the Content-Security-Policy in
+`frontends/admin/nginx/security-headers.inc.template` needs it.
+
 Locally files keeps the bytes on a disk volume instead, and the Files screen says so.
 
 ## Public links (shares)

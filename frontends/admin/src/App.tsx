@@ -176,7 +176,7 @@ export function App() {
             <button onClick={signOut}>Log out</button>
           </header>
           {screen === 'files' ? (
-            <FilesScreen token={state.user.access_token} driveClientId={state.config.driveClientId} onSessionExpired={sessionExpired} />
+            <FilesScreen token={state.user.access_token} config={state.config} onSessionExpired={sessionExpired} />
           ) : screen === 'shares' ? (
             <SharesScreen token={state.user.access_token} onSessionExpired={sessionExpired} />
           ) : (

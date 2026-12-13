@@ -87,6 +87,25 @@ export async function connectGoogleDrive(token: string, code: string, redirectUr
   return data.connectGoogleDrive;
 }
 
+/** What Google's file picker needs from the files service: a short-lived drive.file token; null unless Drive is connected. */
+export async function getDrivePicker(token: string): Promise<{ accessToken: string; expiresAt: string } | null> {
+  return (await graphql<{ drivePicker: { accessToken: string; expiresAt: string } | null }>(token, 'query DrivePicker { drivePicker { accessToken expiresAt } }')).drivePicker;
+}
+
+export type AddedFromDrive = { driveFileId: string; file: HubFile | null; userErrors: UserError[] };
+
+/** Records the Drive files picked in the picker in a directory of the hub. */
+export async function addFromDrive(token: string, driveFileIds: string[], directory: string): Promise<{ added: AddedFromDrive[]; userErrors: UserError[] }> {
+  const data = await graphql<{ addFromDrive: { added: AddedFromDrive[]; userErrors: UserError[] } }>(
+    token,
+    `mutation AddFromDrive($ids: [ID!]!, $directory: String!) {
+      addFromDrive(driveFileIds: $ids, directory: $directory) { added { driveFileId file { ${FIELDS} } userErrors { path code message } } userErrors { path code message } }
+    }`,
+    { ids: driveFileIds, directory },
+  );
+  return data.addFromDrive;
+}
+
 export async function disconnectGoogleDrive(token: string): Promise<DrivePayload> {
   const data = await graphql<{ disconnectGoogleDrive: DrivePayload }>(
     token,
