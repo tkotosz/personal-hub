@@ -41,6 +41,7 @@ test('search: a reindex is recorded, a blank query finds nothing, an activity is
     const data = await graphql(context, token, '{ searchStatus { lastReindex { completed } services { service documentCount } } }');
     return data.searchStatus.lastReindex.completed.includes('activities') ? data.searchStatus : undefined;
   }, 120_000);
+  assert.ok(answered, 'activities answered the reindex (its worker runs and consumes the search transport)');
   const sent = answered.services.find((s) => s.service === 'activities');
   if (sent === undefined || sent.documentCount === 0) {
     t.diagnostic('activities has no activities here: the found-by-name part is skipped');
