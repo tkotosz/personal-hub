@@ -8,9 +8,9 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make up` — create `.env` and local certificates if missing, give the platform services
   their settings (`bin/platform-services`), start everything (platform services from their
   pinned images), compose the schemas; `make down` — stop (data volumes are kept). The pinned
-  images of files, shares and the admin app come from Docker Hub; until they are published,
-  build them in their repositories with `make image` (`../personal-hub-files`,
-  `../personal-hub-shares`, `../personal-hub-admin`).
+  images of files, shares, notifier and the admin app come from Docker Hub; until they are
+  published, build them in their repositories with `make image` (`../personal-hub-files`,
+  `../personal-hub-shares`, `../personal-hub-notifier`, `../personal-hub-admin`).
 - `make lint` — `tsc --noEmit` for the contract tools (services and the admin app are checked
   in their own repositories).
 - `make compose-schema` — compose the gateways' supergraphs from the running services into
@@ -21,7 +21,7 @@ design decisions. If a change deviates from it, update it in the same change.
   env file); run where the platform runs. Platform services get theirs from
   `bin/platform-services`.
 - `make e2e` — the browser end-to-end check of the platform, with a tiny fixture subgraph,
-  always including the platform services (files, shares, the admin app); the apps' checks
+  always including the platform services (files, shares, notifier, the admin app); the apps' checks
   (hello, activities, wornways) run when the app runs locally (`make up` in its repository),
   otherwise they skip.
 - Working on a platform service or the admin app: `make dev` in its repository swaps its
@@ -42,7 +42,7 @@ server: `admin.localhost/mcp`).
   build lives in its own repository. Here: one folder per image built here (`contract/tools`,
   `tests/e2e`, `tests/fixture-subgraph`, `platform/backup`); configuration-only containers in
   `infra/<name>` and `platform/<name>`.
-- Platform services (files, shares) and the admin app: their own repositories, run here from
+- Platform services (files, shares, notifier) and the admin app: their own repositories, run here from
   pinned images; their environment and labels are in `compose.yaml`.
 - Apps: their own repositories (`tkotosz/personal-hub-hello` is the template), joining through
   labels and `bin/add-service` (docs/architecture.md, section 8). Their screens are in the admin

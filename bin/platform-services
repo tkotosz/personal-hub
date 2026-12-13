@@ -18,17 +18,30 @@ set_value() { # <file> <name> <value>: replace the line, or add it
 add_once() { # <file> <name> <value>: only when missing
   grep -q "^$2=" "$1" || printf '%s=%s\n' "$2" "$3" >> "$1"
 }
+base64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
+vapid_keys() { # a P-256 key pair as Web Push wants it: the public key the uncompressed point (65
+  # bytes), the private key the scalar (32 bytes), both base64url
+  pem=$(openssl ecparam -name prime256v1 -genkey -noout)
+  printf 'VAPID_PUBLIC_KEY=%s\n' "$(printf '%s\n' "$pem" | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | base64url)"
+  printf 'VAPID_PRIVATE_KEY=%s\n' "$(printf '%s\n' "$pem" | openssl ec -outform DER 2>/dev/null | tail -c +8 | head -c 32 | base64url)"
+}
 
-for name in files shares; do
+for name in files shares notifier; do
   file=var/platform-services/$name.env
   if ! grep -q '^DATABASE_URL=' "$file" 2>/dev/null; then
     bin/add-service "$name" "$file" --checks-tokens
   fi
   set_value "$file" SERVICE_TOKEN "$(bin/service-token "$name")"
   set_value "$file" SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | cut -d= -f2-)"
-  # Symfony's messenger reads the broker as a DSN naming the events exchange.
-  set_value "$file" MESSAGE_BROKER_DSN "$(grep '^MESSAGE_BROKER_URL=' "$file" | cut -d= -f2-)/events"
-  add_once "$file" APP_SECRET "$(openssl rand -hex 24)"
+  if [ "$name" = notifier ]; then
+    # Web Push (RFC 8292): the platform's VAPID key pair, made once; a new pair would cut off
+    # every device until it registers again (the backup keeps this file).
+    grep -q '^VAPID_PRIVATE_KEY=' "$file" || vapid_keys >> "$file"
+  else
+    # Symfony's messenger reads the broker as a DSN naming the events exchange.
+    set_value "$file" MESSAGE_BROKER_DSN "$(grep '^MESSAGE_BROKER_URL=' "$file" | cut -d= -f2-)/events"
+    add_once "$file" APP_SECRET "$(openssl rand -hex 24)"
+  fi
   # Encrypts the Google Drive refresh token in files' database (32 bytes, base64).
   [ "$name" = files ] && add_once "$file" FILES_ENCRYPTION_KEY "$(openssl rand -base64 32)"
   chmod 600 "$file"
