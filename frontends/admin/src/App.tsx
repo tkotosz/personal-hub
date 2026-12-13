@@ -7,6 +7,7 @@ import { FilesScreen } from './FilesScreen.tsx';
 import { GreetingsScreen } from './GreetingsScreen.tsx';
 import { keepRideWithGpsCallback } from './ridewithgps.ts';
 import { SharesScreen } from './SharesScreen.tsx';
+import { VideosScreen } from './VideosScreen.tsx';
 
 type State =
   | { kind: 'loading' }
@@ -50,13 +51,14 @@ async function silentLogin(users: UserManager): Promise<void> {
 }
 
 /**
- * The screens, by address: `/activities` the activities, `/browse` files, `/shares` the public
- * links, anything else the greetings.
+ * The screens, by address: `/activities` the activities, `/videos` Wornways videos, `/browse`
+ * files, `/shares` the public links, anything else the greetings.
  */
-type Screen = 'greetings' | 'activities' | 'files' | 'shares';
+type Screen = 'greetings' | 'activities' | 'videos' | 'files' | 'shares';
 const SCREENS: { screen: Screen; path: string; label: string }[] = [
   { screen: 'greetings', path: '/', label: 'Greetings' },
   { screen: 'activities', path: '/activities', label: 'Activities' },
+  { screen: 'videos', path: '/videos', label: 'Videos' },
   { screen: 'files', path: '/browse', label: 'Files' },
   { screen: 'shares', path: '/shares', label: 'Shares' },
 ];
@@ -185,6 +187,8 @@ export function App() {
           </header>
           {screen === 'activities' ? (
             <ActivitiesScreen token={state.user.access_token} onSessionExpired={sessionExpired} />
+          ) : screen === 'videos' ? (
+            <VideosScreen token={state.user.access_token} onSessionExpired={sessionExpired} />
           ) : screen === 'files' ? (
             <FilesScreen token={state.user.access_token} driveClientId={state.config.driveClientId} onSessionExpired={sessionExpired} />
           ) : screen === 'shares' ? (
