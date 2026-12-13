@@ -12,6 +12,7 @@ import {
   formatSize,
   getDrive,
   getDrivePicker,
+  scanDrive,
   getFile,
   listDeletedFiles,
   listFiles,
@@ -266,9 +267,18 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
     const result = await run(() => addFromDrive(token, picked, target));
     if (result === undefined) return;
     const refused = [...result.userErrors, ...result.added.flatMap((a) => a.userErrors)];
-    const added = result.added.filter((a) => a.file !== null).length;
-    setNotice(`Added ${added} of ${picked.length} from Google Drive to ${target}.`);
+    const added = result.added.reduce((sum, a) => sum + a.files.length, 0);
+    setNotice(`Added ${added} file${added === 1 ? '' : 's'} from ${picked.length} picked in Google Drive.`);
     if (refused.length > 0) setError(refused.map((e) => e.message).join(' '));
+    await reload();
+  };
+
+  const onScanDrive = async () => {
+    setNotice(null);
+    const result = await run(() => scanDrive(token));
+    if (result === undefined) return;
+    if (result.userErrors.length > 0) setError(result.userErrors.map((e) => e.message).join(' '));
+    else setNotice(`Found ${result.added.length} new file${result.added.length === 1 ? '' : 's'} in Google Drive${result.skipped > 0 ? ` (${result.skipped} left out)` : ''}.`);
     await reload();
   };
 
@@ -283,7 +293,11 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
               <div className="message">
                 <span>
                   Google Drive connected{drive.account !== null && <> as <strong>{drive.account}</strong></>}
+                  {drive.rootGranted && <span className="muted"> · the whole hub folder is granted</span>}
                 </span>
+                {drive.rootGranted && (
+                  <button disabled={busy} onClick={() => void onScanDrive()}>Scan Drive</button>
+                )}
                 {confirmingDisconnect ? (
                   <>
                     <button className="danger" disabled={busy} onClick={() => void onDisconnect()}>Really disconnect</button>
@@ -391,7 +405,10 @@ export function FilesScreen({ token, config, onSessionExpired }: Props) {
       {canPick && (
         <p>
           <button disabled={busy || uploadFolder.trim() === ''} onClick={() => void onAddFromDrive()}>Add from Drive</button>{' '}
-          <span className="muted">Files you put into Google Drive yourself: pick them, and they join the folder above.</span>
+          <span className="muted">
+            Files or folders you put into Google Drive yourself: pick them, and they join the folder above. Picking the hub's own
+            folder (personal-hub) grants all of it.
+          </span>
         </p>
       )}
       {progress !== null && <p className="muted" role="status">{progress}</p>}

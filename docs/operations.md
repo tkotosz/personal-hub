@@ -189,7 +189,7 @@ deletes and restores them, through the file route behind login-check.
 Connecting Drive, once:
 
 1. Google Cloud console, the project of the Google login: enable the Google Drive API; Google
-   Auth Platform → Data Access: add the scope `.../auth/drive.file`; Audience: "In production"
+   Auth Platform → Data Access: add the scopes `.../auth/drive.file` and `.../auth/drive.item`; Audience: "In production"
    (in "Testing" the connection stops after seven days). Publishing asks for the Branding page
    (app name, support email, developer contact) first.
 2. Clients → Create client → Web application; authorized redirect URI
@@ -212,9 +212,13 @@ brings them in; it needs, once:
    project's dashboard, "Project number"; not the project id) as `GOOGLE_PROJECT_NUMBER`, in
    personal-hub's server `.env`; `docker compose up -d admin`.
 
-Files screen → choose the folder → "Add from Drive" → pick files: they join that folder under
-their Drive names, moved into the hub's folder in Drive where Drive allows (otherwise they stay
-where they are). Google Docs, Sheets and the like have no file to keep and are refused. A folder
+Files screen → choose the folder → "Add from Drive" → pick files or folders: files join that
+folder under their Drive names, moved into the hub's folder in Drive where Drive allows
+(otherwise they stay where they are); a folder's files join under its name, left in place.
+Picking the hub's own folder, `personal-hub`, grants all of it: the Files screen then says "the
+whole hub folder is granted" and offers "Scan Drive", which registers files added there by hand
+as far as Google lets the hub see them (the connection asks for scopes `drive.file` and
+`drive.item`; add both under Data Access). Google Docs, Sheets and the like have no file to keep and are refused. A folder
 of the hub that holds files added by hand cannot be deleted from the hub (Drive refuses; the
 Files screen says which folder): move or delete those files in Drive first. Locally (disk
 storage) there is no button. The picker has not been tried against the real Google yet: if the

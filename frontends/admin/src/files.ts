@@ -27,6 +27,7 @@ export type DriveConnection = {
   account: string | null;
   connectedAt: string | null;
   lastError: string | null;
+  rootGranted: boolean;
 };
 
 type FilePayload = { file: HubFile | null; userErrors: UserError[] };
@@ -34,7 +35,7 @@ type DrivePayload = { drive: DriveConnection | null; userErrors: UserError[] };
 
 const FIELDS = 'id path folder name size mediaType createdAt updatedAt deletedAt';
 const PAGE = `nodes { ${FIELDS} } pageInfo { hasNextPage endCursor } totalCount`;
-const DRIVE = 'storage connected account connectedAt lastError';
+const DRIVE = 'storage connected account connectedAt lastError rootGranted';
 
 export async function listFolders(token: string): Promise<Folder[]> {
   return (await graphql<{ folders: Folder[] }>(token, 'query Folders { folders { name fileCount size } }')).folders;
@@ -92,18 +93,27 @@ export async function getDrivePicker(token: string): Promise<{ accessToken: stri
   return (await graphql<{ drivePicker: { accessToken: string; expiresAt: string } | null }>(token, 'query DrivePicker { drivePicker { accessToken expiresAt } }')).drivePicker;
 }
 
-export type AddedFromDrive = { driveFileId: string; file: HubFile | null; userErrors: UserError[] };
+export type AddedFromDrive = { driveFileId: string; files: HubFile[]; userErrors: UserError[] };
 
 /** Records the Drive files picked in the picker in a directory of the hub. */
 export async function addFromDrive(token: string, driveFileIds: string[], directory: string): Promise<{ added: AddedFromDrive[]; userErrors: UserError[] }> {
   const data = await graphql<{ addFromDrive: { added: AddedFromDrive[]; userErrors: UserError[] } }>(
     token,
     `mutation AddFromDrive($ids: [ID!]!, $directory: String!) {
-      addFromDrive(driveFileIds: $ids, directory: $directory) { added { driveFileId file { ${FIELDS} } userErrors { path code message } } userErrors { path code message } }
+      addFromDrive(driveFileIds: $ids, directory: $directory) { added { driveFileId files { ${FIELDS} } userErrors { path code message } } userErrors { path code message } }
     }`,
     { ids: driveFileIds, directory },
   );
   return data.addFromDrive;
+}
+
+/** Registers files added by hand in the hub's Drive folders (once its root folder is granted). */
+export async function scanDrive(token: string): Promise<{ added: HubFile[]; skipped: number; userErrors: UserError[] }> {
+  const data = await graphql<{ scanDrive: { added: HubFile[]; skipped: number; userErrors: UserError[] } }>(
+    token,
+    `mutation ScanDrive { scanDrive { added { ${FIELDS} } skipped userErrors { path code message } } }`,
+  );
+  return data.scanDrive;
 }
 
 export async function disconnectGoogleDrive(token: string): Promise<DrivePayload> {

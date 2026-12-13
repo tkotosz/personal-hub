@@ -24,7 +24,11 @@ type PickerBuilder = {
 
 type PickerApi = {
   PickerBuilder: new () => PickerBuilder;
-  DocsView: new (viewId?: unknown) => { setIncludeFolders(include: boolean): unknown; setMode(mode: unknown): unknown };
+  DocsView: new (viewId?: unknown) => {
+    setIncludeFolders(include: boolean): unknown;
+    setSelectFolderEnabled(enabled: boolean): unknown;
+    setMode(mode: unknown): unknown;
+  };
   ViewId: { DOCS: unknown };
   Feature: { MULTISELECT_ENABLED: unknown };
   DocsViewMode: { LIST: unknown };
@@ -69,6 +73,9 @@ export async function pickFromDrive(settings: PickerSettings): Promise<string[]>
   return new Promise<string[]>((resolve) => {
     const view = new picker.DocsView(picker.ViewId.DOCS);
     view.setIncludeFolders(true);
+    // Folders can be picked too: their files join the hub; picking the hub's own root folder
+    // (`personal-hub`) grants all of it.
+    view.setSelectFolderEnabled(true);
     view.setMode(picker.DocsViewMode.LIST);
     new picker.PickerBuilder()
       .addView(view)

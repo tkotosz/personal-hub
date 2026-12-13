@@ -86,8 +86,10 @@ Errors: `{ "error": "<code>", "message": "…" }` with codes `invalid_path`, `un
 `too_large`, `range`.
 
 Files the owner puts into the hub's folders by hand (in the Drive app) are invisible to the hub
-(scope `drive.file`, checked 2026-12-13); "Add from Drive" in the admin app (Google's file picker)
-is how such files join the hub.
+(scope `drive.file`, checked 2026-12-13; also with `drive.item` added, for files dropped into a
+folder the app created); "Add from Drive" in the admin app (Google's file picker) is how such
+files join the hub. The connection asks for `drive.file` and `drive.item`: whether picking a
+folder (the hub's root) grants its contents, files added later included, is being tried out.
 
 ### The file route (the owner, from the browser)
 
@@ -122,9 +124,12 @@ services:
 - Mutations: `deleteFile(id)`, `restoreFile(id)`, `deleteDirectory(path)` (userError
   `FOLDER_HAS_FOREIGN_FILES` as above), `connectGoogleDrive(code, redirectUri, codeVerifier)`,
   `disconnectGoogleDrive`, and for the owner `addFromDrive(driveFileIds, directory)`: records
-  files picked with Google's file picker under their Drive names (moved into the hub's folder in
-  Drive where Drive allows, otherwise left where they are; Google Docs files have no bytes and
-  are refused); payloads with `userErrors` as the conventions say.
+  what was picked with Google's file picker: a file under its Drive name (moved into the hub's
+  folder in Drive where Drive allows, otherwise left where it is), a folder's files under
+  `<directory>/<folder name>/` (left in place), and for the hub's own root folder: the Drive
+  counts as granted (`drive { rootGranted }`) and is scanned; Google Docs files have no bytes and
+  are refused. `scanDrive` registers the files in the hub's Drive folders the hub does not know
+  yet, as far as Drive lets it see them. Payloads with `userErrors` as the conventions say.
 - `drivePicker` (owner only): a short-lived access token (scope `drive.file`) for Google's file
   picker in the admin app; null unless the files are in a connected Google Drive.
 - The same access rules: through the gateways the caller is the owner; a service calling the
