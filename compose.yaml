@@ -202,6 +202,10 @@ services:
       PUBLIC_API_OPEN: "true"
     volumes:
       - ./platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
+      - ./platform/gateways/public/mcp-tools:/gateway/mcp-tools:ro
+      # The end-to-end check's public tools; compose.production.yaml leaves them out.
+      - ./tests/fixture-subgraph/public-mcp-tools:/gateway/test-mcp-tools:ro
       - ./var/supergraph:/gateway/supergraph:ro
       - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
       - ./platform/gateways/public/operations:/persisted-documents:ro
@@ -209,7 +213,8 @@ services:
     labels:
       personal-hub.metrics: "4000"
       traefik.enable: "true"
-      traefik.http.routers.public-api.rule: Host(`${API_HOST}`) && Path(`/graphql`)
+      # The public GraphQL API and the public MCP server, both without login.
+      traefik.http.routers.public-api.rule: Host(`${API_HOST}`) && (Path(`/graphql`) || Path(`/mcp`))
       traefik.http.routers.public-api.middlewares: public-api-rate-limit
       traefik.http.middlewares.public-api-rate-limit.ratelimit.average: "10"
       traefik.http.middlewares.public-api-rate-limit.ratelimit.burst: "20"
@@ -235,6 +240,7 @@ services:
       OWNER_TOKEN: ${OWNER_TOKEN}
     volumes:
       - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
       - ./platform/gateways/mcp/tools:/gateway/tools:ro
       # The end-to-end check's tools; compose.production.yaml leaves them out.
       - ./tests/fixture-subgraph/mcp-tools:/gateway/test-tools:ro

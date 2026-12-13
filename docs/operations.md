@@ -176,6 +176,14 @@ Which tools it offers: `docker compose logs gateway-mcp | grep 'MCP tools'` (and
 for the tools whose service is not composed). A tool is added with a `.graphql` file in
 `platform/gateways/mcp/tools/` and a deploy.
 
+The public MCP server (`https://api.<domain>/mcp`, gateway-public; architecture, section 6)
+needs no login and offers the public tools only: anyone can add it. In a Claude app: Settings →
+Connectors → Add custom connector, URL `https://api.<domain>/mcp`; Claude finds no sign-in
+method, so nothing else is asked. In Claude Code: `claude mcp add --transport http
+personal-hub-public https://api.<domain>/mcp`. Its tools: `docker compose logs gateway-public |
+grep 'Public MCP tools'`; a tool is added with a `.graphql` file in
+`platform/gateways/public/mcp-tools/` and a deploy.
+
 Cutting Claude off, from fastest to most thorough: block its tools or remove the connector in
 the Claude app; `docker compose stop gateway-mcp`; remove the `claude` client from
 `platform/identity/config.production.yaml` and deploy (its refresh tokens stop working).
