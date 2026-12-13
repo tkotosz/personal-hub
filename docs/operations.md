@@ -35,7 +35,7 @@ cd /opt/personal-hub
 1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-contract-tools` and
    `…-backup` and pushes them to Docker Hub tagged with the commit.
 2. `make deploy` on the development machine. It waits for those images, checks that every
-   platform service image pinned in `compose.yaml` (files, shares, the admin app) is published,
+   platform service image pinned in `compose.yaml` (files, shares, notifier, the admin app) is published,
    checks the commit out on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`,
    pulls, starts the database and the broker, gives the platform services their settings
    (`bin/platform-services`: made once in `var/platform-services/<name>.env`, kept after),
@@ -43,7 +43,7 @@ cd /opt/personal-hub
    (Dex, gateways, collector, broker) changed since the previous deploy, because Compose does
    not notice a changed file that a container mounts.
 
-**A platform service's new version** (files, shares, the admin app): released in its own
+**A platform service's new version** (files, shares, notifier, the admin app): released in its own
 repository (bump `VERSION`, tag `v<VERSION>`, push: its image workflow publishes
 `tkotosz/personal-hub-<name>:<VERSION>`), then the pin in `compose.yaml` bumped (Dependabot
 opens that pull request), merged and deployed as above.
@@ -165,9 +165,10 @@ the git-ignored `.env` files and in the repository's Actions secret `DOCKERHUB_T
 
 ## Services
 
-The platform services (files, shares, the admin app) are part of the platform's deploy, from
-their pinned images; their settings are in `/opt/personal-hub/var/platform-services/` (backed
-up nightly with the rest).
+The platform services (files, shares, notifier, the admin app) are part of the platform's deploy,
+from their pinned images; their settings are in `/opt/personal-hub/var/platform-services/`
+(backed up nightly with the rest). The notifier's file holds the platform's VAPID key pair: lost,
+every device has to allow notifications again.
 
 An app is deployed from its own repository (`make deploy` there): its CI builds its image,
 the deploy copies its `compose.yaml` to `/opt/services/<name>/`, creates its database and
@@ -254,6 +255,21 @@ in personal-hub's server `.env` (shares runs from the platform's `compose.yaml`)
   expiry and views, and revokes it.
 - A leaked link: revoke it in the Shares screen; it answers 404 at once.
 - Every link at once: `docker compose stop shares` in `/opt/services/shares`.
+
+
+## Notifications (notifier)
+
+The notifier (its own repository, `personal-hub-notifier`; `contract/notifications.md`) sends
+notifications to the owner's devices as Web Push. A device is an installed admin app that
+allowed notifications on its Notifications screen.
+
+- Whether they arrive: the Notifications screen's test button (or Claude's `notifier_send_test`),
+  then the history: `SENT` means a device's push service accepted it; a delivery's error says why
+  not. `HELD` waits for the quiet hours to end (22:00–07:00 Budapest unless changed there).
+- A device that stopped getting them: turn notifications off and on again on it (a new
+  subscription replaces the old one); a gone subscription (404, 410) is removed by itself.
+- The VAPID key pair is in `var/platform-services/notifier.env`; never make a new one by hand
+  (every device would have to allow notifications again).
 
 ## Activities
 
