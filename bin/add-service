@@ -3,18 +3,26 @@
 # connection settings into the service's env file. Run where the platform runs (locally in
 # personal-hub, on the server in /opt/personal-hub), with the platform started.
 #
-#   bin/add-service <name> <env file of the service>
+#   bin/add-service <name> <env file of the service> [--checks-tokens]
 #
 # Safe to run again: an existing database is kept, and both passwords are replaced by new
 # ones (so a lost env file is recovered by running it again). Writes or updates in the file:
 #   DATABASE_URL=postgresql://<name>:<password>@database:5432/<name>
 #   MESSAGE_BROKER_URL=amqp://<name>:<password>@message-broker:5672/%2f
+#   SERVICE_TOKEN=<name>.<signature>    the service's identity towards the platform's services
+#                                       (contract/files.md); made from SERVICE_TOKEN_SECRET
+#   SERVICE_TOKEN_SECRET=<the secret>   only with --checks-tokens: for the platform's services
+#                                       that check callers' tokens (files, shares)
 # The broker user may use the `events` exchange and queues named <name> or <name>.<anything>.
 set -eu
 cd "$(dirname "$0")/.."
 name=${1:?usage: bin/add-service <name> <env file>}
-env_file=${2:?usage: bin/add-service <name> <env file>}
-case $name in *[!a-z0-9_]*|'') echo "The name may contain only a-z, 0-9 and _." >&2; exit 1;; esac
+env_file=${2:?usage: bin/add-service <name> <env file> [--checks-tokens]}
+checks_tokens=${3:-}
+case $name in [a-z]*) ;; *) echo "The name starts with a-z." >&2; exit 1;; esac
+case $name in *[!a-z0-9_]*) echo "The name may contain only a-z, 0-9 and _." >&2; exit 1;; esac
+case $checks_tokens in ''|--checks-tokens) ;; *) echo "Unknown option: $checks_tokens" >&2; exit 1;; esac
+service_token=$(bin/service-token "$name")
 
 database_password=$(openssl rand -hex 24)
 broker_password=$(openssl rand -hex 24)
@@ -56,5 +64,9 @@ set_value() {
 }
 set_value DATABASE_URL "postgresql://$name:$database_password@database:5432/$name"
 set_value MESSAGE_BROKER_URL "amqp://$name:$broker_password@message-broker:5672/%2f"
+set_value SERVICE_TOKEN "$service_token"
+if [ "$checks_tokens" = --checks-tokens ]; then
+  set_value SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | cut -d= -f2-)"
+fi
 chmod 600 "$env_file"
 echo "written to $env_file"

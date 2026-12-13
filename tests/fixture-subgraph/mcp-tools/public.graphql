@@ -1,0 +1,10 @@
+# The fixture's public MCP tools, served at GET /mcp-tools/public.graphql (contract/mcp-tools.md).
+
+query FixturePublic @mcpTool(name: "fixture_public", description: "Reads the fixture subgraph's public field.") {
+  fixturePublic
+}
+
+# Asks the public API for a private field: not in the public schema, so it is left out.
+query FixtureAdminFromPublic @mcpTool(name: "fixture_admin_from_public", description: "Must never be offered.") {
+  fixtureAdmin
+}

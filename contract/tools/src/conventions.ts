@@ -25,7 +25,9 @@ const FEDERATION_FIELDS = ['_service', '_entities'];
 
 const CAMEL_CASE = /^[a-z][A-Za-z0-9]*$/;
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
-const MUTATION_NAME = /^(create|update|delete|publish|unpublish|restore|generate|add|remove|set|reorder|upload|register|compose|activate)[A-Z][A-Za-z0-9]*$/;
+// verbNoun: a lowercase verb, then a capitalised noun (createGreeting, syncActivities, revokeShare).
+// Any verb: the shape is the rule, not a list of verbs.
+const MUTATION_NAME = /^[a-z]+[A-Z][A-Za-z0-9]*$/;
 
 /**
  * Checks a subgraph SDL against the GraphQL conventions in contract/graphql-conventions.md.
@@ -85,7 +87,7 @@ function checkConnectionField(field: GraphQLField<unknown, unknown>): string[] {
 function checkMutationField(schema: GraphQLSchema, field: GraphQLField<unknown, unknown>): string[] {
   const problems: string[] = [];
   const where = `Mutation.${field.name}`;
-  if (!MUTATION_NAME.test(field.name)) problems.push(`${where}: mutation names are verbNoun (createGreeting, publishGreeting, …)`);
+  if (!MUTATION_NAME.test(field.name)) problems.push(`${where}: mutation names are verbNoun: a lowercase verb, then a capitalised noun (createGreeting, syncActivities, …)`);
   const payload = getNamedType(field.type);
   if (!isNonNullType(field.type) || !payload.name.endsWith('Payload') || !isObjectType(payload)) {
     problems.push(`${where}: returns a non-null …Payload type`);

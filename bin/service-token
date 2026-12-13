@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Prints the identity token of a caller of the platform's services (contract/files.md,
+# "Callers and their identity"): a service name, or `owner`. Made from SERVICE_TOKEN_SECRET in
+# .env (or the environment), so it can be made again at any time; nothing is stored.
+#
+#   bin/service-token <service name | owner>
+set -eu
+cd "$(dirname "$0")/.."
+caller=${1:?usage: bin/service-token <service name | owner>}
+case $caller in [a-z]*) ;; *) echo "A caller name starts with a-z." >&2; exit 1;; esac
+case $caller in *[!a-z0-9_]*) echo "A caller name may contain only a-z, 0-9 and _." >&2; exit 1;; esac
+secret=${SERVICE_TOKEN_SECRET:-$(grep '^SERVICE_TOKEN_SECRET=' .env 2>/dev/null | cut -d= -f2-)}
+if [ -z "$secret" ]; then echo "SERVICE_TOKEN_SECRET is not set (.env)." >&2; exit 1; fi
+signature=$(printf 'personal-hub:%s' "$caller" | openssl dgst -sha256 -hmac "$secret" -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+printf '%s.%s\n' "$caller" "$signature"

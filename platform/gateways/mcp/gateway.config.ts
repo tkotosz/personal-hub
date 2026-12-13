@@ -13,21 +13,10 @@ import {
   type GatewayPlugin,
 } from '@graphql-hive/gateway';
 import { useMCP } from '@graphql-hive/plugin-mcp';
-import {
-  buildSchema,
-  GraphQLError,
-  Kind,
-  KnownDirectivesRule,
-  parse,
-  print,
-  specifiedRules,
-  validate,
-  type FieldNode,
-  type GraphQLSchema,
-  type OperationDefinitionNode,
-} from 'graphql';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { GraphQLError, print } from 'graphql';
+import { existsSync, readFileSync } from 'node:fs';
+// Shared with gateway-public's MCP server: reading tool files, keeping the usable ones.
+import { annotations, toolName, toolOperations, usableTools } from './mcp-tools.ts';
 
 function env(name: string): string {
   const value = process.env[name];
@@ -40,8 +29,12 @@ const MCP_PATH = '/mcp';
 const RESOURCE = `https://${env('ADMIN_HOST')}${MCP_PATH}`;
 const METADATA_PATHS = ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource'];
 const SCOPES = 'openid email profile offline_access';
-// The tool files: the platform's (one per service) and, locally, the end-to-end check's.
-const TOOL_FOLDERS = ['/gateway/tools', '/gateway/test-tools'];
+// The services' admin tool files, collected by bin/compose-schema into var/mcp-tools/admin
+// (var/mcp-tools is mounted as a folder: compose-schema replaces its subfolders whole).
+const TOOL_FOLDERS = ['/gateway/mcp-tools/admin'];
+// `{ADMIN_URL}` in a tool file (a description, typically) becomes the admin app's address, so a
+// tool can point the owner to a page there (a file, the upload screen).
+const ADMIN_URL = `https://${env('ADMIN_HOST')}`;
 // The composed admin API, written by bin/compose-schema; it restarts this gateway when it changes.
 const ADMIN_SCHEMA = '/gateway/supergraph/admin.schema.graphql';
 
@@ -117,64 +110,6 @@ function allowedEmailOnly(allowedEmail: string): GatewayPlugin {
   };
 }
 
-/** Every operation marked `@mcpTool` in the tool files (one named operation per tool, no fragments). */
-function toolOperations(): OperationDefinitionNode[] {
-  return TOOL_FOLDERS.filter((folder) => existsSync(folder)).flatMap((folder) =>
-    readdirSync(folder)
-      .filter((file) => file.endsWith('.graphql'))
-      .sort()
-      .flatMap((file) =>
-        parse(readFileSync(join(folder, file), 'utf8')).definitions.filter(
-          (definition): definition is OperationDefinitionNode =>
-            definition.kind === Kind.OPERATION_DEFINITION && definition.directives?.some((d) => d.name.value === 'mcpTool') === true,
-        ),
-      ),
-  );
-}
-
-function toolName(operation: OperationDefinitionNode): string {
-  const argument = operation.directives
-    ?.find((d) => d.name.value === 'mcpTool')
-    ?.arguments?.find((a) => a.name.value === 'name');
-  if (argument?.value.kind !== Kind.STRING) throw new Error(`@mcpTool on ${operation.name?.value ?? 'an operation'} has no name`);
-  return argument.value.value;
-}
-
-/**
- * How Claude may treat a tool, from the operation itself: queries only read; mutations write,
- * and the `delete…` ones are destructive (MCP assumes destructive unless told otherwise).
- */
-function annotations(operation: OperationDefinitionNode) {
-  if (operation.operation === 'query') return { readOnlyHint: true, openWorldHint: false };
-  const field = (operation.selectionSet.selections[0] as FieldNode).name.value;
-  return { readOnlyHint: false, destructiveHint: field.startsWith('delete'), openWorldHint: false };
-}
-
-/**
- * The tools that work against the composed admin API. A tool of a service that is not running
- * (or not composed yet) is left out: one tool the schema cannot answer would stop the whole
- * MCP server, and one that would only fail should not be offered.
- */
-function usableTools(log: { info: (message: string) => void }): OperationDefinitionNode[] {
-  const operations = toolOperations();
-  if (!existsSync(ADMIN_SCHEMA)) {
-    if (operations.length > 0) log.info(`No services composed yet: no tools (${operations.length} in the tool files)`);
-    return [];
-  }
-  const schema: GraphQLSchema = buildSchema(readFileSync(ADMIN_SCHEMA, 'utf8'));
-  // The @mcp… directives are the MCP plugin's, not the schema's.
-  const rules = specifiedRules.filter((rule) => rule !== KnownDirectivesRule);
-  return operations.filter((operation) => {
-    if (!operation.name) {
-      log.info(`Tool ${toolName(operation)} left out: its operation has no name`);
-      return false;
-    }
-    const errors = validate(schema, { kind: Kind.DOCUMENT, definitions: [operation] }, rules);
-    if (errors.length > 0) log.info(`Tool ${toolName(operation)} left out: ${errors[0].message}`);
-    return errors.length === 0;
-  });
-}
-
 export const gatewayConfig = defineConfig({
   // The same composed admin supergraph as gateway-admin (placeholder until a service is composed).
   supergraph: () =>
@@ -197,7 +132,7 @@ export const gatewayConfig = defineConfig({
     reject: { missingToken: true, invalidToken: true },
   },
   plugins: (ctx) => {
-    const tools = usableTools(ctx.log);
+    const tools = usableTools(toolOperations(TOOL_FOLDERS, { ADMIN_URL }), ADMIN_SCHEMA, ctx.log);
     ctx.log.info(`MCP tools: ${tools.map(toolName).join(', ') || 'none'}`);
     return [
       mcpLogin(env('IDENTITY_ISSUER'), env('ADMIN_EMAIL')),
@@ -222,6 +157,9 @@ export const gatewayConfig = defineConfig({
   propagateHeaders: {
     fromClientToSubgraphs: ({ request }) => ({
       'x-correlation-id': request.headers.get('x-correlation-id'),
+      // The caller is the owner (the login was checked above): the platform's services that
+      // check callers (files, shares) see it by this token (contract/files.md); others ignore it.
+      authorization: `Bearer ${env('OWNER_TOKEN')}`,
     }),
   },
   prometheus: {

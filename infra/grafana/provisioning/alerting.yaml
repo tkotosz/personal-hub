@@ -84,3 +84,67 @@ groups:
         annotations:
           summary: No database backup in the last 26 hours
           description: "The backup container has not logged a successful upload for 26 hours: check `docker compose logs backup` on the server (docs/operations.md)."
+  # The activities service (its own repository, personal-hub-activities): the Garmin key and sync.
+  - orgId: 1
+    name: activities
+    folder: Platform
+    interval: 5m
+    rules:
+      - uid: activities-garmin-key-expiring
+        title: Garmin key expires soon
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 3600, to: 0 }
+            model: {"refId": "A", "expr": "min(activities_garmin_key_days_left)", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"lt","params":[10]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        # No key entered (or activities not running): no metric, nothing to remind of.
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: The Garmin Personal API key expires in less than 10 days
+          description: "Create a new key in Garmin Connect and enter it in the admin app (Activities → Garmin); it expires in {{ $values.A }} days."
+          dashboardUId: platform-service
+      - uid: activities-sync-stale
+        title: Garmin sync not running
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 3600, to: 0 }
+            model: {"refId": "A", "expr": "max(activities_last_sync_age_hours)", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[24]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: No Garmin sync for a day
+          description: "The activities service has not synced with Garmin for {{ $values.A }} hours (it runs every hour): is activities-worker running?"
+          dashboardUId: platform-service
+      - uid: activities-sync-failing
+        title: Garmin sync failing
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 90000, to: 0 }
+            model: {"refId": "A", "expr": "min_over_time(activities_last_sync_failed[24h])", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: Every Garmin sync failed for a day
+          description: "Every sync with Garmin in the last 24 hours stopped with an error: see Activities → Garmin in the admin app (an expired or deleted key, Garmin down)."
+          dashboardUId: platform-service

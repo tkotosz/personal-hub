@@ -14,6 +14,7 @@ if ssh_ 'test -e /opt/personal-hub/.env'; then
 fi
 
 secret() { openssl rand -hex 24; }
+service_token_secret=$(openssl rand -hex 32)
 cat <<ENV | ssh_ 'umask 077 && cat > /opt/personal-hub/.env'
 # Production settings for personal-hub. Created by bin/server-env; edit here on the server.
 COMPOSE_PROJECT_NAME=personal-hub
@@ -29,6 +30,7 @@ PROXY_BIND=0.0.0.0
 ADMIN_HOST=admin.$DOMAIN
 AUTH_HOST=auth.$DOMAIN
 API_HOST=api.$DOMAIN
+SHARE_HOST=share.$DOMAIN
 GRAFANA_HOST=grafana.$DOMAIN
 TRAEFIK_HOST=traefik.$DOMAIN
 CLOUDFLARE_DNS_API_TOKEN=$CLOUDFLARE_DNS_API_TOKEN
@@ -37,10 +39,19 @@ CLOUDFLARE_DNS_API_TOKEN=$CLOUDFLARE_DNS_API_TOKEN
 ADMIN_EMAIL=$ADMIN_EMAIL
 GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
 GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET
+# The files service's Google Drive client (the admin app's "Connect Google Drive").
+GOOGLE_DRIVE_CLIENT_ID=${GOOGLE_DRIVE_CLIENT_ID:-}
+GOOGLE_DRIVE_CLIENT_SECRET=${GOOGLE_DRIVE_CLIENT_SECRET:-}
 # Emergency password login only (docs/operations.md); empty otherwise.
 IDENTITY_CONFIG=
 ADMIN_PASSWORD=
 ADMIN_PASSWORD_HASH=
+
+# Identity tokens of the callers of the platform's services (contract/files.md): every
+# service's SERVICE_TOKEN comes from this secret (bin/add-service); OWNER_TOKEN is
+# bin/service-token owner.
+SERVICE_TOKEN_SECRET=$service_token_secret
+OWNER_TOKEN=$(SERVICE_TOKEN_SECRET=$service_token_secret bin/service-token owner)
 
 # Encrypts Dex's login session cookie (32 characters).
 IDENTITY_SESSION_KEY=$(openssl rand -hex 16)

@@ -9,10 +9,15 @@ previous=$1
 commit=$(git rev-parse HEAD)
 
 sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
-# The composed supergraphs (bin/compose-schema); must exist before the gateways mount it.
-mkdir -p var/supergraph
+# The composed supergraphs and the access map (bin/compose-schema); must exist before the
+# gateways and services mount them.
+mkdir -p var/supergraph var/access var/mcp-tools
 docker compose pull -q
 docker compose --profile tools pull -q contract-tools
+# The platform services' settings (database, broker user, tokens) need the database and the
+# broker running; made once, kept afterwards.
+docker compose up -d --no-build --wait database message-broker
+bin/platform-services
 docker compose up -d --no-build --wait --remove-orphans
 
 # `docker compose up` recreates a container only when its Compose settings change, not when
@@ -28,6 +33,9 @@ platform/identity/ identity
 platform/gateways/admin/ gateway-admin
 platform/gateways/public/ gateway-public
 platform/gateways/mcp/ gateway-mcp
+platform/gateways/mcp-tools.ts gateway-mcp
+platform/gateways/mcp-tools.ts gateway-public
+platform/login-check/ login-check
 infra/telemetry-collector/ telemetry-collector
 infra/message-broker/ message-broker
 MOUNTS

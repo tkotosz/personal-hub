@@ -169,6 +169,8 @@ services:
       # The apps allowed to call it: each is a client in the identity provider.
       ALLOWED_APPS: admin
       ADMIN_EMAIL: ${ADMIN_EMAIL}
+      # Put on its requests to the subgraphs: the platform's services (files, shares) see the owner.
+      OWNER_TOKEN: ${OWNER_TOKEN}
     volumes:
       - ./platform/gateways/admin/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./var/supergraph:/gateway/supergraph:ro
@@ -200,6 +202,9 @@ services:
       PUBLIC_API_OPEN: "true"
     volumes:
       - ./platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
+      # The services' MCP tool files, collected by bin/compose-schema.
+      - ./var/mcp-tools:/gateway/mcp-tools:ro
       - ./var/supergraph:/gateway/supergraph:ro
       - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
       - ./platform/gateways/public/operations:/persisted-documents:ro
@@ -207,15 +212,16 @@ services:
     labels:
       personal-hub.metrics: "4000"
       traefik.enable: "true"
-      traefik.http.routers.public-api.rule: Host(`${API_HOST}`) && Path(`/graphql`)
+      # The public GraphQL API and the public MCP server, both without login.
+      traefik.http.routers.public-api.rule: Host(`${API_HOST}`) && (Path(`/graphql`) || Path(`/mcp`))
       traefik.http.routers.public-api.middlewares: public-api-rate-limit
       traefik.http.middlewares.public-api-rate-limit.ratelimit.average: "10"
       traefik.http.middlewares.public-api-rate-limit.ratelimit.burst: "20"
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 
-  # Claude's door: an MCP server whose tools are listed GraphQL operations
-  # (platform/gateways/mcp/tools), over the same admin supergraph. Checks the login token like
+  # Claude's door: an MCP server whose tools are listed GraphQL operations (the services' tool
+  # files, collected into var/mcp-tools/admin), over the same admin supergraph. Checks the login token like
   # gateway-admin, but only tokens issued to the `claude` client. Only /mcp and the protected
   # resource metadata on the admin app's address are routed here.
   gateway-mcp:
@@ -230,11 +236,12 @@ services:
       IDENTITY_JWKS_URL: http://identity:5556/dex/keys
       ALLOWED_APPS: claude
       ADMIN_EMAIL: ${ADMIN_EMAIL}
+      OWNER_TOKEN: ${OWNER_TOKEN}
     volumes:
       - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
-      - ./platform/gateways/mcp/tools:/gateway/tools:ro
-      # The end-to-end check's tools; compose.production.yaml leaves them out.
-      - ./tests/fixture-subgraph/mcp-tools:/gateway/test-tools:ro
+      - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
+      # The services' MCP tool files, collected by bin/compose-schema.
+      - ./var/mcp-tools:/gateway/mcp-tools:ro
       - ./var/supergraph:/gateway/supergraph:ro
       - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
     healthcheck: *gateway-healthcheck
@@ -249,19 +256,203 @@ services:
       traefik.http.services.mcp.loadbalancer.server.port: "4000"
     logging: *logging
 
-  # --- Frontends ---
+  # The door for requests that need the login but are not GraphQL (the file route,
+  # contract/files.md): the proxy asks it first (forward auth, the `login-check` middleware
+  # defined on the admin container). It checks the login token as gateway-admin does and
+  # hands the request on with the owner's token instead. No proxy route of its own.
+  login-check:
+    restart: unless-stopped
+    image: node:26.15.0-alpine
+    command: node /login-check/server.mjs
+    user: node
+    read_only: true
+    environment:
+      IDENTITY_ISSUER: https://${AUTH_HOST}/dex
+      IDENTITY_JWKS_URL: http://identity:5556/dex/keys
+      ALLOWED_APPS: admin
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      OWNER_TOKEN: ${OWNER_TOKEN}
+    volumes:
+      - ./platform/login-check/server.mjs:/login-check/server.mjs:ro
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:8080/health
+      interval: 5s
+      retries: 20
+    depends_on:
+      identity: { condition: service_healthy }
+    logging: *logging
+
+  # --- Platform services (docs/architecture.md): capabilities the contract guarantees to every
+  # service. Each comes from its own repository as a pinned image (a release there, then a pin
+  # bump here); `make dev` in its repository swaps in a local build. Their settings are in
+  # var/platform-services/<name>.env (bin/platform-services: database, broker user, tokens,
+  # secrets). ---
+
+  # files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
+  # Google Drive (production) or a local folder (the local stand-in).
+  files-migrate:
+    image: tkotosz/personal-hub-files:0.1.0
+    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
+    env_file: [{ path: var/platform-services/files.env, required: false }]
+    environment: &files-environment
+      MESSAGE_BROKER_HOST: message-broker
+      # google-drive in production (compose.production.yaml), the local folder here.
+      FILES_STORAGE: local-disk
+      FILES_DRIVE_ROOT: personal-hub
+      FILES_DATA_DIR: /data/files
+      # The Drive OAuth client (web application; redirect https://<ADMIN_HOST>/drive/callback).
+      GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
+      GOOGLE_DRIVE_CLIENT_SECRET: ${GOOGLE_DRIVE_CLIENT_SECRET:-}
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: files
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  files:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-files:0.1.0
+    env_file: [{ path: var/platform-services/files.env, required: false }]
+    environment: *files-environment
+    tmpfs: [/tmp]
+    volumes: &files-volumes
+      # The local stand-in's bytes (unused with google-drive): data, not a cache.
+      - files-data:/data/files
+      # Upload spool and the read cache: anything here may be deleted at any time.
+      - files-cache:/cache
+      # The folder grants, written by bin/compose-schema.
+      - ./var/access:/access:ro
+    labels:
+      personal-hub.subgraph: files
+      personal-hub.subgraph.admin: http://files:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # A writable volume that is not its cache (contract-verify): the local stand-in's bytes.
+      personal-hub.writable-volumes: files-data
+      # The file route: the owner's requests from the admin app, after login-check.
+      traefik.enable: "true"
+      traefik.http.routers.files.rule: Host(`${ADMIN_HOST}`) && (PathPrefix(`/files/`) || PathPrefix(`/ids/`))
+      traefik.http.routers.files.priority: "100"
+      traefik.http.routers.files.middlewares: login-check@docker
+      traefik.http.services.files.loadbalancer.server.port: "8080"
+    depends_on:
+      files-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, runs the scheduled purge and the hourly Drive scan.
+  files-worker:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-files:0.1.0
+    command: bin/console messenger:consume outbox scheduler_default scheduler_drive --no-interaction
+    env_file: [{ path: var/platform-services/files.env, required: false }]
+    environment:
+      <<: *files-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    tmpfs: [/tmp]
+    volumes: *files-volumes
+    healthcheck: { disable: true }
+    depends_on:
+      files-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # shares (repository personal-hub-shares; architecture: "Public links"): public links to private
+  # files, the only public route to them (share.<domain>/<token>).
+  shares-migrate:
+    image: tkotosz/personal-hub-shares:0.1.0
+    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
+    env_file: [{ path: var/platform-services/shares.env, required: false }]
+    environment: &shares-environment
+      MESSAGE_BROKER_HOST: message-broker
+      FILES_URL: http://files:8080
+      # The public links' address.
+      SHARE_BASE_URL: https://${SHARE_HOST}
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: shares
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  shares:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-shares:0.1.0
+    env_file: [{ path: var/platform-services/shares.env, required: false }]
+    environment: *shares-environment
+    tmpfs: [/tmp]
+    labels:
+      personal-hub.subgraph: shares
+      personal-hub.subgraph.admin: http://shares:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # It serves any shared file, so it may read every folder of the files service.
+      personal-hub.files.read: "*"
+      # The public route: share.<domain>/<token> only (22 characters); nothing else of the
+      # service (GraphQL, health, metrics) is reachable from outside.
+      traefik.enable: "true"
+      traefik.http.routers.shares.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/[A-Za-z0-9_-]{22}$$`)
+      traefik.http.routers.shares.middlewares: shares-rate-limit
+      traefik.http.middlewares.shares-rate-limit.ratelimit.average: "10"
+      traefik.http.middlewares.shares-rate-limit.ratelimit.burst: "30"
+      traefik.http.services.shares.loadbalancer.server.port: "8080"
+    depends_on:
+      shares-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker and runs the scheduled purge of old links.
+  shares-worker:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-shares:0.1.0
+    command: bin/console messenger:consume outbox scheduler_default --no-interaction
+    env_file: [{ path: var/platform-services/shares.env, required: false }]
+    environment:
+      <<: *shares-environment
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      shares-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # --- The admin app ---
   # nginx with the admin app's built files, nothing else. The proxy routes /graphql on the
-  # same address to gateway-admin.
+  # same address to gateway-admin, /mcp to gateway-mcp, /files/ and /ids/ to files.
   admin:
     restart: unless-stopped
-    build: frontends/admin
-    image: ${IMAGE_NAME_PREFIX:-personal-hub/}admin:${IMAGE_TAG:-latest}
+    # The admin app (repository personal-hub-admin): a platform service like files, pinned.
+    image: tkotosz/personal-hub-admin:0.1.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
+      # The Google OAuth client for connecting the files service to Google Drive (not a
+      # secret; the files service keeps the client secret). Empty: the button says so.
+      GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
     labels:
       traefik.enable: "true"
       traefik.http.routers.admin.rule: Host(`${ADMIN_HOST}`)
       traefik.http.services.admin.loadbalancer.server.port: "8080"
+      # The `login-check` middleware for the routes on this address that need the login and
+      # are not GraphQL (the file route): defined here, where the platform always runs, not on
+      # login-check, which has no route. On success login-check replaces the request's
+      # Authorization with the owner's token.
+      traefik.http.middlewares.login-check.forwardauth.address: http://login-check:8080/check
+      traefik.http.middlewares.login-check.forwardauth.authResponseHeaders: Authorization
     logging: *logging
 
   # One-off: schema composition and contract verification, run by bin/compose-schema
@@ -283,6 +474,14 @@ services:
       personal-hub.subgraph: fixture
       personal-hub.subgraph.admin: http://fixture-subgraph:4000/graphql/admin
       personal-hub.subgraph.public: http://fixture-subgraph:4000/graphql/public
+      personal-hub.mcp-tools: admin,public
+      # A route behind login-check, as files has one, for the end-to-end check: it answers
+      # with the Authorization header it received.
+      traefik.enable: "true"
+      traefik.http.routers.fixture-files.rule: Host(`${ADMIN_HOST}`) && PathPrefix(`/fixture-files/`)
+      traefik.http.routers.fixture-files.priority: "100"
+      traefik.http.routers.fixture-files.middlewares: login-check@docker
+      traefik.http.services.fixture-files.loadbalancer.server.port: "4000"
     logging: *logging
 
   # One-off: browser end-to-end check (make e2e). Uses the host network to reach *.localhost.
@@ -296,13 +495,16 @@ services:
       - ${ADMIN_HOST}:127.0.0.1
       - ${AUTH_HOST}:127.0.0.1
       - ${API_HOST}:127.0.0.1
+      - ${SHARE_HOST}:127.0.0.1
       - ${GRAFANA_HOST}:127.0.0.1
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_HOST: ${ADMIN_HOST}
+      OWNER_TOKEN: ${OWNER_TOKEN}
       AUTH_HOST: ${AUTH_HOST}
       API_HOST: ${API_HOST}
+      SHARE_HOST: ${SHARE_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
       # The MCP client in the check is Node, not the browser: it trusts the local CA (mkcert).
       NODE_EXTRA_CA_CERTS: /certs/root-ca.pem
@@ -315,3 +517,5 @@ volumes:
   message-broker:
   telemetry-collector:
   grafana:
+  files-data:
+  files-cache:

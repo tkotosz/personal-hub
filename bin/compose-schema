@@ -6,33 +6,122 @@
 #   personal-hub.subgraph=<name>
 #   personal-hub.subgraph.admin=http://<container>:<port>/graphql/admin
 #   personal-hub.subgraph.public=http://<container>:<port>/graphql/public   (if it has public data)
+#   personal-hub.mcp-tools=admin,public   (the MCP tool files it serves, contract/mcp-tools.md)
+# The tool files are collected into var/mcp-tools/<variant>/<service>.graphql.
 # If composition fails, nothing is written and the gateways keep the last working schema.
-# gateway-mcp is restarted when the admin API changed (it reads its tools against it at start).
+# gateway-mcp and gateway-public are restarted when their API changed (they read their MCP tools
+# against it at start).
+# It also writes var/access/files.json, who may read and write which folders of files.
 # `bin/compose-schema verify` checks the running services against the contract instead.
 set -eu
 cd "$(dirname "$0")/.."
 command=${1:-compose}
-mkdir -p var/supergraph
+mkdir -p var/supergraph var/mcp-tools
 
 # One JSON object per labelled container (identical containers, for example the old and the
 # new one during a switch-over, are listed once).
 docker ps --filter label=personal-hub.subgraph \
-  --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.subgraph.admin"}}|{{.Label "personal-hub.subgraph.public"}}' \
+  --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.subgraph.admin"}}|{{.Label "personal-hub.subgraph.public"}}|{{.Label "personal-hub.mcp-tools"}}' \
   | sort -u \
-  | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3 } END { print "]" }' \
+  | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\",\"mcpTools\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3, $4 } END { print "]" }' \
   > var/subgraphs.json
+
+# Who may read and write which folders of files (contract/files.md): the labels
+# personal-hub.files.read and personal-hub.files.write on a service's main container (the one
+# with personal-hub.subgraph, whose value names the service). files re-reads the map when it
+# changes. A folder is `*` (read only) or a name of a-z, 0-9, _ and -; anything else is left
+# out with a warning.
+if [ "$command" = compose ]; then
+  mkdir -p var/access
+  docker ps --filter label=personal-hub.subgraph \
+    --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.files.read"}}|{{.Label "personal-hub.files.write"}}' \
+    | sort -u \
+    | awk -F'|' '
+        function list(service, value, kind,    n, parts, i, out, folder) {
+          n = split(value, parts, ","); out = ""
+          for (i = 1; i <= n; i++) {
+            folder = parts[i]; gsub(/^ +| +$/, "", folder)
+            if (folder == "") continue
+            if (!(folder ~ /^[a-z0-9][a-z0-9_-]*$/ || (folder == "*" && kind == "read"))) {
+              printf "Left out of the access map: %s %s %s\n", service, kind, folder > "/dev/stderr"; continue
+            }
+            out = out (out == "" ? "" : ",") "\"" folder "\""
+          }
+          return "[" out "]"
+        }
+        BEGIN { printf "{\"services\":{" }
+        $2 != "" || $3 != "" { printf "%s\"%s\":{\"read\":%s,\"write\":%s}", (count++ ? "," : ""), $1, list($1, $2, "read"), list($1, $3, "write") }
+        END { print "}}" }' \
+    > var/access/files.json.tmp
+  mv var/access/files.json.tmp var/access/files.json
+fi
 
 # contract-tools writes into var/ as the user running this script (on the server, deploy).
 export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
-schema=var/supergraph/admin.schema.graphql
-before=$(cksum "$schema" 2>/dev/null || true)
-docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
+# The two MCP servers read their tools and check them against their API when they start (below).
+state() { # <variant>: its API and its tool files, as one checksum
+  cat "var/supergraph/$1.schema.graphql" var/mcp-tools/"$1"/*.graphql 2>/dev/null | cksum
+}
+before_admin=$(state admin)
+before_public=$(state public)
+verify_status=0
+if [ "$command" = verify ]; then
+  # The contract checks of the GraphQL side; the temporary-files check below runs either way.
+  docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools verify || verify_status=1
+else
+  docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
+fi
 
-# gateway-mcp checks its tools against the admin API when it starts (tools of services that are
-# not composed are left out), so it starts again when that API changed.
-if [ "$command" = compose ] && [ "$(cksum "$schema" 2>/dev/null || true)" != "$before" ] \
-  && [ -n "$(docker compose ps -q gateway-mcp)" ]; then
-  echo "Restarting gateway-mcp: the admin API changed"
-  docker compose restart gateway-mcp >/dev/null
-  docker compose up -d --no-build --no-recreate --wait gateway-mcp
+# The MCP servers read their tools and check them against their API when they start (tools of
+# services that are not composed are left out), so each starts again when its API or its tool
+# files changed: gateway-mcp for the admin variant, gateway-public for the public one.
+restart_when_changed() { # <variant> <checksum before> <gateway>
+  if [ "$command" = compose ] && [ "$(state "$1")" != "$2" ] \
+    && [ -n "$(docker compose ps -q "$3")" ]; then
+    echo "Restarting $3: its API or tools changed"
+    docker compose restart "$3" >/dev/null
+    docker compose up -d --no-build --no-recreate --wait "$3"
+  fi
+}
+restart_when_changed admin "$before_admin" gateway-mcp
+restart_when_changed public "$before_public" gateway-public
+
+# Temporary files (contract: "Temporary and cached files"): every running container of a
+# service has /tmp in memory (tmpfs), and its writable volumes are its `<service>-cache` volume or
+# ones its main container lists in `personal-hub.writable-volumes` (a documented exception).
+# A service's containers: those of its Compose project, or for a platform service in the
+# platform's own project, those named <service> or <service>-….
+if [ "$command" = verify ]; then
+  failed=$verify_status
+  platform_project=$(grep '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2)
+  for main in $(docker ps -q --filter label=personal-hub.subgraph); do
+    name=$(docker inspect -f '{{index .Config.Labels "personal-hub.subgraph"}}' "$main")
+    project=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$main")
+    allowed=",$name-cache,$(docker inspect -f '{{index .Config.Labels "personal-hub.writable-volumes"}}' "$main"),"
+    problems=""
+    for container in $(docker ps -q --filter "label=com.docker.compose.project=$project"); do
+      service=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$container")
+      if [ "$project" = "$platform_project" ]; then
+        case $service in "$name"|"$name"-*) ;; *) continue ;; esac
+      fi
+      docker inspect -f '{{json .HostConfig.Tmpfs}}' "$container" | grep -q '"/tmp"' \
+        || problems="$problems $service: /tmp is not a tmpfs;"
+      for mount in $(docker inspect -f '{{range .Mounts}}{{if .RW}}{{.Type}}|{{.Name}}|{{.Destination}} {{end}}{{end}}' "$container"); do
+        type=${mount%%|*} rest=${mount#*|} volume=${rest%%|*} destination=${rest#*|}
+        if [ "$type" = volume ]; then
+          case $allowed in *",${volume#"$project"_},"*) ;; *) problems="$problems $service: writable volume ${volume#"$project"_} at $destination;" ;; esac
+        elif [ "$type" = bind ]; then
+          problems="$problems $service: writable bind mount at $destination;"
+        fi
+      done
+    done
+    if [ -z "$problems" ]; then
+      echo "ok   $name: temporary files (/tmp in memory, writable volumes: its cache or listed)"
+    else
+      echo "FAIL $name: temporary files (/tmp in memory, writable volumes: its cache or listed)"
+      echo "      $problems"
+      failed=1
+    fi
+  done
+  exit $failed
 fi

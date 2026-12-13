@@ -1,0 +1,36 @@
+#!/usr/bin/env sh
+# The platform services' settings (docs/architecture.md, "Platform services"): one file per
+# service, var/platform-services/<name>.env (git-ignored; backed up in production), which the
+# core compose.yaml passes to the service's containers.
+#
+# The first run for a service gives it its database and broker user (bin/add-service, with the
+# token secret: files and shares check callers' tokens) and its own secrets; later runs keep
+# them (the passwords match the database's roles) and only bring the identity token and the
+# token secret up to date with .env. Run where the platform runs, with the database and the
+# message broker started (make up and bin/server-update do it).
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p var/platform-services
+
+set_value() { # <file> <name> <value>: replace the line, or add it
+  if grep -q "^$2=" "$1"; then sed -i "s|^$2=.*|$2=$3|" "$1"; else printf '%s=%s\n' "$2" "$3" >> "$1"; fi
+}
+add_once() { # <file> <name> <value>: only when missing
+  grep -q "^$2=" "$1" || printf '%s=%s\n' "$2" "$3" >> "$1"
+}
+
+for name in files shares; do
+  file=var/platform-services/$name.env
+  if ! grep -q '^DATABASE_URL=' "$file" 2>/dev/null; then
+    bin/add-service "$name" "$file" --checks-tokens
+  fi
+  set_value "$file" SERVICE_TOKEN "$(bin/service-token "$name")"
+  set_value "$file" SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | cut -d= -f2-)"
+  # Symfony's messenger reads the broker as a DSN naming the events exchange.
+  set_value "$file" MESSAGE_BROKER_DSN "$(grep '^MESSAGE_BROKER_URL=' "$file" | cut -d= -f2-)/events"
+  add_once "$file" APP_SECRET "$(openssl rand -hex 24)"
+  # Encrypts the Google Drive refresh token in files' database (32 bytes, base64).
+  [ "$name" = files ] && add_once "$file" FILES_ENCRYPTION_KEY "$(openssl rand -base64 32)"
+  chmod 600 "$file"
+done
+echo "platform services' settings: $(ls var/platform-services | tr '\n' ' ')"

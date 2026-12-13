@@ -4,4 +4,6 @@ WORKDIR /e2e
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY *.mjs ./
+# Made-up test files (a Strava export with synthetic points), uploaded by the checks.
+COPY fixtures ./fixtures
 CMD ["node", "--test", "--test-concurrency=1"]

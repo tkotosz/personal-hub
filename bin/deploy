@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # Deploys the latest commit on GitHub's main branch: waits until GitHub Actions has pushed its
-# images to Docker Hub, then checks the commit out on the server and runs bin/server-update
-# there (pull, start, restart containers whose configuration files changed).
+# images to Docker Hub, checks that the platform services' pinned images (compose.yaml) are
+# there too, then checks the commit out on the server and runs bin/server-update there (pull,
+# start, restart containers whose configuration files changed).
 set -eu
 cd "$(dirname "$0")/.."
 . ./.env.production
@@ -11,7 +12,7 @@ git fetch -q origin main
 commit=$(git rev-parse origin/main)
 echo "Deploying $(git log -1 --format='%h %s' "$commit")"
 
-for image in admin contract-tools backup; do
+for image in contract-tools backup; do
   tries=0
   until curl -sf -o /dev/null "https://hub.docker.com/v2/repositories/tkotosz/personal-hub-$image/tags/$commit"; do
     tries=$((tries + 1))
@@ -19,6 +20,15 @@ for image in admin contract-tools backup; do
     [ "$tries" -eq 1 ] && echo "Waiting for tkotosz/personal-hub-$image:$commit on Docker Hub…"
     sleep 20
   done
+done
+
+# The platform services run from pinned images published by their own repositories
+# (docs/architecture.md): every one pinned in this commit's compose.yaml must be on Docker Hub.
+for pinned in $(git show "$commit:compose.yaml" | sed -n 's/^ *image: \(tkotosz\/personal-hub-[a-z-]*:[0-9][^ ]*\)$/\1/p' | sort -u); do
+  repository=${pinned%%:*} tag=${pinned#*:}
+  if ! curl -sf -o /dev/null "https://hub.docker.com/v2/repositories/$repository/tags/$tag"; then
+    echo "$pinned is not on Docker Hub: release it from its repository first" >&2; exit 1
+  fi
 done
 
 # Check the commit out on the server, then let the checkout's own bin/server-update finish.
