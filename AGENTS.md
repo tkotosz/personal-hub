@@ -55,6 +55,9 @@ server: `admin.localhost/mcp`).
 - Adding a service: follow "Adding a service" in the architecture document.
 - A service's admin screens and its tools for Claude (`platform/gateways/mcp/tools/<service>.graphql`)
   come in the same change; a tool is one named operation, `@mcpTool(name: "<service>_<what>")`.
+- A public MCP tool (anyone, no login) is a query in
+  `platform/gateways/public/mcp-tools/<service>.graphql`, over the public API only; never point
+  one at private data.
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
   gateway-public; in production only registered operations run.
