@@ -22,14 +22,16 @@ gateway-public).
 - ✓ Lists: `greetings(first: Int, after: String, …filters): GreetingConnection!` where the
   connection is `{ nodes: [Greeting!]!, pageInfo: PageInfo!, totalCount: Int! }` and
   `PageInfo` is `{ hasNextPage: Boolean!, endCursor: String }`.
+- A type name ending in `Connection` is a paged list, nothing else (a link to an outside
+  account is a `…Status`, for example `DriveStatus`).
 - Cursors are opaque strings. `first` is capped by the service (default 20, at most 100).
 - Soft-deleted items are left out of lists.
 
 ## Writing
 
-- ✓ Mutation names are verbNoun: `createGreeting`, `updateGreeting`, `publishGreeting`,
-  `deleteGreeting`. The verbs `contract/tools` accepts: create, update, delete, publish, unpublish, restore, generate, add,
-  remove, set, reorder, upload, register, compose, activate.
+- ✓ Mutation names are verbNoun: a lowercase verb, then a capitalised noun:
+  `createGreeting`, `publishGreeting`, `syncActivities`, `revokeShare`, `renderVideo`. Any verb
+  that says what the mutation does; the shape is checked, not a list of verbs.
 - ✓ A mutation returns a non-null `…Payload` with the changed object and
   `userErrors: [UserError!]!`; `UserError` is `{ path: [String!], code: String!, message: String! }`.
   Expected problems (validation, not found, wrong state) are user errors; GraphQL errors
