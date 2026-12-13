@@ -70,19 +70,24 @@ file itself. A file's JSON:
 | Request | Does | Answers |
 |---|---|---|
 | `PUT /files/<path>` | Creates or replaces the file with the request body (streamed). `Content-Type` is the media type (`application/octet-stream` if missing). `If-None-Match: *` refuses to replace. | 201 created / 200 replaced, the file's JSON; 409 if the path is a directory; 412 with `If-None-Match: *` and an existing file; 413 over the size limit (`FILES_MAX_SIZE`, default 5 GB) |
-| `GET /files/<path>` | The bytes, streamed; `Range` (one range) gives 206. Headers: `Content-Type`, `Content-Length`, `Last-Modified`, `ETag` (`"<sha256>"`), `X-File-Id`, `Accept-Ranges: bytes`. | 200 / 206 / 404 / 416 |
+| `GET /files/<path>` | The bytes, streamed; `Range` (one range) gives 206. Headers: `Content-Type`, `Content-Length`, `Last-Modified`, `ETag` (`"<sha256>"`), `X-File-Id`, `X-File-Path` (the path, each segment percent-encoded as UTF-8, so any name fits a header), `Accept-Ranges: bytes`. | 200 / 206 / 404 / 416 |
 | `HEAD /files/<path>` | The same headers, no body. | 200 / 404 |
 | `DELETE /files/<path>` | Soft delete (restorable for 30 days, then purged). | 204 / 404 |
 | `GET /ids/<id>`, `HEAD /ids/<id>` | As `/files/<path>`, by id. | as above |
 | `GET /list/<directory>?deep=true&after=<cursor>&limit=<n>` | The directory's entries, `deep` for every level below; `limit` default and maximum 1000. `<directory>` may be a folder (`activities`). | 200 `{ "items": [ { "type": "file", …the file's JSON } , { "type": "directory", "path": "…" } ], "next": "<cursor or null>" }`; 404 |
-| `POST /move` `{ "from": "<path>", "to": "<path>" }` | Moves a file (keeps its id); needs write access to both. | 200 the file's JSON / 404 / 409 if `to` exists |
-| `POST /copy` `{ "from": "<path>", "to": "<path>" }` | Copies a file (a new id); read access to `from`, write to `to`. | 200 / 404 / 409 |
+| `POST /move` `{ "from": "<path>", "to": "<path>", "overwrite": false }` | Moves a file (keeps its id); needs write access to both. With `"overwrite": true` a file at `to` is soft-deleted first (restorable like any deleted file). Onto itself: nothing happens. | 200 the file's JSON / 404 / 409 if `to` exists (without `overwrite`) or is a directory |
+| `POST /copy` `{ "from": "<path>", "to": "<path>", "overwrite": false }` | Copies a file (a new id); read access to `from`, write to `to`. `overwrite` as for move. | 200 / 404 / 409 |
 | `PUT /directories/<path>` | Creates a directory (and its parents). | 201 / 200 if it exists |
 | `HEAD /directories/<path>` | Whether a directory exists. | 200 / 404 |
-| `DELETE /directories/<path>` | Soft-deletes the directory and everything in it. | 204 / 404 |
+| `DELETE /directories/<path>` | Soft-deletes the directory and everything in it; in Google Drive its folder goes to the trash. Refused, with nothing deleted, when the folder holds files the owner added in Drive by hand (the hub may not touch those, and Drive will not trash a folder holding them). | 204 / 404 / 409 `folder_has_foreign_files` |
 
 Errors: `{ "error": "<code>", "message": "…" }` with codes `invalid_path`, `unauthenticated`,
-`forbidden`, `not_found`, `conflict`, `precondition_failed`, `too_large`, `range`.
+`forbidden`, `not_found`, `conflict`, `folder_has_foreign_files`, `precondition_failed`,
+`too_large`, `range`.
+
+Files the owner puts into the hub's folders by hand (in the Drive app) are invisible to the hub
+(scope `drive.file`, checked 2026-12-13); "Add from Drive" in the admin app (Google's file picker)
+is how such files join the hub.
 
 ### The file route (the owner, from the browser)
 
@@ -114,8 +119,14 @@ services:
 - Queries: `files(folder, prefix, first, after)`, `file(id)`, `fileByPath(path)`, `folders`,
   `deletedFiles(first, after)`, `drive` (the Google Drive connection: connected or not, the
   account, the last error).
-- Mutations: `deleteFile(id)`, `restoreFile(id)`, `connectGoogleDrive(code, redirectUri,
-  codeVerifier)`, `disconnectGoogleDrive`; payloads with `userErrors` as the conventions say.
+- Mutations: `deleteFile(id)`, `restoreFile(id)`, `deleteDirectory(path)` (userError
+  `FOLDER_HAS_FOREIGN_FILES` as above), `connectGoogleDrive(code, redirectUri, codeVerifier)`,
+  `disconnectGoogleDrive`, and for the owner `addFromDrive(driveFileIds, directory)`: records
+  files picked with Google's file picker under their Drive names (moved into the hub's folder in
+  Drive where Drive allows, otherwise left where they are; Google Docs files have no bytes and
+  are refused); payloads with `userErrors` as the conventions say.
+- `drivePicker` (owner only): a short-lived access token (scope `drive.file`) for Google's file
+  picker in the admin app; null unless the files are in a connected Google Drive.
 - The same access rules: through the gateways the caller is the owner; a service calling the
   subgraph directly sees its own and its granted folders.
 
