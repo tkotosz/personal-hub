@@ -23,9 +23,9 @@ Three kinds of components:
    pinned.
 2. **Platform services**: capabilities the contract guarantees to every service, and the
    admin app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
-   (`tkotosz/personal-hub-shares`), the admin app (`tkotosz/personal-hub-admin`); contracts
-   written, services in the making: notifier (`contract/notifications.md`) and search
-   (`contract/search.md`).
+   (`tkotosz/personal-hub-shares`), notifier (`tkotosz/personal-hub-notifier`,
+   `contract/notifications.md`), the admin app (`tkotosz/personal-hub-admin`); contract
+   written, service in the making: search (`contract/search.md`).
    - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
      (a `vX.Y.Z` tag). It has no deploy of its own.
    - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
@@ -114,6 +114,7 @@ one-off containers that never start with `make up`.
 | admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files, nothing else. |
 | files, files-migrate, files-worker | image of `personal-hub-files`, pinned | A platform service: the platform's files in the owner's Google Drive (a local folder locally); the HTTP API for the bytes, GraphQL for the list (`contract/files.md`). |
 | shares, shares-migrate, shares-worker | image of `personal-hub-shares`, pinned | A platform service: public links to private files, the only public route to them (`share.<domain>/<token>`). |
+| notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push (`contract/notifications.md`); services ask with a `<service>.notification.requested` event, the worker delivers. |
 | `<app>`, `<app>-migrate`, `<app>-worker` | one image per app, from its repository's `compose.yaml` | The app's HTTP API; its migrations, run once before it starts; its worker, if it has background work (scheduled jobs, consuming events). Platform services follow the same pattern. |
 | notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push, asked for with an event (`contract/notifications.md`). |
 | search, search-migrate, search-worker, search-engine | image of `personal-hub-search`, pinned; the engine's image pinned | A platform service: one search across every service's things, fed by search documents sent as events (`contract/search.md`); the engine on the platform network only, its index in a cache volume. |

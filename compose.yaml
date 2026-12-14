@@ -458,6 +458,70 @@ services:
       shares-migrate: { condition: service_completed_successfully }
     logging: *logging
 
+  # notifier (repository personal-hub-notifier; contract/notifications.md): reaches the owner with
+  # Web Push on the installed admin app. Services publish <service>.notification.requested; the
+  # worker keeps each request, then sends what is due.
+  notifier-migrate:
+    image: tkotosz/personal-hub-notifier:0.1.0
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/platform-services/notifier.env, required: false }]
+    environment: &notifier-environment
+      APP_ENV: prod
+      SERVICE_NAME: notifier
+      # RFC 8292: a contact for the push services, the admin app's address.
+      VAPID_SUBJECT: https://${ADMIN_HOST}
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: notifier
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  notifier:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-notifier:0.1.0
+    env_file: [{ path: var/platform-services/notifier.env, required: false }]
+    environment: *notifier-environment
+    tmpfs: [/tmp]
+    labels:
+      personal-hub.subgraph: notifier
+      personal-hub.subgraph.admin: http://notifier:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # contract/labels.md: what it publishes, what its queue is bound to, who it talks to
+      personal-hub.events.publishes: notifier.notification.sent,notifier.notification.failed
+      personal-hub.events.consumes: "*.notification.requested"
+      personal-hub.external: web-push
+      personal-hub.description: Notifications to the owner's devices (Web Push)
+    depends_on:
+      notifier-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, keeps the requests from its queue, delivers what is due,
+  # removes the history older than 90 days.
+  notifier-worker:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-notifier:0.1.0
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/platform-services/notifier.env, required: false }]
+    environment:
+      <<: *notifier-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      notifier-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
   # --- The admin app ---
   # nginx with the admin app's built files, nothing else. The proxy routes /graphql on the
   # same address to gateway-admin, /mcp to gateway-mcp, /files/ and /ids/ to files.
