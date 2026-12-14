@@ -689,7 +689,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:0.5.1
+    image: tkotosz/personal-hub-admin:0.6.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
       # The Google OAuth client for connecting the files service to Google Drive (not a
