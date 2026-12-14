@@ -148,3 +148,27 @@ groups:
           summary: Every Garmin sync failed for a day
           description: "Every sync with Garmin in the last 24 hours stopped with an error: see Activities → Garmin in the admin app (an expired or deleted key, Garmin down)."
           dashboardUId: platform-service
+  - orgId: 1
+    name: connections
+    folder: Platform
+    interval: 5m
+    rules:
+      - uid: connections-failing
+        title: Connection failing
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 3600, to: 0 }
+            model: {"refId": "A", "expr": "max(connections_credentials{status=\"failing\"})", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: A connection's provider refused it
+          description: "{{ $values.A }} connection(s) failing: a provider refused a refresh (a revoked app, an expired grant). Reconnect it on the admin app's Connections screen; the services using it wait until then."
+          dashboardUId: platform-service

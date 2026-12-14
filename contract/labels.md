@@ -16,6 +16,7 @@ Lists are comma-separated; spaces around an item are ignored.
 | `personal-hub.subgraph.admin` | a service | `http://<container>:<port>/graphql/admin` | compose-schema (architecture, section 6) |
 | `personal-hub.subgraph.public` | a service with public data | `http://<container>:<port>/graphql/public` | compose-schema |
 | `personal-hub.mcp-tools` | a service with tools | `admin`, `public` or both | compose-schema (`mcp-tools.md`) |
+| `personal-hub.connections` | a service with a `connections.yaml` | `true` | compose-schema (the catalog), contract-verify (`connections.md`) |
 | `personal-hub.metrics` | any container | the port of `/metrics` | the collector |
 | `personal-hub.files.read`, `personal-hub.files.write` | a service using others' folders | folders (`files.md`) | compose-schema (the access map) |
 | `personal-hub.writable-volumes` | a service | volumes besides `<service>-cache` | contract-verify (temporary files) |

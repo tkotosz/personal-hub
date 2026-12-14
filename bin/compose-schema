@@ -7,9 +7,11 @@
 #   personal-hub.subgraph.admin=http://<container>:<port>/graphql/admin
 #   personal-hub.subgraph.public=http://<container>:<port>/graphql/public   (if it has public data)
 #   personal-hub.mcp-tools=admin,public   (the MCP tool files it serves, contract/mcp-tools.md)
+#   personal-hub.connections=true         (it serves a connections.yaml, contract/connections.md)
 #   personal-hub.events.publishes, personal-hub.events.consumes, personal-hub.external
 #                                         (checked by `verify`, contract/labels.md)
-# The tool files are collected into var/mcp-tools/<variant>/<service>.graphql.
+# The tool files are collected into var/mcp-tools/<variant>/<service>.graphql, the connections.yaml
+# files into var/connections/catalog.json (the connections service reads it).
 # If composition fails, nothing is written and the gateways keep the last working schema.
 # gateway-mcp and gateway-public are restarted when their API changed (they read their MCP tools
 # against it at start).
@@ -18,15 +20,15 @@
 set -eu
 cd "$(dirname "$0")/.."
 command=${1:-compose}
-mkdir -p var/supergraph var/mcp-tools
+mkdir -p var/supergraph var/mcp-tools var/connections
 
 # One JSON object per labelled container (identical containers, for example the old and the
 # new one during a switch-over, are listed once).
 # The event and outside-service labels (contract/labels.md) come along for contract-verify.
 docker ps --filter label=personal-hub.subgraph \
-  --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.subgraph.admin"}}|{{.Label "personal-hub.subgraph.public"}}|{{.Label "personal-hub.mcp-tools"}}|{{.Label "personal-hub.events.publishes"}}|{{.Label "personal-hub.events.consumes"}}|{{.Label "personal-hub.external"}}' \
+  --format '{{.Label "personal-hub.subgraph"}}|{{.Label "personal-hub.subgraph.admin"}}|{{.Label "personal-hub.subgraph.public"}}|{{.Label "personal-hub.mcp-tools"}}|{{.Label "personal-hub.events.publishes"}}|{{.Label "personal-hub.events.consumes"}}|{{.Label "personal-hub.external"}}|{{.Label "personal-hub.connections"}}' \
   | sort -u \
-  | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\",\"mcpTools\":\"%s\",\"publishes\":\"%s\",\"consumes\":\"%s\",\"external\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3, $4, $5, $6, $7 } END { print "]" }' \
+  | awk -F'|' 'BEGIN { printf "[" } { printf "%s{\"name\":\"%s\",\"admin\":\"%s\",\"public\":\"%s\",\"mcpTools\":\"%s\",\"publishes\":\"%s\",\"consumes\":\"%s\",\"external\":\"%s\",\"connections\":\"%s\"}", (NR > 1 ? "," : ""), $1, $2, $3, $4, $5, $6, $7, $8 } END { print "]" }' \
   > var/subgraphs.json
 
 # Who may read and write which folders of files (contract/files.md): the labels

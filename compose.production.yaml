@@ -102,6 +102,17 @@ services:
     environment:
       FILES_STORAGE: google-drive
 
+  # No http:// provider addresses in production (they are only for the local stand-in).
+  connections-migrate:
+    environment:
+      CONNECTIONS_ALLOW_HTTP: "false"
+  connections:
+    environment:
+      CONNECTIONS_ALLOW_HTTP: "false"
+  connections-worker:
+    environment:
+      CONNECTIONS_ALLOW_HTTP: "false"
+
   # Nightly backup of every database and the settings files, encrypted, to the R2 bucket
   # (platform/backup/backup.sh; restoring: docs/operations.md). Production only.
   backup:
