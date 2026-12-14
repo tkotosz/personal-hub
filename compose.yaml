@@ -688,7 +688,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:0.8.0
+    image: tkotosz/personal-hub-admin:0.10.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:
