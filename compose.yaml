@@ -314,7 +314,7 @@ services:
   # files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
   # Google Drive (production) or a local folder (the local stand-in).
   files-migrate:
-    image: tkotosz/personal-hub-files:0.3.2
+    image: tkotosz/personal-hub-files:0.4.0
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: &files-environment
@@ -342,7 +342,7 @@ services:
 
   files:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.3.2
+    image: tkotosz/personal-hub-files:0.4.0
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: *files-environment
     tmpfs: [/tmp]
@@ -384,7 +384,7 @@ services:
   # and the hourly Drive scan.
   files-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.3.2
+    image: tkotosz/personal-hub-files:0.4.0
     command: bin/console messenger:consume outbox search scheduler_default scheduler_drive --no-interaction
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment:
@@ -688,7 +688,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:0.6.0
+    image: tkotosz/personal-hub-admin:0.7.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:
