@@ -314,7 +314,7 @@ services:
   # files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
   # Google Drive (production) or a local folder (the local stand-in).
   files-migrate:
-    image: tkotosz/personal-hub-files:0.3.1
+    image: tkotosz/personal-hub-files:0.3.2
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: &files-environment
@@ -345,7 +345,7 @@ services:
 
   files:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.3.1
+    image: tkotosz/personal-hub-files:0.3.2
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: *files-environment
     tmpfs: [/tmp]
@@ -363,6 +363,8 @@ services:
       personal-hub.subgraph: files
       personal-hub.subgraph.admin: http://files:8080/graphql/admin
       personal-hub.mcp-tools: admin
+      # Its connections.yaml: Google Drive (files still keeps its own token until it switches over).
+      personal-hub.connections: "true"
       personal-hub.metrics: "8080"
       # A writable volume that is not its cache (contract-verify): the local stand-in's bytes.
       personal-hub.writable-volumes: files-data
@@ -385,7 +387,7 @@ services:
   # and the hourly Drive scan.
   files-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.3.1
+    image: tkotosz/personal-hub-files:0.3.2
     command: bin/console messenger:consume outbox search scheduler_default scheduler_drive --no-interaction
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment:
