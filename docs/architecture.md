@@ -23,7 +23,9 @@ Three kinds of components:
    pinned.
 2. **Platform services**: capabilities the contract guarantees to every service, and the
    admin app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
-   (`tkotosz/personal-hub-shares`), the admin app (`tkotosz/personal-hub-admin`).
+   (`tkotosz/personal-hub-shares`), the admin app (`tkotosz/personal-hub-admin`); contracts
+   written, services in the making: notifier (`contract/notifications.md`) and search
+   (`contract/search.md`).
    - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
      (a `vX.Y.Z` tag). It has no deploy of its own.
    - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
@@ -113,6 +115,8 @@ one-off containers that never start with `make up`.
 | files, files-migrate, files-worker | image of `personal-hub-files`, pinned | A platform service: the platform's files in the owner's Google Drive (a local folder locally); the HTTP API for the bytes, GraphQL for the list (`contract/files.md`). |
 | shares, shares-migrate, shares-worker | image of `personal-hub-shares`, pinned | A platform service: public links to private files, the only public route to them (`share.<domain>/<token>`). |
 | `<app>`, `<app>-migrate`, `<app>-worker` | one image per app, from its repository's `compose.yaml` | The app's HTTP API; its migrations, run once before it starts; its worker, if it has background work (scheduled jobs, consuming events). Platform services follow the same pattern. |
+| notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push, asked for with an event (`contract/notifications.md`). |
+| search, search-migrate, search-worker, search-engine | image of `personal-hub-search`, pinned; the engine's image pinned | A platform service: one search across every service's things, fed by search documents sent as events (`contract/search.md`); the engine on the platform network only, its index in a cache volume. |
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
 | grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
 | contract-tools (`tools`) | Node | Composes the supergraphs and checks services against the contract. |
@@ -278,6 +282,11 @@ What every service provides (checked by `make contract-verify` where marked ✓)
     local stand-in data). `make contract-verify` checks every running container.
 11. ✓ **MCP tools,** optional: the service's own tool files, served and announced as
     `contract/mcp-tools.md` says.
+12. **Notifications,** optional: a service reaches the owner only by publishing
+    `<service>.notification.requested` (`contract/notifications.md`), never with a channel of
+    its own.
+13. **Search documents,** optional: a service with things worth finding publishes their
+    search documents and answers `search.reindex.requested` (`contract/search.md`).
 
 What a PHP service needs and no maintained library offers comes from three packages:
 `tkotosz/graphql-federation` (a schema-first Federation v2 subgraph with an explicit resolver
@@ -340,7 +349,8 @@ contract, and its checks into the end-to-end checks here.
 | IDs | UUIDv7, exposed as GraphQL `ID` |
 | Lists | `things(first, after)` → `{ nodes, pageInfo { hasNextPage, endCursor }, totalCount }` |
 | Mutations | verbNoun (`createThing`), returning `{ thing, userErrors }` |
-| Events | CloudEvents, type `service.entity.pastTenseAction`, thin payload (ids) |
+| Events | CloudEvents, type `service.entity.pastTenseAction`, thin payload (ids); notification requests and search documents carry their content (`contract/events.md`) |
+| Links into the admin app | a path starting with `/`, the admin app's own route (`/videos/<id>`); notifications and search results use them |
 | Deletes | soft delete, restorable for 30 days, then purged; `*.deleted`, `*.restored`, `*.purged` events |
 | Time | UTC, ISO 8601 |
 | Units | SI in the API; frontends format |

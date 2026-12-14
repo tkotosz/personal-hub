@@ -23,6 +23,10 @@ on the RabbitMQ topic exchange `events`.
 - `type` is `service.entity.pastTenseAction` and is also the routing key.
 - `subject` is the id of the entity the event is about.
 - `data` is thin: ids and key fields only. Consumers that need more read it through the gateway.
+  Two kinds of events are the exception, because their consumer is a platform service that
+  knows no other service's API: a notification request carries the notification
+  (`contract/notifications.md`), and a search document carries the document
+  (`contract/search.md`).
 - AMQP message: content type `application/cloudevents+json`, persistent, `message_id` = event id,
   header `traceparent` = the publishing span (consumers continue that trace).
 
@@ -55,3 +59,23 @@ other events) and `.purged` (removed for good by the daily purge; `{ id }`).
 | `hello.greeting.published` | The public copy was written | `{ id }` |
 | `hello.greeting.deleted` | Soft-deleted; the public copy was removed | `{ id }` |
 | `hello.greeting.restored`, `.purged` | See above | `{ id }` |
+
+### Events every service may publish
+
+A service uses its own name as `<service>`. These are requests to platform services, not
+changes of the service's own entities.
+
+| Type | When | `data` |
+|---|---|---|
+| `<service>.notification.requested` | The service wants the owner notified | the notification (`contract/notifications.md`) |
+| `<service>.searchDocument.updated` | A thing's search document is new or changed | the document (`contract/search.md`) |
+| `<service>.searchDocument.deleted` | A thing is no longer to be found | `{ type, id }` |
+| `<service>.searchReindex.completed` | The service has resent all its search documents | `{ reindexId, count }` |
+
+### Platform services' events
+
+| Type | When | `data` |
+|---|---|---|
+| `notifier.notification.sent` | At least one device accepted a notification | `{ id, source, dedupeKey }` |
+| `notifier.notification.failed` | No device accepted it | `{ id, source, dedupeKey, status }` |
+| `search.reindex.requested` | Services are asked to resend their search documents | `{ reindexId, services }` |
