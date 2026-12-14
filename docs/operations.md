@@ -298,6 +298,13 @@ Connections screen (`/connections`, the connections service), granted to activit
   activity's copy is still not there a day after its start (it was never uploaded there). Failures
   keep retrying, so "Name changes not going out" alerts when the oldest owed rename has waited
   more than 26 hours: a site keeps failing (the worker's log says why) or is not connected.
+- **Links:** every hour activities looks up Strava's copy of each new activity by start time and
+  matches Ride with GPS's whole trip list to the activities without a trip. The gauge
+  `activities_unlinked{target}` counts the activities over a day old that a site takes (Ride with
+  GPS: all but virtual rides) with no link there. Its steady baseline is activities that were
+  never uploaded, such as ones without a GPS track. "Activities missing a link" alerts when the
+  count rises above the last day's lowest: Garmin stopped uploading there, or the links job keeps
+  failing (the worker's log says why).
 - **Strava** and **Ride with GPS:** each app's client (Strava: the Wornways app, callback domain
   `tkotosz.dev`; Ride with GPS: the hub's API client, redirect URI
   `https://admin.<domain>/connections/callback`) is entered on the Connections screen, connected
