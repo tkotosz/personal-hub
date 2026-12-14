@@ -24,8 +24,8 @@ Three kinds of components:
 2. **Platform services**: capabilities the contract guarantees to every service, and the
    admin app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
    (`tkotosz/personal-hub-shares`), notifier (`tkotosz/personal-hub-notifier`,
-   `contract/notifications.md`), the admin app (`tkotosz/personal-hub-admin`); contract
-   written, service in the making: search (`contract/search.md`).
+   `contract/notifications.md`), search (`tkotosz/personal-hub-search`, with its engine,
+   Meilisearch, `contract/search.md`), the admin app (`tkotosz/personal-hub-admin`).
    - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
      (a `vX.Y.Z` tag). It has no deploy of its own.
    - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
