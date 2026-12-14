@@ -22,8 +22,9 @@ adding or changing a service's tools never changes personal-hub.
 - The tool's inputs are the operation's variables; its description is what an assistant reads
   to choose it: say what it does, what the inputs mean, and what to do with the answer.
 - `{ADMIN_URL}` in a tool file becomes the admin app's address (`https://admin.<domain>`), so a
-  tool can give the owner a link to a page there (a file to open, the upload screen): an
-  assistant cannot carry files, so bytes move in the admin app, not through the chat.
+  tool can give the owner a link to a page there (a file to open, the upload screen): bytes
+  never go through a tool. One way in from a chat: files' `files_upload_url` makes a one-use URL
+  that Claude's code sandbox sends an attached file to (`contract/files.md`, "Uploads").
 - How an assistant may treat a tool comes from the operation: a query only reads; a mutation
   writes; it is **destructive** (an assistant asks before using it, by default) when its field
   is `delete…`, `revoke…` or `purge…`, or when the tool marks it

@@ -21,6 +21,9 @@ env_file=${2:?usage: bin/add-service <name> <env file> [--checks-tokens]}
 checks_tokens=${3:-}
 case $name in [a-z]*) ;; *) echo "The name starts with a-z." >&2; exit 1;; esac
 case $name in *[!a-z0-9_]*) echo "The name may contain only a-z, 0-9 and _." >&2; exit 1;; esac
+# Reserved: `owner` is the owner's identity (its token is OWNER_TOKEN), `inbox` the owner's folder
+# for uploads (contract/files.md); a service with either name would get the owner's access.
+case $name in owner|inbox) echo "The name $name is reserved." >&2; exit 1;; esac
 case $checks_tokens in ''|--checks-tokens) ;; *) echo "Unknown option: $checks_tokens" >&2; exit 1;; esac
 service_token=$(bin/service-token "$name")
 
