@@ -315,7 +315,7 @@ services:
   # Google Drive (production) or a local folder (the local stand-in).
   files-migrate:
     image: tkotosz/personal-hub-files:0.3.0
-    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
+    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: &files-environment
       MESSAGE_BROKER_HOST: message-broker
@@ -358,7 +358,8 @@ services:
       - ./var/access:/access:ro
     labels:
       personal-hub.description: "The platform's files: the bytes and the list"
-      personal-hub.events.publishes: "files.file.*"
+      personal-hub.events.publishes: "files.file.*,files.searchDocument.*,files.searchReindex.completed"
+      personal-hub.events.consumes: search.reindex.requested
       personal-hub.subgraph: files
       personal-hub.subgraph.admin: http://files:8080/graphql/admin
       personal-hub.mcp-tools: admin
@@ -380,11 +381,12 @@ services:
       files-migrate: { condition: service_completed_successfully }
     logging: *logging
 
-  # Sends outbox events to the broker, runs the scheduled purge and the hourly Drive scan.
+  # Sends outbox events to the broker, answers search's reindex requests, runs the scheduled purge
+  # and the hourly Drive scan.
   files-worker:
     restart: unless-stopped
     image: tkotosz/personal-hub-files:0.3.0
-    command: bin/console messenger:consume outbox scheduler_default scheduler_drive --no-interaction
+    command: bin/console messenger:consume outbox search scheduler_default scheduler_drive --no-interaction
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment:
       <<: *files-environment
@@ -618,7 +620,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:0.1.5
+    image: tkotosz/personal-hub-admin:0.2.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
       # The Google OAuth client for connecting the files service to Google Drive (not a
