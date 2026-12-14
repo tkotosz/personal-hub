@@ -48,3 +48,22 @@ adding or changing a service's tools never changes personal-hub.
   wrongly there).
 - `make contract-verify` checks each announced file: it parses, holds only named operations,
   each with `@mcpTool`, a name starting with `<service>_`, and a description.
+
+## The catalog for automations
+
+The automations app turns the same tool operations into the steps of the owner's rules ("when
+this happens, do that"), so a service's tools are steps there without changes in automations.
+`bin/compose-schema` writes what it needs into `var/catalog/`, which the app mounts read-only
+(`/opt/personal-hub/var/catalog` on the server):
+
+- `services.json`: the running services as `var/subgraphs.json` lists them (name, admin subgraph
+  address, `personal-hub.events.publishes`), so a rule can start on or wait for any published
+  event type;
+- `tools/<service>.graphql`: each service's admin tool file, as collected for gateway-mcp.
+
+The folder is never replaced (a bind mount would keep the old one): each file is written beside
+its place and moved there, and the files of services that stopped are removed. A step calls an
+operation on the owning service's admin subgraph, with the tool's text minus its `@mcpTool`
+directive, as the owner (`docs/architecture.md`, section 5); an operation that reads fields
+another service adds through federation therefore fails as a step. A tool's markings carry over:
+a destructive one runs only in a step that allows it explicitly.

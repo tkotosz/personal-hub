@@ -180,6 +180,10 @@ signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET
   token.
 - A service that checks callers gets the secret with `bin/add-service … --checks-tokens`;
   nothing is stored, and a new secret replaces every token.
+- **Acting for the owner:** the automations app runs rules the owner wrote, calling the
+  services' tool operations on their admin subgraphs as the owner would through Claude. It gets
+  `OWNER_TOKEN` with `bin/add-service … --acts-for-owner` and sends it as gateway-admin does. It
+  is the only app that does; any other gets its own `SERVICE_TOKEN` only.
 
 ### login-check
 
