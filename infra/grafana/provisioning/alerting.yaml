@@ -149,6 +149,29 @@ groups:
           summary: Name changes are piling up for Strava or Ride with GPS
           description: "The oldest name change owed to Strava or Ride with GPS has waited {{ $values.A }} hours: check the activities worker's log for failed pushes and the Connections screen."
           dashboardUId: platform-service
+      - uid: activities-unlinked-rising
+        title: Activities missing a link
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 86400, to: 0 }
+            model: {"refId": "A", "expr": "max by (target) (activities_unlinked) - max by (target) (min_over_time(activities_unlinked[1d]))", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            # Garmin uploads an activity to Strava and Ride with GPS within minutes, and the hourly
+            # links job links it: an activity over a day old without a link there means an upload
+            # or a link went missing. The count has a steady baseline (activities never uploaded,
+            # such as ones without a GPS track), so a rise above the last day's lowest alerts.
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: Activities over a day old have no link on {{ $labels.target }}
+          description: "{{ $values.A }} more activities over a day old than at the day's lowest have no {{ $labels.target }} link: is Garmin still uploading there, and does the activities worker's log show the links job failing (Connections screen)?"
+          dashboardUId: platform-service
   - orgId: 1
     name: connections
     folder: Platform
