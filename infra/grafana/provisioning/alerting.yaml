@@ -90,26 +90,6 @@ groups:
     folder: Platform
     interval: 5m
     rules:
-      - uid: activities-garmin-key-expiring
-        title: Garmin key expires soon
-        condition: B
-        data:
-          - refId: A
-            datasourceUid: prometheus
-            relativeTimeRange: { from: 3600, to: 0 }
-            model: {"refId": "A", "expr": "min(activities_garmin_key_days_left)", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
-          - refId: B
-            datasourceUid: __expr__
-            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"lt","params":[10]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
-        for: 0s
-        # No key entered (or activities not running): no metric, nothing to remind of.
-        noDataState: OK
-        execErrState: Error
-        labels: { severity: page }
-        annotations:
-          summary: The Garmin Personal API key expires in less than 10 days
-          description: "Create a new key in Garmin Connect and enter it in the admin app (Activities → Garmin); it expires in {{ $values.A }} days."
-          dashboardUId: platform-service
       - uid: activities-sync-stale
         title: Garmin sync not running
         condition: B

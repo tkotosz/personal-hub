@@ -323,9 +323,6 @@ services:
       FILES_STORAGE: local-disk
       FILES_DRIVE_ROOT: personal-hub
       FILES_DATA_DIR: /data/files
-      # The Drive OAuth client (web application; redirect https://<ADMIN_HOST>/drive/callback).
-      GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
-      GOOGLE_DRIVE_CLIENT_SECRET: ${GOOGLE_DRIVE_CLIENT_SECRET:-}
       # The public base of one-use upload URLs into inbox/ (contract/files.md, "Uploads").
       FILES_UPLOAD_URL: https://${API_HOST}/uploads
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
@@ -363,7 +360,7 @@ services:
       personal-hub.subgraph: files
       personal-hub.subgraph.admin: http://files:8080/graphql/admin
       personal-hub.mcp-tools: admin
-      # Its connections.yaml: Google Drive (files still keeps its own token until it switches over).
+      # Its connections.yaml: Google Drive, whose token connections keeps.
       personal-hub.connections: "true"
       personal-hub.metrics: "8080"
       # A writable volume that is not its cache (contract-verify): the local stand-in's bytes.
@@ -694,9 +691,6 @@ services:
     image: tkotosz/personal-hub-admin:0.6.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
-      # The Google OAuth client for connecting the files service to Google Drive (not a
-      # secret; the files service keeps the client secret). Empty: the button says so.
-      GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
     labels:
       personal-hub.zone: "client"
       personal-hub.description: "The admin app, also the phone app"
