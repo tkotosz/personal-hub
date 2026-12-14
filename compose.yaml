@@ -471,7 +471,7 @@ services:
   # Web Push on the installed admin app. Services publish <service>.notification.requested; the
   # worker keeps each request, then sends what is due.
   notifier-migrate:
-    image: tkotosz/personal-hub-notifier:0.1.0
+    image: tkotosz/personal-hub-notifier:0.1.1
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: &notifier-environment
@@ -496,7 +496,7 @@ services:
 
   notifier:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.1.0
+    image: tkotosz/personal-hub-notifier:0.1.1
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: *notifier-environment
     tmpfs: [/tmp]
@@ -518,7 +518,7 @@ services:
   # removes the history older than 90 days.
   notifier-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.1.0
+    image: tkotosz/personal-hub-notifier:0.1.1
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment:
@@ -535,7 +535,7 @@ services:
   # in a search engine, found through the admin API's `search` and Claude's search_find. The
   # engine (search-engine) is the search service's own: nothing else talks to it.
   search-migrate:
-    image: tkotosz/personal-hub-search:0.1.0
+    image: tkotosz/personal-hub-search:0.1.1
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment: &search-environment
@@ -560,7 +560,7 @@ services:
 
   search:
     restart: unless-stopped
-    image: tkotosz/personal-hub-search:0.1.0
+    image: tkotosz/personal-hub-search:0.1.1
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment: *search-environment
     tmpfs: [/tmp]
@@ -580,7 +580,7 @@ services:
   # when the index is empty, purges old tombstones once a day.
   search-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-search:0.1.0
+    image: tkotosz/personal-hub-search:0.1.1
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment:
