@@ -294,6 +294,10 @@ Connections screen (`/connections`, the connections service), granted to activit
 - **Sync alerts:** "Garmin sync not running" (no sync for a day: is `activities-worker`
   running?) and "Garmin sync failing" (every sync of the last day failed: the reason is on the
   Activities screen).
+- **Name changes:** a rename owed to Strava or Ride with GPS is sent, or dropped when the
+  activity's copy is still not there a day after its start (it was never uploaded there). Failures
+  keep retrying, so "Name changes not going out" alerts when the oldest owed rename has waited
+  more than 26 hours: a site keeps failing (the worker's log says why) or is not connected.
 - **Strava** and **Ride with GPS:** each app's client (Strava: the Wornways app, callback domain
   `tkotosz.dev`; Ride with GPS: the hub's API client, redirect URI
   `https://admin.<domain>/connections/callback`) is entered on the Connections screen, connected

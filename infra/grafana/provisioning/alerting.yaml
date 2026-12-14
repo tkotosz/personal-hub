@@ -128,6 +128,27 @@ groups:
           summary: Every Garmin sync failed for a day
           description: "Every sync with Garmin in the last 24 hours stopped with an error: see Activities → Garmin in the admin app (an expired or deleted key, Garmin down)."
           dashboardUId: platform-service
+      - uid: activities-title-pushes-stuck
+        title: Name changes not going out
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 3600, to: 0 }
+            model: {"refId": "A", "expr": "max(activities_title_pushes_oldest_hours)", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            # A name change is sent, or dropped when the copy never turned up, within a day of the
+            # activity: one still owed after 26 hours means a target keeps failing or is not connected.
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[26]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: Name changes are piling up for Strava or Ride with GPS
+          description: "The oldest name change owed to Strava or Ride with GPS has waited {{ $values.A }} hours: check the activities worker's log for failed pushes and the Connections screen."
+          dashboardUId: platform-service
   - orgId: 1
     name: connections
     folder: Platform
