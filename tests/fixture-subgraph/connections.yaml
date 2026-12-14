@@ -1,0 +1,13 @@
+# The fixture's needs and a stand-in provider (itself), for the connections check (make e2e):
+# an http:// address, allowed only locally (CONNECTIONS_ALLOW_HTTP).
+uses:
+  fixture-provider:
+    scopes: [read]
+providers:
+  fixture-provider:
+    name: Fixture provider
+    kind: oauth2
+    authorize_url: http://fixture-subgraph:4000/oauth/authorize
+    token_url: http://fixture-subgraph:4000/oauth/token
+    authorize_params: { prompt: consent }
+    account: account.name

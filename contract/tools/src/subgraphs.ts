@@ -7,10 +7,11 @@ export type Variant = 'admin' | 'public';
  * A running service's GraphQL endpoints, from its Docker labels; `public` is absent for a
  * service without public data. `base` (for /health, /metrics and /mcp-tools/…) is the admin
  * URL's origin. `mcpTools`: the variants it serves MCP tool files for (label
- * `personal-hub.mcp-tools`, contract/mcp-tools.md). `labels`: its event and outside-service
- * labels (contract/labels.md).
+ * `personal-hub.mcp-tools`, contract/mcp-tools.md). `connections`: it serves a connections.yaml
+ * (label `personal-hub.connections`, contract/connections.md). `labels`: its event and
+ * outside-service labels (contract/labels.md).
  */
-export type Subgraph = { name: string; admin: string; public?: string; base: string; mcpTools: Variant[]; labels: Labels };
+export type Subgraph = { name: string; admin: string; public?: string; base: string; mcpTools: Variant[]; connections: boolean; labels: Labels };
 
 export async function readSubgraphs(path: string): Promise<Subgraph[]> {
   const entries = JSON.parse(await readFile(path, 'utf8')) as {
@@ -18,6 +19,7 @@ export async function readSubgraphs(path: string): Promise<Subgraph[]> {
     admin: string;
     public?: string;
     mcpTools?: string;
+    connections?: string;
     publishes?: string;
     consumes?: string;
     external?: string;
@@ -35,6 +37,7 @@ export async function readSubgraphs(path: string): Promise<Subgraph[]> {
     ),
     ...(entry.public ? { public: entry.public } : {}),
     base: new URL(entry.admin).origin,
+    connections: entry.connections === 'true',
     mcpTools: (entry.mcpTools ?? '')
       .split(',')
       .map((variant) => variant.trim())
@@ -45,6 +48,14 @@ export async function readSubgraphs(path: string): Promise<Subgraph[]> {
 /** A service's MCP tool file for one variant (`GET <base>/mcp-tools/<variant>.graphql`). */
 export async function fetchToolFile(subgraph: Subgraph, variant: Variant): Promise<string> {
   const url = `${subgraph.base}/mcp-tools/${variant}.graphql`;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return await response.text();
+}
+
+/** A service's connections.yaml (`GET <base>/connections.yaml`, contract/connections.md). */
+export async function fetchConnectionsFile(subgraph: Subgraph): Promise<string> {
+  const url = `${subgraph.base}/connections.yaml`;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   return await response.text();

@@ -2,7 +2,8 @@ import { checkConventions } from './conventions.ts';
 import { Kind, parse, type OperationDefinitionNode } from 'graphql';
 import { bindingProblems, labelProblems, type Binding } from './labels.ts';
 import { list } from './platform.ts';
-import { fetchSdl, fetchToolFile, type Subgraph } from './subgraphs.ts';
+import { fileProblems } from './connections.ts';
+import { fetchConnectionsFile, fetchSdl, fetchToolFile, type Subgraph } from './subgraphs.ts';
 
 export type Check = { name: string; ok: boolean; detail?: string };
 
@@ -41,6 +42,13 @@ export async function verifyService(service: Subgraph, bindings?: Binding[]): Pr
 
   for (const variant of service.mcpTools) {
     await check(`${variant} MCP tool file (contract/mcp-tools.md)`, async () => problemsInToolFile(service.name, await fetchToolFile(service, variant)));
+  }
+
+  if (service.connections) {
+    await check('connections.yaml (contract/connections.md)', async () => {
+      const problems = fileProblems(service.name, await fetchConnectionsFile(service));
+      return problems.length === 0 ? undefined : problems.join('; ');
+    });
   }
 
   await check('event and outside-service labels (contract/labels.md)', async () => {

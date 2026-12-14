@@ -25,7 +25,8 @@ Three kinds of components:
    admin app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
    (`tkotosz/personal-hub-shares`), notifier (`tkotosz/personal-hub-notifier`,
    `contract/notifications.md`), search (`tkotosz/personal-hub-search`, with its engine,
-   Meilisearch, `contract/search.md`), the admin app (`tkotosz/personal-hub-admin`).
+   Meilisearch, `contract/search.md`), connections (`tkotosz/personal-hub-connections`,
+   `contract/connections.md`), the admin app (`tkotosz/personal-hub-admin`).
    - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
      (a `vX.Y.Z` tag). It has no deploy of its own.
    - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
@@ -119,6 +120,7 @@ one-off containers that never start with `make up`.
 | notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push (`contract/notifications.md`); services ask with a `<service>.notification.requested` event, the worker delivers. |
 | `<app>`, `<app>-migrate`, `<app>-worker` | one image per app, from its repository's `compose.yaml` | The app's HTTP API; its migrations, run once before it starts; its worker, if it has background work (scheduled jobs, consuming events). Platform services follow the same pattern. |
 | notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push, asked for with an event (`contract/notifications.md`). |
+| connections, connections-migrate, connections-worker | image of `personal-hub-connections`, pinned | A platform service: the outside credentials services need (`contract/connections.md`); the owner connects accounts and grants them to services, a service asks for its current token with its `SERVICE_TOKEN`; reads the catalog of the services' `connections.yaml` files. |
 | search, search-migrate, search-worker, search-engine | image of `personal-hub-search`, pinned; the engine's image pinned | A platform service: one search across every service's things, fed by search documents sent as events (`contract/search.md`); the engine on the platform network only, its index in a cache volume. |
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
 | grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
@@ -293,6 +295,10 @@ What every service provides (checked by `make contract-verify` where marked ✓)
     its own.
 13. **Search documents,** optional: a service with things worth finding publishes their
     search documents and answers `search.reindex.requested` (`contract/search.md`).
+14. ✓ **Outside credentials,** optional: a service that calls an outside service (Strava, an
+    API with a key) says what it needs in its `connections.yaml` and asks connections for the
+    credential when it calls (`contract/connections.md`); it keeps no outside credential itself,
+    in its database or its env file, and never logs one.
 
 What a PHP service needs and no maintained library offers comes from three packages:
 `tkotosz/graphql-federation` (a schema-first Federation v2 subgraph with an explicit resolver

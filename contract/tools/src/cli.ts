@@ -5,11 +5,12 @@
 // Docker labels; `diagram` reads what bin/diagram collects with Docker.
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { collectCatalog, type ConnectionsFile } from './connections.ts';
 import { compose, type Composition } from './compose.ts';
 import { page } from './diagram.ts';
 import type { Binding } from './labels.ts';
 import { fromComposeConfig, fromInspect, platformOf, type Container } from './platform.ts';
-import { fetchToolFile, readSubgraphs, type Variant } from './subgraphs.ts';
+import { fetchConnectionsFile, fetchToolFile, readSubgraphs, type Variant } from './subgraphs.ts';
 import { verifyService } from './verify.ts';
 
 const { positionals, values } = parseArgs({
@@ -18,6 +19,7 @@ const { positionals, values } = parseArgs({
     subgraphs: { type: 'string', default: '/work/subgraphs.json' },
     out: { type: 'string', default: '/work/supergraph' },
     'tools-out': { type: 'string', default: '/work/mcp-tools' },
+    'connections-out': { type: 'string', default: '/work/connections' },
     bindings: { type: 'string', default: '/work/bindings.json' },
     diagram: { type: 'string', default: '/work/diagram' },
     source: { type: 'string', default: 'the local platform' },
@@ -92,6 +94,25 @@ if (command === 'diagram') {
     await rename(`${folder}.new`, folder);
     console.log(`MCP tools ${variant}: ${subgraphs.filter((s) => s.mcpTools.includes(variant) && s[variant] !== undefined).map((s) => s.name).join(', ') || '(none)'}`);
   }
+  // The services' connections.yaml files, collected into the catalog the connections service
+  // reads (contract/connections.md); written whole and swapped in. A file that cannot be
+  // fetched is a problem in the catalog (contract-verify fails the service).
+  const files: ConnectionsFile[] = [];
+  const unreachable: string[] = [];
+  for (const service of subgraphs.filter((s) => s.connections)) {
+    try {
+      files.push({ service: service.name, text: await fetchConnectionsFile(service) });
+    } catch (error) {
+      unreachable.push(`${service.name}: no connections.yaml: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const catalog = collectCatalog(files);
+  catalog.problems.unshift(...unreachable);
+  await mkdir(values['connections-out'], { recursive: true });
+  await writeFile(`${values['connections-out']}/catalog.json.tmp`, `${JSON.stringify(catalog, null, 2)}\n`);
+  await rename(`${values['connections-out']}/catalog.json.tmp`, `${values['connections-out']}/catalog.json`);
+  for (const problem of catalog.problems) console.error(`connections: ${problem}`);
+  console.log(`connections: ${Object.keys(catalog.providers).join(', ') || '(no providers)'}; needs of ${Object.keys(catalog.needs).join(', ') || '(none)'}`);
 } else if (command === 'verify') {
   let failed = false;
   // The broker's bindings (bin/compose-schema writes them); without them that check is skipped.

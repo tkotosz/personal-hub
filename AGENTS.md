@@ -8,13 +8,14 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make up` — create `.env` and local certificates if missing, give the platform services
   their settings (`bin/platform-services`), start everything (platform services from their
   pinned images), compose the schemas; `make down` — stop (data volumes are kept). The pinned
-  images of files, shares, notifier and the admin app come from Docker Hub; until they are
-  published, build them in their repositories with `make image` (`../personal-hub-files`,
-  `../personal-hub-shares`, `../personal-hub-notifier`, `../personal-hub-admin`).
+  images of files, shares, notifier, search, connections and the admin app come from Docker Hub;
+  until they are published, build them in their repositories with `make image`
+  (`../personal-hub-files`, `../personal-hub-connections`, …).
 - `make lint` — `tsc --noEmit` for the contract tools (services and the admin app are checked
   in their own repositories).
 - `make compose-schema` — compose the gateways' supergraphs from the running services into
-  `var/supergraph/` (after starting or changing a service; the gateways pick it up within 10 s).
+  `var/supergraph/` (after starting or changing a service; the gateways pick it up within 10 s),
+  collect their MCP tool files and their `connections.yaml` files (`var/connections/catalog.json`).
 - `make contract-verify` — contract checks for every running service (GraphQL conventions,
   health, metrics, MCP tool files, temporary files, event and outside-service labels, consumed
   events against the broker's bindings).
@@ -46,8 +47,8 @@ server: `admin.localhost/mcp`).
   build lives in its own repository. Here: one folder per image built here (`contract/tools`,
   `tests/e2e`, `tests/fixture-subgraph`, `platform/backup`); configuration-only containers in
   `infra/<name>` and `platform/<name>`.
-- Platform services (files, shares, notifier) and the admin app: their own repositories, run here from
-  pinned images; their environment and labels are in `compose.yaml`.
+- Platform services (files, shares, notifier, search, connections) and the admin app: their own
+  repositories, run here from pinned images; their environment and labels are in `compose.yaml`.
 - Apps: their own repositories (`tkotosz/personal-hub-hello` is the template), joining through
   labels and `bin/add-service` (docs/architecture.md, section 8). Their screens are in the admin
   app's repository, their MCP tools in their own.
@@ -60,8 +61,11 @@ server: `admin.localhost/mcp`).
   on the admin address, behind login-check, and one-use uploads into `inbox/` on the API
   address, `api.<domain>/uploads/<token>`, where the token the owner made is the credential). Only gateway-admin, gateway-mcp and login-check check the login
   token. The owner's token (`OWNER_TOKEN`) never reaches a browser.
-- Callers of the platform's services (files, shares) are told apart by tokens made from
-  `SERVICE_TOKEN_SECRET` (`contract/files.md`, `bin/service-token`).
+- Callers of the platform's services (files, shares, connections) are told apart by tokens made
+  from `SERVICE_TOKEN_SECRET` (`contract/files.md`, `bin/service-token`).
+- A service's outside credentials (client secrets, tokens, API keys) live only in connections
+  (`contract/connections.md`), never in an env file or the service's database; nothing revokes
+  a token at a provider (a revoke there ends every authorization of the app for the account).
 - Services and frontends never import each other's code.
 - Services carry no UI hints. A frontend need is solved in the frontend.
 - Public data is a separate read model and a separate schema; never filter the admin types.

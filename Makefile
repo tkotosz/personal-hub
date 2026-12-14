@@ -46,7 +46,7 @@ diagram: ## Draw the platform as it runs into var/diagram/index.html (bin/diagra
 
 e2e: ## Browser check of the platform, with a tiny fixture subgraph (plus hello's screens if hello runs)
 	docker compose build -q contract-tools
-	docker compose --profile tools up -d --build --wait fixture-subgraph
+	FIXTURE_SERVICE_TOKEN=$$(bin/service-token fixture) docker compose --profile tools up -d --build --wait fixture-subgraph
 	bin/compose-schema
 	$(RUN) --build e2e; status=$$?; \
 	docker compose --profile tools rm -sf fixture-subgraph >/dev/null; bin/compose-schema >/dev/null; exit $$status

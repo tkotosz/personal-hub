@@ -57,4 +57,17 @@ touch var/platform-services/search-engine.env
 set_value var/platform-services/search-engine.env MEILI_MASTER_KEY "$(grep '^SEARCH_ENGINE_KEY=' "$file" | cut -d= -f2-)"
 chmod 600 "$file" var/platform-services/search-engine.env
 
+# connections (a Turnout service, contract/connections.md): its database and broker user, the token
+# secret (it checks callers: the owner, and each service asking for a credential), and the key its
+# sealed secrets are encrypted with (32 bytes, base64), made once: a new key loses every stored
+# client secret, token and key (the owner enters and connects them again).
+file=var/platform-services/connections.env
+if ! grep -q '^DATABASE_URL=' "$file" 2>/dev/null; then
+  bin/add-service connections "$file" --checks-tokens
+fi
+set_value "$file" SERVICE_TOKEN "$(bin/service-token connections)"
+set_value "$file" SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | cut -d= -f2-)"
+add_once "$file" CONNECTIONS_ENCRYPTION_KEY "$(openssl rand -base64 32)"
+chmod 600 "$file"
+
 echo "platform services' settings: $(ls var/platform-services | tr '\n' ' ')"
