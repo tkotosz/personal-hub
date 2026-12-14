@@ -232,13 +232,12 @@ Connecting Drive, once:
    to …, once), and the app is limited to 100 users. Your login to the hub (Dex) asks only for
    your email and is not affected.
 3. Clients → Create client → Web application; authorized redirect URI
-   `https://admin.<domain>/drive/callback`. Its id goes into personal-hub's server `.env` as
-   `GOOGLE_DRIVE_CLIENT_ID` (the admin app's "Connect Google Drive" and the files service) and
-   its secret as `GOOGLE_DRIVE_CLIENT_SECRET` (the files service; production runs files with
-   `FILES_STORAGE=google-drive`, `compose.production.yaml`); `docker compose up -d`.
-4. Admin app → Files → "Connect Google Drive": Google's consent screen (allow full access; the
-   hub refuses a connection with less), then back to the Files screen, which shows the
-   connected account.
+   `https://admin.<domain>/connections/callback` (the connections service's, for every
+   provider). Production runs files with `FILES_STORAGE=google-drive` (`compose.production.yaml`).
+4. Admin app → Connections: enter the Google Drive client (its id and secret), make a
+   connection with the scope files asks for (full Drive access; files refuses a connection with
+   less), connect (Google's consent screen), and grant it to files. The Files screen then shows
+   the connected account.
 
 Files you put into the hub's Drive folder by hand (in the Drive app or website), or move,
 rename, trash or delete there, are picked up by the files service's hourly check of the folder;
@@ -284,21 +283,22 @@ allowed notifications on its Notifications screen.
 The activities service (its own repository, `personal-hub-activities`; its README has the
 steps) keeps the owner's activities: synced from Garmin every hour, their FIT files in the
 shared `activities/` folder of files, names and descriptions kept the same on Strava and Ride
-with GPS. The admin app's Activities screen (`/activities`) sets the Garmin key, starts a sync,
-imports a Strava export uploaded to files, connects Ride with GPS, and renames activities;
-Claude has the same through the `activities_*` tools.
+with GPS. The admin app's Activities screen (`/activities`) starts a sync, imports a Strava
+export uploaded to files, and renames activities; Claude has the same through the
+`activities_*` tools. The Garmin key and the Strava and Ride with GPS connections are on the
+Connections screen (`/connections`, the connections service), granted to activities.
 
-- **Garmin key:** a Personal API key lives at most a year. The alert "Garmin key expires soon"
-  fires 10 days before the expiry entered with it; create a new key in Garmin Connect and enter
-  it on the Activities screen.
+- **Garmin key:** a Personal API key lives at most a year. connections reminds you 14 and 2 days
+  before the expiry entered with it; create a new key in Garmin Connect and replace the values
+  of the key's connection.
 - **Sync alerts:** "Garmin sync not running" (no sync for a day: is `activities-worker`
   running?) and "Garmin sync failing" (every sync of the last day failed: the reason is on the
   Activities screen).
-- **Strava** is connected on the server, once:
-  `docker compose exec activities bin/console activities:connect-strava` in
-  `/opt/services/activities` (the Strava app's id and secret in that folder's `.env` first).
-  **Ride with GPS** from the Activities screen (its API client's redirect URI
-  `https://admin.<domain>/ridewithgps/callback`).
+- **Strava** and **Ride with GPS:** each app's client (Strava: the Wornways app, callback domain
+  `tkotosz.dev`; Ride with GPS: the hub's API client, redirect URI
+  `https://admin.<domain>/connections/callback`) is entered on the Connections screen, connected
+  there and granted to activities. A failing connection alerts ("Connection failing") and
+  notifies.
 
 ## Wornways videos
 
