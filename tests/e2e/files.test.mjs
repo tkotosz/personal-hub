@@ -130,3 +130,34 @@ test("files: Claude's tools list a file and point to the admin app for its bytes
   assert.equal(restored.restoreFile.file.deletedAt, null);
   await client.callTool({ name: 'files_delete', arguments: { id: file.id } });
 });
+
+test("files: a file from a chat goes into inbox/ through a one-use upload URL, and Claude's files_move files it away", async (t) => {
+  const context = await openBrowser(t);
+  const client = await connect(context, env.ADMIN_EMAIL);
+  t.after(() => client.close());
+  const call = async (name, args) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const name = `chat-${Date.now()}.png`;
+
+  const made = await call('files_upload_url', { name, mediaType: 'image/png' });
+  assert.deepEqual(made.createUploadUrl.userErrors, []);
+  const { url, path } = made.createUploadUrl.upload;
+  assert.equal(path, `inbox/${name}`);
+  assert.ok(url.startsWith(`https://${env.API_HOST}/uploads/`), url);
+
+  // What Claude's sandbox does: a plain PUT, no login; the media type from the URL.
+  const put = await context.request.put(url, { data: PIXEL });
+  assert.equal(put.status(), 201, await put.text());
+  const file = await put.json();
+  assert.equal(file.path, path);
+  assert.equal(file.mediaType, 'image/png');
+  assert.equal(file.size, PIXEL.length);
+  // One use.
+  assert.equal((await context.request.put(url, { data: PIXEL })).status(), 401);
+  // The upload route is PUT on /uploads/ only: nothing else of files is on the API address.
+  assert.equal((await context.request.get(url)).status(), 404);
+  assert.equal((await context.request.put(`https://${env.API_HOST}/files/inbox/${name}`, { data: PIXEL })).status(), 404);
+
+  const moved = await call('files_move', { id: file.id, to: `${FOLDER}/from-chat/${name}` });
+  assert.deepEqual(moved.moveFile, { file: { id: file.id, path: `${FOLDER}/from-chat/${name}`, updatedAt: moved.moveFile.file.updatedAt }, userErrors: [] });
+  await call('files_delete', { id: file.id });
+});

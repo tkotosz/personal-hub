@@ -56,8 +56,9 @@ server: `admin.localhost/mcp`).
 
 ## Rules that are easy to break
 
-- Services have no login code and no proxy route (one exception: files' route on the admin
-  address, behind login-check). Only gateway-admin, gateway-mcp and login-check check the login
+- Services have no login code and no proxy route (two exceptions, both files': the file route
+  on the admin address, behind login-check, and one-use uploads into `inbox/` on the API
+  address, `api.<domain>/uploads/<token>`, where the token the owner made is the credential). Only gateway-admin, gateway-mcp and login-check check the login
   token. The owner's token (`OWNER_TOKEN`) never reaches a browser.
 - Callers of the platform's services (files, shares) are told apart by tokens made from
   `SERVICE_TOKEN_SECRET` (`contract/files.md`, `bin/service-token`).

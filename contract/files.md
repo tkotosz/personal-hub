@@ -59,6 +59,8 @@ data; `bin/compose-schema` reads it without a token).
                   "shares": { "read": ["*"], "write": [] } } }
   ```
 - **The owner** reads and writes every folder.
+- **`inbox`** is the owner's folder for uploads from Claude ("Uploads" below): no service gets it
+  as its own (`bin/add-service` refuses the name) and no label should grant it.
 
 ## HTTP API (the bytes)
 
@@ -133,6 +135,47 @@ traefik.http.services.files.loadbalancer.server.port: "8080"
 Only routes behind `login-check@docker` may be added on the admin address, and only by the
 platform's own services (files). No token: 401; another account: 403.
 
+### Uploads (one-use URLs into `inbox/`)
+
+How a file attached to a chat with Claude reaches the hub: an MCP tool cannot carry bytes, but
+Claude's code sandbox can send a file over HTTPS (it needs the API address in the owner's
+claude.ai "Allowed websites").
+
+1. `createUploadUrl(name, mediaType)` (GraphQL, the owner only; the tool `files_upload_url`)
+   answers `{ url, path, expiresAt }`:
+   - `url` is `<FILES_UPLOAD_URL>/<token>`. `FILES_UPLOAD_URL` is
+     `https://<API_HOST>/uploads`; when it is empty the answer is the userError `NOT_CONFIGURED`.
+   - The token is 32 random bytes, base64url. files keeps only its sha256 (table
+     `upload_grants`), with the path, the media type, the expiry (15 minutes) and when it was
+     used.
+   - `path` is fixed when the URL is made: `inbox/<name>`, or `inbox/<stem> (2).<ext>`,
+     `(3)` … when a file, a directory or another open URL holds the name. `name` is one path
+     segment (no `/`), or the answer is the userError `INVALID_PATH`.
+2. `PUT <url>` with the bytes as the body (`curl -T <file> -H 'Content-Type: …' <url>`):
+   - **201** with the file's JSON. The file is the owner's, created as any other
+     (`files.file.created`). Its media type comes from `Content-Type`. When that is missing or
+     the generic `application/octet-stream`, it comes from the URL's `mediaType`, or else stays
+     `application/octet-stream`.
+   - **401** `unauthenticated` for an unknown, used or expired token. The token is checked and
+     used up **before** the body is read: one try per URL, a broken upload needs a new one.
+   - **409** `conflict` when the path was taken after the URL was made. An upload never
+     replaces a file.
+   - **413** `too_large` over `FILES_UPLOAD_MAX_SIZE` (default 200 MB; the general limit stays
+     `FILES_MAX_SIZE`).
+3. The owner, or Claude with `moveFile` (`files_move`), moves the file from `inbox/` to where it
+   belongs. Nothing empties `inbox/` on its own. The daily purge forgets grants 7 days after
+   they expire.
+
+The route is files' own labels, on the public API address. It has no login, because the token
+is the credential:
+
+```yaml
+traefik.http.routers.files-uploads.rule: Host(`${API_HOST}`) && PathPrefix(`/uploads/`) && Method(`PUT`)
+traefik.http.routers.files-uploads.service: files
+```
+
+The admin address stays login-only.
+
 ## GraphQL (the list)
 
 An admin subgraph (`personal-hub.subgraph=files`), for the admin app, Claude and other
@@ -148,6 +191,9 @@ services:
   `deletedFiles(first, after)`, `drive` (the Google Drive connection: connected or not, the
   account, the last error, the last scan and what it changed).
 - Mutations: `deleteFile(id)`, `restoreFile(id)` (userError `LEFT_STORAGE` as above),
+  `moveFile(id, to, overwrite = false)` (as `POST /move`: userErrors `NOT_FOUND`, `CONFLICT`,
+  `INVALID_PATH`, `FORBIDDEN`), `createUploadUrl(name, mediaType)` (the owner only: "Uploads"
+  above),
   `createDirectory(path)` (and the ones above it; an empty folder in Drive too; existing is
   fine), `deleteDirectory(path)` (userError `FOLDER_HAS_FOREIGN_FILES` as above),
   `connectGoogleDrive(code, redirectUri, codeVerifier)` (refused, `GOOGLE_REFUSED`, when Google

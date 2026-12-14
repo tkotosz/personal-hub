@@ -82,7 +82,9 @@ take them from Packagist, never from local folders.
                ├─ share.<domain>/<token>    ──► shares ── public links to private files,
                │                                 no login; reads them from files
                ├─ api.<domain>/graphql      ──► gateway-public ── registered queries only
-               └─ api.<domain>/mcp          ──► gateway-public ── public MCP tools, no login
+               ├─ api.<domain>/mcp          ──► gateway-public ── public MCP tools, no login
+               └─ api.<domain>/uploads/<token> ──► files ── one-use upload into inbox/,
+                                                 the token (made by the owner) is the credential
                                                    │
  internal network only ────────────────────────────┼──────────────────────────────
                                                    ▼
@@ -147,9 +149,12 @@ check sits where they enter, in gateway-admin, and nowhere else.
    `email` equal to the one allowed address with `email_verified` true. Anything else is
    refused (400 for a malformed token, 401, or 403).
 6. Services have no login code. They are on the internal Docker network only, with no
-   proxy route, so the gateways are the only way in. The one exception is the file route
-   (`admin.<domain>/files/…`, `/ids/…`): files serves the bytes there, behind login-check
-   (below), because bytes do not belong in GraphQL.
+   proxy route, so the gateways are the only way in. The exceptions are both files', because
+   bytes do not belong in GraphQL: the file route (`admin.<domain>/files/…`, `/ids/…`), behind
+   login-check (below), and one-use uploads (`api.<domain>/uploads/<token>`): the owner makes
+   the URL through GraphQL (`createUploadUrl`), files checks its token itself, and the file
+   lands in the owner's `inbox/` folder (`contract/files.md`, "Uploads"). That is how a file
+   attached to a chat with Claude reaches the hub: Claude's code sandbox sends it there.
 7. gateway-public needs no login: it runs registered operations only, and its MCP server
    (`api.<domain>/mcp`) the public tools only.
 
@@ -338,7 +343,9 @@ contract, and its checks into the end-to-end checks here.
 2. **A public read model.** Public resolvers read only tables written on publish.
 3. **Network separation.** gateway-admin and gateway-mcp need a login; gateway-public runs
    registered operations and public MCP tools only; services have no route from outside.
-4. **No public writes yet, but not locked out.** The public API has no mutation today. The
+4. **No public writes yet, but not locked out.** The public API has no mutation today. (The
+   one-use uploads on `api.<domain>/uploads/` are not one: only a URL the owner made in the last
+   15 minutes is accepted.) The
    first public write gets its own plan: abuse protection (a registered operation, rate limits,
    a captcha or a token from a page) and where the input goes (a submissions area, never
    straight into private data). The public MCP server would then offer it as a writing tool.

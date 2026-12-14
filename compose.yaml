@@ -314,7 +314,7 @@ services:
   # files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
   # Google Drive (production) or a local folder (the local stand-in).
   files-migrate:
-    image: tkotosz/personal-hub-files:0.2.0
+    image: tkotosz/personal-hub-files:0.3.0
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: &files-environment
@@ -326,6 +326,8 @@ services:
       # The Drive OAuth client (web application; redirect https://<ADMIN_HOST>/drive/callback).
       GOOGLE_DRIVE_CLIENT_ID: ${GOOGLE_DRIVE_CLIENT_ID:-}
       GOOGLE_DRIVE_CLIENT_SECRET: ${GOOGLE_DRIVE_CLIENT_SECRET:-}
+      # The public base of one-use upload URLs into inbox/ (contract/files.md, "Uploads").
+      FILES_UPLOAD_URL: https://${API_HOST}/uploads
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: files
       OTEL_TRACES_EXPORTER: otlp
@@ -343,7 +345,7 @@ services:
 
   files:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.2.0
+    image: tkotosz/personal-hub-files:0.3.0
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: *files-environment
     tmpfs: [/tmp]
@@ -369,6 +371,11 @@ services:
       traefik.http.routers.files.rule: Host(`${ADMIN_HOST}`) && (PathPrefix(`/files/`) || PathPrefix(`/ids/`))
       traefik.http.routers.files.priority: "100"
       traefik.http.routers.files.middlewares: login-check@docker
+      traefik.http.routers.files.service: files
+      # One-use uploads into inbox/ on the public API address (contract/files.md, "Uploads"): no
+      # login, the token in the URL is the credential and files checks it.
+      traefik.http.routers.files-uploads.rule: Host(`${API_HOST}`) && PathPrefix(`/uploads/`) && Method(`PUT`)
+      traefik.http.routers.files-uploads.service: files
       traefik.http.services.files.loadbalancer.server.port: "8080"
     depends_on:
       files-migrate: { condition: service_completed_successfully }
@@ -378,7 +385,7 @@ services:
   # and the hourly Drive scan.
   files-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.2.0
+    image: tkotosz/personal-hub-files:0.3.0
     command: bin/console messenger:consume outbox search scheduler_default scheduler_drive --no-interaction
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment:
@@ -613,7 +620,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:0.2.0
+    image: tkotosz/personal-hub-admin:0.3.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
       # The Google OAuth client for connecting the files service to Google Drive (not a
