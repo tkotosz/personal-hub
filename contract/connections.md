@@ -9,7 +9,9 @@ it (`bin/add-service`).
 
 Words: a **provider** is an outside service as connections knows it (`strava`); a **client** is
 the app registered at the provider (its client id and secret); a **connection** is one named
-credential of the owner's at a provider ("Strava read-only"), with its own scopes; a **grant**
+credential of the owner's at a provider ("Strava read-only"), self-contained: its own client
+(oauth2; two connections may use the same app or different ones), its own scopes, its tokens or
+values; a **grant**
 gives a connection to a service. In GraphQL a connection is a `Credential` (a type name ending in
 `Connection` is a paged list, `graphql-conventions.md`).
 
@@ -68,8 +70,8 @@ providers:               # how to reach a provider (needed only once in the plat
 
 A provider definition says where connections sends a client secret and a refresh token, so a
 definition is not trusted because a service serves it. connections keeps the definition the
-owner saw: it is stored when the owner enters the provider's client (`oauth2`), or creates the
-provider's first connection (`fields`), and used from then on. When the collected definition
+owner saw: it is stored when the owner makes the provider's first connection, and used from then
+on. When the collected definition
 later differs, the provider's status is `DEFINITION_CHANGED` (both definitions are in the API)
 and the stored one stays in use until the owner confirms the new one. A provider no service
 defines any more keeps working from its stored definition.
@@ -79,13 +81,14 @@ defines any more keeps working from its stored definition.
 The admin subgraph answers only the owner (`OWNER_TOKEN`, which the gateways send,
 `files.md`), apart from `{ _service { sdl } }`.
 
-- `connectionsStatus`: every provider (definition, status, client set or not, needs of each
-  service and the connection granted for each), every connection (status, scopes asked and
+- `connectionsStatus`: every provider (definition, status, needs of each service and the
+  connection granted for each), every connection (its client's id, status, scopes asked and
   granted, account, fields with secret values left out, expiry, last use, last error, grants)
   and the catalog's problems. No secret is ever in the API: not a client secret, not a token,
   not a field marked `secret`.
-- `setProviderClient`, `confirmProviderDefinition`.
-- `createCredential` (provider, name, scopes for oauth2), `connectCredential` (oauth2
+- `confirmProviderDefinition`.
+- `createCredential` (provider, name; for oauth2 its client and the scopes),
+  `setCredentialClient` (a rotated secret, another app), `connectCredential` (oauth2
   `authorization_code`: returns the address to send the browser to, with a one-use `state`
   valid for 10 minutes and, with `pkce`, the challenge; `client_credentials`: gets the first
   token right away), `completeCredentialConnect` (the admin app's `/connections/callback` page

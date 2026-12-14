@@ -535,7 +535,7 @@ services:
   # grants them to services; a service asks for its credential with its SERVICE_TOKEN. Reads the
   # catalog bin/compose-schema collects from the services' connections.yaml files.
   connections-migrate:
-    image: tkotosz/personal-hub-connections:0.1.0
+    image: tkotosz/personal-hub-connections:0.2.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: &connections-environment
@@ -564,7 +564,7 @@ services:
 
   connections:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.1.0
+    image: tkotosz/personal-hub-connections:0.2.0
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: *connections-environment
     tmpfs: [/tmp]
@@ -586,7 +586,7 @@ services:
   # Sends outbox events to the broker; once an hour, the expiry reminders.
   connections-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.1.0
+    image: tkotosz/personal-hub-connections:0.2.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment:
@@ -688,7 +688,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:0.7.0
+    image: tkotosz/personal-hub-admin:0.8.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:
