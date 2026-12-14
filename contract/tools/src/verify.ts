@@ -1,11 +1,13 @@
 import { checkConventions } from './conventions.ts';
 import { Kind, parse, type OperationDefinitionNode } from 'graphql';
+import { bindingProblems, labelProblems, type Binding } from './labels.ts';
+import { list } from './platform.ts';
 import { fetchSdl, fetchToolFile, type Subgraph } from './subgraphs.ts';
 
 export type Check = { name: string; ok: boolean; detail?: string };
 
 /** Checks one service against the service contract (docs/architecture.md, "The service contract"). */
-export async function verifyService(service: Subgraph): Promise<Check[]> {
+export async function verifyService(service: Subgraph, bindings?: Binding[]): Promise<Check[]> {
   const checks: Check[] = [];
   const check = async (name: string, run: () => Promise<string | undefined>) => {
     try {
@@ -39,6 +41,19 @@ export async function verifyService(service: Subgraph): Promise<Check[]> {
 
   for (const variant of service.mcpTools) {
     await check(`${variant} MCP tool file (contract/mcp-tools.md)`, async () => problemsInToolFile(service.name, await fetchToolFile(service, variant)));
+  }
+
+  await check('event and outside-service labels (contract/labels.md)', async () => {
+    const problems = labelProblems(service.name, service.labels);
+    return problems.length === 0 ? undefined : problems.join('; ');
+  });
+
+  // Only when the broker's bindings could be read (bin/compose-schema verify reads them).
+  if (bindings !== undefined) {
+    await check("consumed events match the broker's bindings (contract/labels.md)", async () => {
+      const problems = bindingProblems(service.name, list(service.labels['personal-hub.events.consumes']), bindings);
+      return problems.length === 0 ? undefined : problems.join('; ');
+    });
   }
 
   return checks;

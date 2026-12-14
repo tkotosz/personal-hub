@@ -259,8 +259,10 @@ What every service provides (checked by `make contract-verify` where marked ✓)
 1. ✓ **Admin GraphQL** at `/graphql/admin`: full data and mutations; a federation subgraph.
 2. ✓ **Public GraphQL** at `/graphql/public`, optional: published read model only, separate
    types; a federation subgraph.
-3. **Events:** CloudEvents on the `events` exchange; consumers are idempotent
-   (`contract/events.md`).
+3. ✓ **Events:** CloudEvents on the `events` exchange; consumers are idempotent
+   (`contract/events.md`). What a service publishes and consumes is in its labels
+   (`contract/labels.md`); `make contract-verify` checks them, consumed patterns against the
+   broker's bindings.
 4. ✓ `GET /health`: liveness and dependency status.
 5. ✓ `GET /metrics`: Prometheus text, metric names `<service>_…`.
 6. **Logs:** JSON to stdout with `service`, `level`, `correlationId`, `traceId`.
@@ -298,11 +300,15 @@ from an outbox table) is one.
 2. **A service meeting the contract** (section 7), with `-migrate` and `-worker` containers
    (`-migrate` runs after the database and the message broker are up: it also declares the
    service's exchange).
-3. **Labels on its main container:** `personal-hub.subgraph*` (section 6) for the gateways,
-   `personal-hub.metrics=<port>` for the collector, `personal-hub.mcp-tools` when it serves
-   tool files, and, when it uses folders of files other than its own,
-   `personal-hub.files.read` / `personal-hub.files.write` (`contract/files.md`). Logs and
-   traces need nothing: the collector reads every container on the platform's network.
+3. **Labels on its main container** (every label: `contract/labels.md`):
+   `personal-hub.subgraph*` (section 6) for the gateways, `personal-hub.metrics=<port>` for
+   the collector, `personal-hub.mcp-tools` when it serves tool files, and, when it uses
+   folders of files other than its own, `personal-hub.files.read` /
+   `personal-hub.files.write` (`contract/files.md`); `personal-hub.events.publishes` /
+   `personal-hub.events.consumes` for its events, `personal-hub.external` for the outside
+   services it talks to, `personal-hub.description` for one line about it. `bin/diagram` draws
+   the platform from these labels, and `make contract-verify` checks them. Logs and traces need
+   nothing: the collector reads every container on the platform's network.
 4. `make compose-schema` locally; on the server the deploy composes.
 5. **Its tools for Claude** in its own repository (`contract/mcp-tools.md`), and **its screens
    in the admin app** (`personal-hub-admin`; services have no UI of their own) with a fresh
@@ -405,13 +411,14 @@ platform/
                   schema, registered public operations, mcp-tools.ts (both MCP servers'
                   tool loading)
 contract/         GraphQL conventions, events, files (identity tokens, access, the API),
-                  MCP tools, contract tools (compose, verify)
+                  MCP tools, labels, contract tools (compose, verify, diagram)
 tests/e2e/        the browser end-to-end check of the platform
 tests/fixture-subgraph/  a tiny subgraph and its tool files, used only by that check
 var/supergraph/   the composed supergraphs (git-ignored, written by bin/compose-schema)
 var/mcp-tools/    the services' MCP tool files (git-ignored, same)
 var/access/       who may use which folders of files (git-ignored, same)
 var/platform-services/  the platform services' settings (git-ignored, bin/platform-services)
+var/diagram/      the platform drawn from its labels (git-ignored, bin/diagram)
 docs/             this document; operations.md: running the production server
 ```
 

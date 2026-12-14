@@ -6,7 +6,7 @@ RUN := docker compose run --rm --no-TTY
 npm = docker run --rm -u $(HOST_UID):$(HOST_GID) -e npm_config_cache=/tmp/npm -v $(CURDIR)/$(1):/app -w /app node:26.15.0-alpine sh -c 'npm ci -s --no-audit --no-fund && npm run -s $(2)'
 NODE_PROJECTS := contract/tools
 
-.PHONY: setup up down logs ps lint compose-schema contract-verify e2e server-env deploy grafana-push
+.PHONY: setup up down logs ps lint test compose-schema contract-verify diagram e2e server-env deploy grafana-push
 
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
@@ -29,6 +29,9 @@ ps:
 lint: ## Static analysis: TypeScript (services and the admin app have their own checks in their repositories)
 	$(foreach project,$(NODE_PROJECTS),$(call npm,$(project),lint) &&) true
 
+test: ## Unit tests of the Node projects (contract-tools: label checks, the diagram)
+	$(foreach project,$(NODE_PROJECTS),$(call npm,$(project),test) &&) true
+
 compose-schema: ## Compose the gateways' supergraphs from the running services (var/supergraph/)
 	docker compose build -q contract-tools
 	bin/compose-schema
@@ -36,6 +39,10 @@ compose-schema: ## Compose the gateways' supergraphs from the running services (
 contract-verify: ## Check every running service against the contract
 	docker compose build -q contract-tools
 	bin/compose-schema verify
+
+diagram: ## Draw the platform as it runs into var/diagram/index.html (bin/diagram --app <folder> adds an app)
+	docker compose build -q contract-tools
+	bin/diagram
 
 e2e: ## Browser check of the platform, with a tiny fixture subgraph (plus hello's screens if hello runs)
 	docker compose build -q contract-tools
