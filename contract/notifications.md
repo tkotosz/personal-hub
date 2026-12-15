@@ -27,6 +27,7 @@ sender is down. So `data` carries the whole notification:
 | `text` | string, at most 300 characters | no | One or two lines under the title. Plain text. |
 | `link` | admin link, at most 500 characters | no | Where a tap leads: a path in the admin app (section "Links"). Without it, a tap opens the admin app's notifications screen. |
 | `urgency` | `low`, `normal`, `high` | no, default `normal` | Sent as the Web Push `Urgency` header. `high` also goes through quiet hours. |
+| `channels` | `push`, `email`, `push-then-email`, `both` | no, default `push-then-email` | How it reaches the owner (section "Channels"). The owner's choice for the sender wins. |
 | `expiresAt` | DateTime | no | After this the notification is no longer worth sending (held by quiet hours, or devices offline): it is recorded as expired, not sent. Default: 24 hours after the request. |
 
 Longer text is cut to the limit with `…`; a missing or invalid required field (or a `link` that
@@ -83,9 +84,38 @@ notification can lead outside the platform.
 - **Quiet hours:** a setting of the owner (default 22:00–07:00, `Europe/Budapest`; off when
   empty). A `low` or `normal` notification asked for in quiet hours is held and sent when they
   end, unless it expired; `high` is sent at once.
-- **No device:** the notification is recorded (`NO_DEVICE`) and shows in the history; nothing
-  else happens. **No email fallback:** platform alerts already reach the owner by email through
-  Grafana; email for notifications can come later if a notification is missed in practice.
+- **No device:** a push-only notification is recorded (`NO_DEVICE`) and shows in the history; a
+  `push-then-email` one is emailed instead (section "Channels").
+
+## Channels
+
+A notification goes by push (the devices above), by email, or both. The sender asks with
+`channels`; the owner can choose the channels per sender on the Notifications screen (the admin
+API's `setNotificationChannels`), and that choice wins, for what the sender asks from then on.
+The channels are settled when the request arrives and kept with the notification.
+
+- `push`: to the devices only, as above.
+- `email`: to the owner's address only.
+- `push-then-email` (the default): by push; by email once no device took it after its retries
+  (about 6 minutes), or at once when no device is registered.
+- `both`: by push and by email in the same round.
+
+**Email** goes from the owner's Gmail to the owner's address, through the Gmail API with a
+connection granted to the notifier (provider `gmail`, scope `gmail.send` only: the notifier never
+reads the mailbox). The address is the owner's setting (`setNotificationEmail`): `gmail.send`
+cannot read the account's address. The subject is the title; the body is plain text: the text,
+the link as a full address in the admin app (`https://admin.<domain>/…`), and the sender. Being
+sent mail of the owner's (Gmail's `SENT` label), it is never announced as new mail
+(`mail.message.received`).
+
+- A notification is emailed once. A failing email is tried again after 10 seconds, 1 minute and
+  5 minutes; an `email` notification then goes by push.
+- Without a Gmail connection (none granted, or it fails) email is **unavailable**: not tried
+  again; an `email` notification goes by push, the others by push only, and the history shows
+  the email delivery with the reason. Without an address, email is left out.
+- Delivered by any channel, the notification is sent (`notifier.notification.sent`); a channel
+  still failing does not hold it. Nothing left to try: failed, with every channel's reason.
+- Quiet hours hold email as they hold push; `high` goes through both.
 - **History** is kept 90 days, then removed. It is a log, not the owner's content: no soft
   delete, no restore.
 
@@ -93,8 +123,8 @@ notification can lead outside the platform.
 
 | Type | When | `data` |
 |---|---|---|
-| `notifier.notification.sent` | At least one device accepted it | `{ id, source, dedupeKey }` |
-| `notifier.notification.failed` | No device accepted it (all failed, none registered, rejected, or expired) | `{ id, source, dedupeKey, status }` |
+| `notifier.notification.sent` | At least one device accepted it, or it was emailed | `{ id, source, dedupeKey }` |
+| `notifier.notification.failed` | No channel delivered it (all failed, no device and no email, rejected, or expired) | `{ id, source, dedupeKey, status }` |
 
 A sender that needs to know (rarely) binds these, filtering on `source`.
 
@@ -117,9 +147,13 @@ type Mutation {
   "Registers this device, or updates it when the endpoint is already registered."
   registerPushDevice(input: RegisterPushDeviceInput!): RegisterPushDevicePayload!
   unregisterPushDevice(id: ID!): UnregisterPushDevicePayload!
-  "Sends a test notification to one device, or to all when deviceId is null."
-  sendTestNotification(deviceId: ID): SendTestNotificationPayload!
+  "Sends a test notification to one device, or to all when deviceId is null; byEmail: to the email address instead."
+  sendTestNotification(deviceId: ID, byEmail: Boolean = false): SendTestNotificationPayload!
   updateNotificationSettings(input: NotificationSettingsInput!): UpdateNotificationSettingsPayload!
+  "Sets (or clears) the address notifications are emailed to."
+  setNotificationEmail(input: NotificationEmailInput!): NotificationSettingsPayload!
+  "Sets the channels for one sender's notifications from now on, or (null) back to what it asks."
+  setNotificationChannels(input: NotificationChannelsInput!): NotificationSettingsPayload!
 }
 
 input RegisterPushDeviceInput {

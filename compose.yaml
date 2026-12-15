@@ -470,7 +470,7 @@ services:
   # Web Push on the installed admin app. Services publish <service>.notification.requested; the
   # worker keeps each request, then sends what is due.
   notifier-migrate:
-    image: tkotosz/personal-hub-notifier:0.1.1
+    image: tkotosz/personal-hub-notifier:0.2.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: &notifier-environment
@@ -478,6 +478,8 @@ services:
       SERVICE_NAME: notifier
       # RFC 8292: a contact for the push services, the admin app's address.
       VAPID_SUBJECT: https://${ADMIN_HOST}
+      # a notification's link in an email, made full (contract/notifications.md, "Channels")
+      ADMIN_URL: https://${ADMIN_HOST}
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: notifier
       OTEL_TRACES_EXPORTER: otlp
@@ -495,7 +497,7 @@ services:
 
   notifier:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.1.1
+    image: tkotosz/personal-hub-notifier:0.2.0
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: *notifier-environment
     tmpfs: [/tmp]
@@ -503,12 +505,14 @@ services:
       personal-hub.subgraph: notifier
       personal-hub.subgraph.admin: http://notifier:8080/graphql/admin
       personal-hub.mcp-tools: admin
+      # Its connections.yaml: Gmail (gmail.send), for notifications by email.
+      personal-hub.connections: "true"
       personal-hub.metrics: "8080"
       # contract/labels.md: what it publishes, what its queue is bound to, who it talks to
       personal-hub.events.publishes: notifier.notification.sent,notifier.notification.failed
       personal-hub.events.consumes: "*.notification.requested"
-      personal-hub.external: web-push
-      personal-hub.description: Notifications to the owner's devices (Web Push)
+      personal-hub.external: web-push,gmail
+      personal-hub.description: Notifications to the owner's devices (Web Push) and by email (Gmail)
     depends_on:
       notifier-migrate: { condition: service_completed_successfully }
     logging: *logging
@@ -517,7 +521,7 @@ services:
   # removes the history older than 90 days.
   notifier-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.1.1
+    image: tkotosz/personal-hub-notifier:0.2.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment:
