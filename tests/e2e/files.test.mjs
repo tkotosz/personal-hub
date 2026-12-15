@@ -62,39 +62,47 @@ test('files: the owner uploads, reads (also a range), lists and deletes through 
 test("files: the admin app's Files screen uploads, shows, downloads, deletes and restores", async (t) => {
   const context = await openBrowser(t);
   const admin = await logIn(context);
+  const token = await tokenOf(admin);
   // A platform service: it always runs with the platform (docs/architecture.md).
-  assert.ok(await filesRuns(context, await tokenOf(admin)), 'files runs with the platform');
+  assert.ok(await filesRuns(context, token), 'files runs with the platform');
   const name = `pixel-${Date.now()}.png`;
-  await admin.getByRole('link', { name: 'Files' }).click();
-  await admin.getByRole('heading', { name: 'Files' }).waitFor();
-  await admin.getByText('the local stand-in for Google Drive').waitFor();
+  await admin.goto(`${ADMIN}/browse`);
+  await admin.getByRole('heading', { name: 'Files', level: 1 }).waitFor();
+  await admin.getByText('Local disk', { exact: true }).waitFor();
 
-  await admin.getByLabel('Upload to folder').fill(FOLDER);
+  await admin.goto(`${ADMIN}/browse?path=${FOLDER}`);
+  await admin.getByRole('heading', { name: FOLDER, level: 1 }).waitFor();
   await admin.getByLabel('Files to upload').setInputFiles({ name, mimeType: 'image/png', buffer: PIXEL });
-  await admin.getByRole('button', { name: 'Upload', exact: true }).click();
-  await admin.getByText(`Uploaded ${name} to ${FOLDER}.`).waitFor();
+  await admin.getByText(`Uploaded to ${FOLDER}/.`).waitFor();
 
-  const row = admin.locator('li', { hasText: name });
-  await row.getByRole('button', { name: 'Open' }).click();
-  const opened = admin.getByRole('region', { name: 'Opened file' });
+  const row = admin.locator('button.r', { hasText: name });
+  await row.click();
+  const opened = admin.getByRole('dialog', { name });
+  await opened.getByRole('button', { name: 'Open' }).click();
   await opened.getByRole('img', { name }).waitFor();
-  assert.match(admin.url(), /\/browse\?.*file=/, 'the opened file has its own address');
-  const id = new URL(admin.url()).searchParams.get('file');
 
   const download = admin.waitForEvent('download');
   await opened.getByRole('button', { name: 'Download' }).click();
   assert.equal((await download).suggestedFilename(), name);
 
-  await row.getByRole('button', { name: 'Delete' }).click();
-  await row.getByRole('button', { name: 'Really delete' }).click();
-  await admin.getByRole('heading', { name: 'Recently deleted' }).waitFor();
-  await admin.locator('li', { hasText: name }).getByRole('button', { name: 'Restore' }).click();
-  await admin.locator('li', { hasText: name }).getByRole('button', { name: 'Open' }).waitFor();
+  await opened.getByRole('button', { name: 'Delete' }).click();
+  await opened.getByRole('button', { name: 'Really delete' }).click();
+  await admin.getByText(`${name} is in the bin.`).waitFor();
+  await admin.goto(`${ADMIN}/browse`);
+  await admin.getByRole('button', { name: 'Bin', exact: true }).click();
+  const bin = admin.getByRole('dialog', { name: 'Bin' });
+  await bin.locator('.r', { hasText: name }).getByRole('button', { name: 'Restore' }).click();
+  await bin.locator('.r', { hasText: name }).waitFor({ state: 'detached' });
 
   // A link to the file (as Claude's files_get gives it) opens it after the page loads.
+  const id = (await graphql(context, token, 'query($p: String!) { fileByPath(path: $p) { id } }', { p: `${FOLDER}/${name}` }))?.fileByPath?.id;
+  assert.ok(id, 'the restored file is back in its folder');
   const linked = await context.newPage();
   await linked.goto(`${ADMIN}/browse?file=${id}`);
-  await linked.getByRole('region', { name: 'Opened file' }).getByRole('img', { name }).waitFor();
+  const fromLink = linked.getByRole('dialog', { name });
+  await fromLink.getByRole('button', { name: 'Open' }).click();
+  await fromLink.getByRole('img', { name }).waitFor();
+  await context.request.delete(`${ADMIN}/files/${FOLDER}/${name}`, { headers: { authorization: `Bearer ${token}` } });
 });
 
 test("files: Claude's tools list a file and point to the admin app for its bytes", async (t) => {

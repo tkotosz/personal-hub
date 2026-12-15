@@ -20,21 +20,41 @@ export async function openBrowser(t) {
   return context;
 }
 
+/** The access token Dex gave each logged-in page, by page. */
+const tokens = new WeakMap();
+
+/**
+ * Logs in through Dex. For the owner it waits until the admin app shows the account menu; for
+ * anyone else the app drops the login (the gateways refuse it), so the token is kept from Dex's
+ * answer instead of from the app's storage.
+ */
 export async function logIn(context, email = env.ADMIN_EMAIL) {
   const admin = await context.newPage();
   await admin.goto(`https://${env.ADMIN_HOST}/`);
   await admin.getByRole('button', { name: 'Log in' }).click();
   await admin.locator('input[name=login]').fill(email);
   await admin.locator('input[name=password]').fill(env.ADMIN_PASSWORD);
+  const answer = admin.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.host === env.AUTH_HOST && url.pathname.endsWith('/token') && response.request().method() === 'POST';
+  });
   await admin.locator('button[type=submit]').click();
-  await admin.getByRole('button', { name: 'Log out' }).waitFor();
+  tokens.set(admin, (await (await answer).json()).access_token);
+  if (email === env.ADMIN_EMAIL) await admin.getByRole('button', { name: 'Account' }).waitFor();
   return admin;
 }
 
-/** The access token the admin app stored after logging in. */
+/** The access token Dex gave the page when it logged in. */
 export async function tokenOf(page) {
-  const stored = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('oidc.user:'))?.[1]);
-  return JSON.parse(stored).access_token;
+  const token = tokens.get(page);
+  assert.ok(token, 'the page logged in through logIn');
+  return token;
+}
+
+/** Logs out through the account menu. */
+export async function logOut(page) {
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
 }
 
 /**
