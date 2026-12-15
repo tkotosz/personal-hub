@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { escape, page, wrap } from './diagram.ts';
+import { badgesOf, conventions, escape, eventLinks, fit, isCollecting, isEveryEvent, layout, page, scriptJson, wrap } from './diagram.ts';
 import { bindingProblems, isPattern, labelProblems, overlaps } from './labels.ts';
-import { addressOf, fromComposeConfig, fromInspect, list, platformOf, routesOf } from './platform.ts';
+import { addressOf, fromComposeConfig, fromInspect, list, platformOf, routesOf, type Service } from './platform.ts';
 
 // A made-up platform: the core with a proxy, a gateway, the database, files and its worker; one
 // running app (from docker inspect) that reads a folder, consumes an event and uses an outside service.
@@ -134,15 +134,78 @@ test('text wraps by words', () => {
   assert.deepEqual(wrap('one two three four', 9), ['one two', 'three', 'four']);
 });
 
+test('text wraps by words and is cut with … after the last line that fits', () => {
+  assert.deepEqual(fit('one two three four five six seven eight nine ten', 91, 2), ['one two three', 'four five …']);
+  assert.deepEqual(fit('short', 200, 2), ['short']);
+});
+
+// Made-up services for the event links: a collector (index), its senders, one listening to
+// every event (rules), and a direct link (files to notes).
+const service = (name: string, publishes: string[], consumes: string[] = []): Service => ({
+  name, platform: false, description: '', admin: true, public: false, tools: [], reads: [], writes: [], publishes, consumes, external: [], worker: false, migrate: false,
+});
+const index = service('index', ['index.rebuild.requested'], ['*.document.updated']);
+const files = service('files', ['files.file.*', 'files.document.updated'], ['index.rebuild.requested']);
+const notes = service('notes', ['notes.document.updated'], ['files.file.created', 'index.rebuild.requested']);
+const rules = service('rules', ['rules.run.finished'], ['*.*.*']);
+const all = [index, files, notes, rules];
+
+test('patterns: every event, or one kind of event from every service', () => {
+  assert.ok(isEveryEvent('*.*.*'));
+  assert.ok(isEveryEvent('#'));
+  assert.ok(!isEveryEvent('*.document.updated'));
+  assert.ok(isCollecting('*.document.updated'));
+  assert.ok(!isCollecting('*.*.*'));
+  assert.ok(!isCollecting('files.file.created'));
+});
+
+test("event links: a collector's convention both ways, every event, and direct links", () => {
+  const links = eventLinks(all);
+  const of = (from: string, to: string) => links.filter((l) => l.from === from && l.to === to).map((l) => l.convention ?? 'direct');
+  assert.deepEqual(of('files', 'index'), ['index']);
+  assert.deepEqual(of('index', 'notes'), ['index'], "the collector's own requests back to its senders");
+  assert.deepEqual(of('files', 'notes'), ['direct']);
+  assert.deepEqual(of('notes', 'rules'), ['*']);
+  assert.deepEqual(of('rules', 'notes'), []);
+  assert.deepEqual(conventions(all, links), [{ collector: 'index', patterns: ['*.document.updated'], senders: ['files', 'notes'] }]);
+});
+
+test('badges: the conventions a service takes part in, every event, its own route', () => {
+  const links = eventLinks(all);
+  const collectors = conventions(all, links);
+  const routes = [{ address: 'api /hooks/…', target: 'notes' }];
+  assert.deepEqual(badgesOf(index, collectors, routes).map((b) => b.text), ['index']);
+  assert.deepEqual(badgesOf(notes, collectors, routes).map((b) => b.text), ['index', 'own route']);
+  assert.deepEqual(badgesOf(rules, collectors, routes).map((b) => b.text), ['all events']);
+});
+
+test('layout: services in rows of five with a rail under each row; routes ordered by the door they go to', () => {
+  const many = Array.from({ length: 7 }, (_, i) => service(`app${i}`, [`app${i}.thing.done`]));
+  const drawn = layout({ parts: platform().parts, services: many, routes: [{ address: 'x /…', target: 'app6' }, ...platform().routes], problems: [] });
+  const railOf = (name: string) => drawn.rails.get(name);
+  assert.equal(railOf('app0'), railOf('app4'));
+  assert.ok((railOf('app5') ?? 0) > (railOf('app4') ?? 0));
+  assert.equal(drawn.boxes.get('app5')?.x, drawn.boxes.get('app0')?.x);
+  for (const s of many) assert.ok(drawn.boxes.has(s.name), s.name);
+  assert.deepEqual(drawn.routes.map((r) => r.target), ['gateway-admin', 'files', 'app6']);
+});
+
 test('the page draws every service, escapes label text and loads nothing from outside', () => {
   const html = page(platform(), 'a test', '2026-12-14 00:00 UTC');
-  assert.match(html, /<svg viewBox=/);
+  assert.match(html, /<svg id="drawing"/);
   assert.match(html, />notes</);
   assert.match(html, /Notes &lt;with&gt; &quot;quotes&quot;/);
   assert.doesNotMatch(html, /<with>/);
   assert.match(html, /reads files-shared/);
   assert.match(html, /files\.file\.created/);
   assert.match(html, /example-cloud/);
-  assert.doesNotMatch(html, /<script|https?:\/\/(?!files:|notes:)/);
+  // Its own inline script only: nothing loaded, no address outside the platform.
+  assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link|<img|@import/);
+  // (the SVG namespace is a name, not an address anything is loaded from)
+  assert.doesNotMatch(html, /https?:\/\/(?!files:|notes:|www\.w3\.org\/2000\/svg)/);
   assert.equal(escape(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+});
+
+test("the page's data cannot end its script element early", () => {
+  assert.equal(scriptJson({ d: '</script><b>' }), '{"d":"\\u003c/script>\\u003cb>"}');
 });
