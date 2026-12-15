@@ -216,6 +216,8 @@ services:
   and is never backed up.
 - What must last goes to files (bytes) or the service's database (records).
 - Another writable volume is a documented exception, listed in the label
-  `personal-hub.writable-volumes` on the main container (files' local stand-in data).
+  `personal-hub.writable-volumes` on the main container: a Turnout service's `<service>-traces`
+  (its kept failed runs, mounted at `/app/var/traces` on every container of the service), files'
+  local stand-in data.
   `make contract-verify` checks every running container: `/tmp` in memory, writable volumes
   only the cache or the listed ones.

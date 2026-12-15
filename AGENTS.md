@@ -35,7 +35,9 @@ design decisions. If a change deviates from it, update it in the same change.
 Production (needs the git-ignored `.env.production` and the deploy key; see
 `docs/operations.md`): `make deploy` deploys the latest `main` commit once GitHub Actions has
 pushed its images; `make grafana-push` uploads `infra/grafana/` to Grafana Cloud;
-`make server-env` creates the server's `.env` once.
+`make server-env` creates the server's `.env` once; `bin/run-fetch <service> [<run id>]` lists a
+Turnout service's failed runs on the server or copies one into `var/runs/<service>/` to replay
+(`docs/operations.md`, "Failed runs").
 
 The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admin.localhost`,
 `auth.localhost`, `api.localhost`, `share.localhost`, `grafana.localhost`, `traefik.localhost` (Claude's MCP

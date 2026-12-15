@@ -297,8 +297,9 @@ What every service provides (checked by `make contract-verify` where marked ✓)
     (downloaded inputs, caches) go to the service's own named volume, `<service>-cache`, which
     may be emptied at any time and is never backed up; what must last goes to files (bytes,
     `contract/files.md`) or the service's database. Another writable volume is listed in the
-    label `personal-hub.writable-volumes` on the main container (a documented exception: files'
-    local stand-in data). `make contract-verify` checks every running container.
+    label `personal-hub.writable-volumes` on the main container (a documented exception: a Turnout
+    service's `<service>-traces`, its kept failed runs (`docs/operations.md`, "Failed runs");
+    files' local stand-in data). `make contract-verify` checks every running container.
 11. ✓ **MCP tools,** optional: the service's own tool files, served and announced as
     `contract/mcp-tools.md` says.
 12. **Notifications,** optional: a service reaches the owner only by publishing

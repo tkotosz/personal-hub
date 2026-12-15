@@ -73,6 +73,38 @@ migrations do not run backwards by themselves.
   `docker compose up -d` in `/opt/services/<name>` (it runs the service's migrations, which
   declare its exchanges, and picks up the new password).
 
+## Failed runs
+
+The services built with Turnout (the platform services connections, notifier and search; the
+apps automations, bills, inventory, mail, matters, media and preferences) keep every run where a
+step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
+volume `<service>-traces`, mounted on all of its containers (listed in the label
+`personal-hub.writable-volumes`). The volume lasts across deploys and is not backed up; a service
+keeps at most 200 runs a pipeline, the oldest removed first. The files are
+`<pipeline>/<run id>.json`, beside `_pipelines/` with the pipelines' documents the runs are
+replayed on. Run ids start with the time of the run, so they sort by time.
+
+- **The panel:** "Something broke: Turnout runs and stages" on the Platform overview lists the
+  latest spans with an error status from Tempo (TraceQL): each stage that threw, with what it
+  threw, and the run holding it, with its `turnout.run_id`. A stage's run is the row of the same
+  trace (Span ID opens the whole trace).
+- **The alert:** "Something broke" fires for 10 minutes on each log line of a step that threw
+  (`Something broke in <step>: …`, written by Turnout's `LogFailures`), one alert per service and
+  run id (`extra.service`, `extra.runId`); its email names the `bin/run-fetch` line. It reads the
+  logs (Loki) rather than the spans: alerting on TraceQL is experimental and Grafana Cloud turns it
+  on only through Support. The span query to use once it is on, tested on the local Grafana:
+  `{ status = error && (span.turnout.run_id != nil || span.turnout.kind != nil) } |
+  count_over_time() by (resource.service.name)`, as an instant query with a threshold above 0.
+- **Fetching a run:** `bin/run-fetch <service>` lists the service's newest kept runs (run id,
+  pipeline); `bin/run-fetch <service> <run id>` copies that run and `_pipelines/` from the server
+  (through `docker compose exec` in `/opt/personal-hub` for a platform service, in
+  `/opt/services/<service>` for an app) into `var/runs/<service>/` here (git-ignored) and prints
+  the lines that replay it from the service's checkout: `vendor/bin/turnout view --traces
+  <that folder>` on boards in the browser, `vendor/bin/turnout run <run id> --traces <that
+  folder>` as text. `DRY_RUN=1` prints the command it would run on the server.
+- On the server itself: `docker compose exec <service> vendor/bin/turnout runs --failed` in the
+  service's folder.
+
 ## Emergency access: when Google login fails
 
 The admin app logs in only through Google. If that breaks (Google is down, the client secret

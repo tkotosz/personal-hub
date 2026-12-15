@@ -84,6 +84,30 @@ groups:
         annotations:
           summary: No database backup in the last 26 hours
           description: "The backup container has not logged a successful upload for 26 hours: check `docker compose logs backup` on the server (docs/operations.md)."
+      # A step threw in a Turnout service: its LogFailures line ("Something broke in <step>: …"),
+      # with the run's id (extra.runId) when the run was kept. One alert per service and run,
+      # firing for 10 minutes. The same failures are the spans of the Platform overview's
+      # "Something broke" panel; alerting on TraceQL (Tempo) needs Grafana Cloud Support to turn
+      # it on, so this reads the log lines (docs/operations.md, "Failed runs").
+      - uid: something-broke
+        title: Something broke
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: loki
+            relativeTimeRange: { from: 600, to: 0 }
+            model: {"refId": "A", "expr": "sum by (service, run_id) (count_over_time({service_name=~\".+\"} |= \"Something broke in\" | json service=\"extra.service\", run_id=\"extra.runId\" | __error__=\"\" [10m]))", "queryType": "instant", "datasource": {"type": "loki", "uid": "loki"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page }
+        annotations:
+          summary: "Something broke in {{ $labels.service }}"
+          description: "A step threw in {{ $labels.service }} (run {{ $labels.run_id }}): the Platform overview's \"Something broke\" panel shows the stage and its trace; replay the run with `bin/run-fetch {{ $labels.service }} {{ $labels.run_id }}` (docs/operations.md, \"Failed runs\")."
+          dashboardUId: platform-overview
   # The activities service (its own repository, personal-hub-activities): the Garmin key and sync.
   - orgId: 1
     name: activities
