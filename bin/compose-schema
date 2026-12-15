@@ -121,7 +121,8 @@ restart_when_changed public "$before_public" gateway-public
 
 # Temporary files (contract: "Temporary and cached files"): every running container of a
 # service has /tmp in memory (tmpfs), and its writable volumes are its `<service>-cache` volume or
-# ones its main container lists in `personal-hub.writable-volumes` (a documented exception).
+# ones its main container lists in `personal-hub.writable-volumes` (a documented exception: a
+# Turnout service's `<service>-traces`, its kept failed runs; files' local stand-in data).
 # A service's containers: those of its Compose project, or for a platform service in the
 # platform's own project, those named <service> or <service>-….
 if [ "$command" = verify ]; then
@@ -130,7 +131,8 @@ if [ "$command" = verify ]; then
   for main in $(docker ps -q --filter label=personal-hub.subgraph); do
     name=$(docker inspect -f '{{index .Config.Labels "personal-hub.subgraph"}}' "$main")
     project=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$main")
-    allowed=",$name-cache,$(docker inspect -f '{{index .Config.Labels "personal-hub.writable-volumes"}}' "$main"),"
+    # The label is a comma-separated list; spaces around an item are ignored (contract/labels.md).
+    allowed=",$name-cache,$(docker inspect -f '{{index .Config.Labels "personal-hub.writable-volumes"}}' "$main" | tr -d ' '),"
     problems=""
     for container in $(docker ps -q --filter "label=com.docker.compose.project=$project"); do
       service=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$container")

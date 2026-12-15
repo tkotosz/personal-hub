@@ -19,7 +19,7 @@ Lists are comma-separated; spaces around an item are ignored.
 | `personal-hub.connections` | a service with a `connections.yaml` | `true` | compose-schema (the catalog), contract-verify (`connections.md`) |
 | `personal-hub.metrics` | any container | the port of `/metrics` | the collector |
 | `personal-hub.files.read`, `personal-hub.files.write` | a service using others' folders | folders (`files.md`) | compose-schema (the access map) |
-| `personal-hub.writable-volumes` | a service | volumes besides `<service>-cache` | contract-verify (temporary files) |
+| `personal-hub.writable-volumes` | a service with another writable volume | volumes besides `<service>-cache` (`<service>-traces` for a Turnout service's kept failed runs) | contract-verify (temporary files) |
 | `personal-hub.events.publishes` | a service that publishes | event types or patterns | bin/diagram, contract-verify |
 | `personal-hub.events.consumes` | a service that consumes | binding patterns | bin/diagram, contract-verify |
 | `personal-hub.external` | any container talking to an outside service | outside service ids | bin/diagram, contract-verify |
