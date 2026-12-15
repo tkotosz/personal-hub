@@ -11,7 +11,8 @@
 #   personal-hub.events.publishes, personal-hub.events.consumes, personal-hub.external
 #                                         (checked by `verify`, contract/labels.md)
 # The tool files are collected into var/mcp-tools/<variant>/<service>.graphql, the connections.yaml
-# files into var/connections/catalog.json (the connections service reads it).
+# files into var/connections/catalog.json (the connections service reads it). The automations app's
+# catalog (the services, the events they publish, their admin tool files) goes to var/catalog/.
 # If composition fails, nothing is written and the gateways keep the last working schema.
 # gateway-mcp and gateway-public are restarted when their API changed (they read their MCP tools
 # against it at start).
@@ -83,6 +84,25 @@ if [ "$command" = verify ]; then
   docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools verify || verify_status=1
 else
   docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
+fi
+
+# The catalog the automations app reads (contract/mcp-tools.md, "The catalog for automations"):
+# the running services with their admin subgraph and published events (var/subgraphs.json) and
+# their admin tool files. The folder is mounted read-only into the app, so it is never replaced:
+# each file is written beside its place and moved there, and the tool files of services gone are
+# removed.
+if [ "$command" = compose ]; then
+  mkdir -p var/catalog/tools
+  cp var/subgraphs.json var/catalog/.services.json.tmp
+  mv var/catalog/.services.json.tmp var/catalog/services.json
+  for kept in var/catalog/tools/*.graphql; do
+    if [ -e "$kept" ] && [ ! -e "var/mcp-tools/admin/${kept##*/}" ]; then rm -f "$kept"; fi
+  done
+  for collected in var/mcp-tools/admin/*.graphql; do
+    [ -e "$collected" ] || continue
+    cp "$collected" "var/catalog/tools/.${collected##*/}.tmp"
+    mv "var/catalog/tools/.${collected##*/}.tmp" "var/catalog/tools/${collected##*/}"
+  done
 fi
 
 # The MCP servers read their tools and check them against their API when they start (tools of
