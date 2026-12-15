@@ -1,0 +1,67 @@
+#!/usr/bin/env sh
+# Copies a failed run of a Turnout service from the server, to replay it on this machine
+# (docs/operations.md, "Failed runs"). A service keeps the runs where something broke in
+# /app/var/traces on its <service>-traces volume: one folder per pipeline holding its runs
+# (<run id>.json), and _pipelines/ with the pipelines' documents the runs are replayed on.
+# Reads the server's address from .env.production and uses the deploy key, as bin/deploy does.
+#
+#   bin/run-fetch <service>            the service's newest kept runs (run id, pipeline)
+#   bin/run-fetch <service> <run id>   copies that run and _pipelines/ into var/runs/<service>/
+#
+# DRY_RUN=1 prints the command it would run on the server instead of running it.
+set -eu
+cd "$(dirname "$0")/.."
+
+usage() { echo "usage: bin/run-fetch <service> [<run id>]" >&2; exit 2; }
+[ $# -ge 1 ] && [ $# -le 2 ] || usage
+service=$1 run=${2:-}
+case $service in '' | *[!a-z0-9-]*) usage ;; esac
+case $run in *[!0-9a-f-]*) echo "A run id looks like 20261216-031500-123456-ab12 (turnout.run_id, runId)." >&2; exit 2 ;; esac
+
+# The platform services run in the platform's Compose project, each app in its own folder.
+case $service in
+  connections | notifier | search) folder=/opt/personal-hub ;;
+  *) folder=/opt/services/$service ;;
+esac
+# Inside the service's main container; every container of the service shares the volume.
+in_service="cd $folder && docker compose exec -T $service sh -c"
+
+if [ -z "$run" ]; then
+  remote="$in_service 'cd /app/var/traces && find . -mindepth 2 -maxdepth 2 -name \"*.json\" ! -path \"./_pipelines/*\"'"
+else
+  # The run id is checked above (digits, a-f and dashes), so it is safe inside the quotes.
+  remote="$in_service 'cd /app/var/traces && run=\$(find . -mindepth 2 -maxdepth 2 -name \"$run.json\" ! -path \"./_pipelines/*\") && [ -n \"\$run\" ] && tar -cf - _pipelines \"\$run\"'"
+fi
+
+if [ "${DRY_RUN:-}" = 1 ]; then
+  echo "On the server (ssh deploy@\$SERVER_IP): $remote"
+  [ -z "$run" ] || echo "Into: var/runs/$service/"
+  exit 0
+fi
+
+. ./.env.production
+ssh_() { ssh -i "$HOME/.ssh/personal-hub-deploy" -o IdentitiesOnly=yes "deploy@$SERVER_IP" "$@"; }
+
+if [ -z "$run" ]; then
+  # Run ids start with the time they were recorded, so sorting by id sorts by time.
+  ssh_ "$remote" | sed -n 's|^\./\([^/]*\)/\([^/]*\)\.json$|\2  \1|p' | sort -r | head -n 20
+  exit 0
+fi
+
+target=var/runs/$service
+mkdir -p "$target"
+archive=$target/.fetch.tar
+if ! ssh_ "$remote" > "$archive"; then
+  rm -f "$archive"
+  echo "$service has no kept run $run (bin/run-fetch $service lists the newest)." >&2
+  exit 1
+fi
+tar -xf "$archive" -C "$target"
+rm -f "$archive"
+
+where=$PWD/$target
+echo "Copied run $run and the pipelines' documents into $target/."
+echo "Replay it from the service's checkout (personal-hub-$service), on the host: on boards in"
+echo "the browser, or as text:"
+echo "  vendor/bin/turnout view --traces $where"
+echo "  vendor/bin/turnout run $run --traces $where"
