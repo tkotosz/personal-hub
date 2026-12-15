@@ -63,22 +63,24 @@ test("activities: a made-up Strava export comes in through files; the activity p
   assert.equal((await context.request.head(`${ADMIN}/ids/${ride.file.id}`, { headers: auth })).status(), 200);
 
   // The screen: the connections, then a rename of the opened activity.
+  await page.goto(`${ADMIN}/activities`);
+  await page.getByRole('heading', { name: 'Activities', level: 1 }).waitFor();
+  const statusLine = page.locator('.status-line');
+  await statusLine.getByText('Garmin', { exact: true }).waitFor();
+  await statusLine.getByText('Strava', { exact: true }).waitFor();
+  await statusLine.getByText('Ride with GPS', { exact: true }).waitFor();
   await page.goto(`${ADMIN}/activities?activity=${encodeURIComponent(ride.id)}`);
-  await page.getByRole('heading', { name: 'Activities' }).waitFor();
-  await page.getByRole('region', { name: 'Garmin' }).waitFor();
-  const elsewhere = page.getByRole('region', { name: 'Names elsewhere' });
-  await elsewhere.getByText('Strava', { exact: true }).waitFor();
-  await elsewhere.getByText('Ride with GPS', { exact: true }).waitFor();
-  const opened = page.getByRole('region', { name: 'Opened activity' });
-  await opened.getByRole('button', { name: 'Rename' }).click();
+  await page.getByRole('heading', { name: ride.name, level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'Rename' }).click();
+  const renaming = page.getByRole('dialog', { name: 'Rename' });
   const name = `Made-up e2e ride ${Date.now()}`;
-  await opened.getByLabel('Name').fill(name);
-  await opened.getByLabel('Description').fill('Renamed by the end-to-end check');
-  await opened.getByRole('button', { name: 'Save' }).click();
-  await opened.getByText(name).waitFor();
+  await renaming.getByLabel('Name').fill(name);
+  await renaming.getByLabel('Description').fill('Renamed by the end-to-end check');
+  await renaming.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('heading', { name, level: 1 }).waitFor();
   // Strava and Ride with GPS are not connected here: the name waits for both.
-  await opened.getByText('Waiting to go to Strava').waitFor();
-  await opened.getByText('Waiting to go to Ride with GPS').waitFor();
+  await page.getByText('Name still to send to Strava').waitFor();
+  await page.getByText('Name still to send to Ride with GPS').waitFor();
 
   // Claude's tools, from a browser without a Dex session, so the MCP login shows Dex's password page.
   const client = await connect(await openBrowser(t), env.ADMIN_EMAIL);

@@ -86,13 +86,14 @@ async function checkRenderScreenAndTools(t, context, page, token, auth) {
   const bytes = await (await context.request.get(`${ADMIN}/ids/${done.video.file.id}`, { headers: auth })).body();
   assert.equal(bytes.subarray(4, 8).toString('latin1'), 'ftyp', 'an MP4 file');
 
-  // The Videos screen lists it and plays it.
-  await page.goto(`${ADMIN}/videos?video=${encodeURIComponent(done.video.id)}`);
+  // The Videos screen shows the library, and the opened video plays.
+  await page.goto(`${ADMIN}/videos`);
   await page.getByRole('heading', { name: 'Videos', level: 1 }).waitFor();
-  const opened = page.getByRole('region', { name: 'Opened video' });
-  await opened.getByText('e2e highlight').waitFor();
-  await opened.locator('video').waitFor();
-  await page.getByRole('region', { name: 'Library' }).waitFor();
+  await page.locator('.status-line').getByText('Library', { exact: true }).waitFor();
+  await page.goto(`${ADMIN}/videos?video=${encodeURIComponent(done.video.id)}`);
+  await page.getByRole('heading', { name: 'e2e highlight', level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await page.locator('video').waitFor();
 
   // Claude's tools, from a browser without a Dex session.
   const client = await connect(await openBrowser(t), env.ADMIN_EMAIL);

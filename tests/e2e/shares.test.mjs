@@ -1,6 +1,6 @@
 // The shares service with the platform, when it runs on this machine with files (from the
 // personal-hub-shares and personal-hub-files repositories: `make up` there): a public link made
-// through GraphQL, the admin app's Share action and Shares screen, and Claude's shares tools.
+// through GraphQL, the admin app's Public link and Shares screen, and Claude's shares tools.
 // Each link is fetched without a login, then revoked, then gives 404. Skipped when shares or
 // files is not running.
 import assert from 'node:assert/strict';
@@ -78,7 +78,7 @@ test('shares: a public link through GraphQL works without a login (also a range)
   await context.request.delete(`${ADMIN}/files/${file.path}`, { headers: { authorization: `Bearer ${token}` } });
 });
 
-test("shares: the Files screen's Share action makes a link; the Shares screen shows and revokes it", async (t) => {
+test("shares: an opened file's Public link makes a link; the Shares screen shows and revokes it", async (t) => {
   const context = await openBrowser(t);
   const admin = await logIn(context);
   const token = await tokenOf(admin);
@@ -87,26 +87,30 @@ test("shares: the Files screen's Share action makes a link; the Shares screen sh
   const name = `screen-${Date.now()}.txt`;
   const file = await upload(context, token, name);
 
-  await admin.goto(`${ADMIN}/browse?folder=${FOLDER}`);
-  const row = admin.locator('li', { hasText: name });
-  await row.getByRole('button', { name: 'Share' }).click();
-  await row.getByRole('group', { name: `Share ${name} for` }).getByRole('button', { name: '30 days' }).click();
-  const link = row.getByLabel(`Public link to ${name}`);
+  await admin.goto(`${ADMIN}/browse?path=${FOLDER}`);
+  await admin.locator('button.r', { hasText: name }).click();
+  const opened = admin.getByRole('dialog', { name });
+  await opened.getByRole('button', { name: 'A link for 30 days' }).click();
+  const link = opened.getByLabel('The public link');
   await link.waitFor();
   const url = await link.inputValue();
   const fetched = await fetchPublic(t, url);
   assert.equal(fetched.status(), 200);
   assert.equal(await fetched.text(), CONTENT);
 
-  await admin.getByRole('link', { name: 'Shares' }).click();
-  await admin.getByRole('heading', { name: 'Shares' }).waitFor();
-  const shareRow = admin.locator('li', { hasText: name }).first();
-  await shareRow.getByText('Active', { exact: true }).waitFor();
+  await admin.goto(`${ADMIN}/shares`);
+  await admin.getByRole('heading', { name: 'Shares', level: 1 }).waitFor();
+  const shareRow = admin.locator('button.r', { hasText: name }).first();
   await shareRow.getByText('by owner').waitFor();
-  await shareRow.getByRole('button', { name: 'Revoke' }).click();
-  await shareRow.getByRole('button', { name: 'Really revoke' }).click();
-  await admin.getByText('The link no longer works.').waitFor();
-  await admin.locator('li', { hasText: name }).first().getByText('Revoked', { exact: true }).waitFor();
+  await shareRow.click();
+  const share = admin.getByRole('dialog', { name });
+  await share.getByText('active', { exact: true }).waitFor();
+  assert.equal(await share.getByLabel('The public link').inputValue(), url);
+  await share.getByRole('button', { name: 'Revoke' }).click();
+  await share.getByRole('button', { name: 'Really revoke' }).click();
+  await admin.getByText(`The link to ${name} no longer works.`).waitFor();
+  await admin.getByRole('group', { name: 'Links' }).getByRole('button', { name: 'All' }).click();
+  await admin.locator('button.r', { hasText: name }).first().getByText('revoked', { exact: true }).waitFor();
   assert.equal((await fetchPublic(t, url)).status(), 404);
 
   await context.request.delete(`${ADMIN}/files/${file.path}`, { headers: { authorization: `Bearer ${token}` } });
