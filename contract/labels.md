@@ -56,6 +56,7 @@ Google Drive) does not name it. Ids in use:
 | `web-push` | Browser push services |
 | `lets-encrypt` | Let's Encrypt |
 | `cloudflare-dns` | Cloudflare DNS |
+| `gmail` | Gmail (and its push through Google Pub/Sub) |
 
 A new id is added to this table (and to `bin/diagram`'s names) in the same change; the diagram
 shows an unknown id as written.
