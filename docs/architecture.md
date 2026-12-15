@@ -84,8 +84,10 @@ take them from Packagist, never from local folders.
                │                                 no login; reads them from files
                ├─ api.<domain>/graphql      ──► gateway-public ── registered queries only
                ├─ api.<domain>/mcp          ──► gateway-public ── public MCP tools, no login
-               └─ api.<domain>/uploads/<token> ──► files ── one-use upload into inbox/,
-                                                 the token (made by the owner) is the credential
+               ├─ api.<domain>/uploads/<token> ──► files ── one-use upload into inbox/,
+               │                                 the token (made by the owner) is the credential
+               └─ api.<domain>/hooks/<name> ──► the service an outside service pushes to,
+                                                 POST only; the sender's signature is checked
                                                    │
  internal network only ────────────────────────────┼──────────────────────────────
                                                    ▼
@@ -157,6 +159,11 @@ check sits where they enter, in gateway-admin, and nowhere else.
    the URL through GraphQL (`createUploadUrl`), files checks its token itself, and the file
    lands in the owner's `inbox/` folder (`contract/files.md`, "Uploads"). That is how a file
    attached to a chat with Claude reaches the hub: Claude's code sandbox sends it there.
+   The other exception is an outside service that pushes to the hub (a webhook): the service
+   it pushes to declares its own route with labels, `api.<domain>/hooks/<name>`, POST only and
+   rate-limited by the proxy. Every request must carry the sender's signature (for example an
+   OpenID Connect token for a set audience), which the service checks before anything else and
+   answers 401 without; it keeps what the push names and does the work later, in its worker.
 7. gateway-public needs no login: it runs registered operations only, and its MCP server
    (`api.<domain>/mcp`) the public tools only.
 
@@ -352,7 +359,8 @@ contract, and its checks into the end-to-end checks here.
    admin type with fields hidden; a field not in the public type cannot leak.
 2. **A public read model.** Public resolvers read only tables written on publish.
 3. **Network separation.** gateway-admin and gateway-mcp need a login; gateway-public runs
-   registered operations and public MCP tools only; services have no route from outside.
+   registered operations and public MCP tools only; services have no route from outside but
+   files' two routes and signed webhooks on `api.<domain>/hooks/`.
 4. **No public writes yet, but not locked out.** The public API has no mutation today. (The
    one-use uploads on `api.<domain>/uploads/` are not one: only a URL the owner made in the last
    15 minutes is accepted.) The
