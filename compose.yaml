@@ -314,7 +314,7 @@ services:
   # files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
   # Google Drive (production) or a local folder (the local stand-in).
   files-migrate:
-    image: tkotosz/personal-hub-files:0.4.0
+    image: tkotosz/personal-hub-files:0.4.1
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: &files-environment
@@ -342,7 +342,7 @@ services:
 
   files:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.4.0
+    image: tkotosz/personal-hub-files:0.4.1
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: *files-environment
     tmpfs: [/tmp]
@@ -384,7 +384,7 @@ services:
   # and the hourly Drive scan.
   files-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.4.0
+    image: tkotosz/personal-hub-files:0.4.1
     command: bin/console messenger:consume outbox search scheduler_default scheduler_drive --no-interaction
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment:
@@ -401,7 +401,7 @@ services:
   # shares (repository personal-hub-shares; architecture: "Public links"): public links to private
   # files, the only public route to them (share.<domain>/<token>).
   shares-migrate:
-    image: tkotosz/personal-hub-shares:0.1.2
+    image: tkotosz/personal-hub-shares:0.1.3
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
     env_file: [{ path: var/platform-services/shares.env, required: false }]
     environment: &shares-environment
@@ -426,7 +426,7 @@ services:
 
   shares:
     restart: unless-stopped
-    image: tkotosz/personal-hub-shares:0.1.2
+    image: tkotosz/personal-hub-shares:0.1.3
     env_file: [{ path: var/platform-services/shares.env, required: false }]
     environment: *shares-environment
     tmpfs: [/tmp]
@@ -454,7 +454,7 @@ services:
   # Sends outbox events to the broker and runs the scheduled purge of old links.
   shares-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-shares:0.1.2
+    image: tkotosz/personal-hub-shares:0.1.3
     command: bin/console messenger:consume outbox scheduler_default --no-interaction
     env_file: [{ path: var/platform-services/shares.env, required: false }]
     environment:
