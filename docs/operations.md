@@ -95,6 +95,12 @@ replayed on. Run ids start with the time of the run, so they sort by time.
   on only through Support. The span query to use once it is on, tested on the local Grafana:
   `{ status = error && (span.turnout.run_id != nil || span.turnout.kind != nil) } |
   count_over_time() by (resource.service.name)`, as an instant query with a threshold above 0.
+- **A database restart:** a deploy can recreate the database (an outside image rebuilt under the
+  same tag). The workers that run use cases on a timer (automations, notifier) ask the database
+  before each round and skip the round with a warning, `Database unreachable, round skipped`,
+  while it does not answer, so a restart keeps no failed run and pages nothing; after five such
+  rounds a worker starts again with a new connection. A database down for longer pages as
+  "Container not answering": each service's `/metrics` reads it.
 - **Fetching a run:** `bin/run-fetch <service>` lists the service's newest kept runs (run id,
   pipeline); `bin/run-fetch <service> <run id>` copies that run and `_pipelines/` from the server
   (through `docker compose exec` in `/opt/personal-hub` for a platform service, in
