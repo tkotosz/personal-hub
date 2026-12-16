@@ -117,7 +117,10 @@ sent mail of the owner's (Gmail's `SENT` label), it is never announced as new ma
   still failing does not hold it. Nothing left to try: failed, with every channel's reason.
 - Quiet hours hold email as they hold push; `high` goes through both.
 - **History** is kept 90 days, then removed. It is a log, not the owner's content: no soft
-  delete, no restore.
+  delete, no restore. The owner can delete one notification (`deleteNotification`) or clear the
+  history (`clearNotificationHistory`), for good; a notification still waiting to go (queued,
+  held) is never deleted: deleting it is refused (`NOT_FINISHED`), clearing leaves it. Nothing is
+  announced: a sender never learns of it.
 
 ## Events the notifier publishes
 
@@ -154,6 +157,10 @@ type Mutation {
   setNotificationEmail(input: NotificationEmailInput!): NotificationSettingsPayload!
   "Sets the channels for one sender's notifications from now on, or (null) back to what it asks."
   setNotificationChannels(input: NotificationChannelsInput!): NotificationSettingsPayload!
+  "Deletes one notification from the history, for good. One still waiting to go is refused (NOT_FINISHED)."
+  deleteNotification(id: ID!): DeleteNotificationPayload!
+  "Deletes every notification that ended, for good; the ones still waiting to go stay."
+  clearNotificationHistory: ClearNotificationHistoryPayload!
 }
 
 input RegisterPushDeviceInput {
@@ -238,4 +245,4 @@ owns everything on the device:
    `registerPushDevice` again when the endpoint changed (`pushsubscriptionchange`, a reinstall).
    Turning notifications off calls `unregisterPushDevice` and unsubscribes.
 5. **The screens:** the devices (rename, remove, send a test), the settings (quiet hours) and the
-   history.
+   history (delete one, clear it).
