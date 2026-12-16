@@ -8,7 +8,7 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make up` — create `.env` and local certificates if missing, give the platform services
   their settings (`bin/platform-services`), start everything (platform services from their
   pinned images), compose the schemas; `make down` — stop (data volumes are kept). The pinned
-  images of files, shares, notifier, search, connections and the admin app come from Docker Hub;
+  images of files, shares, notifier, search, connections, schemas and the admin app come from Docker Hub;
   until they are published, build them in their repositories with `make image`
   (`../personal-hub-files`, `../personal-hub-connections`, …).
 - `make lint` — `tsc --noEmit` for the contract tools (services and the admin app are checked
@@ -16,6 +16,13 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make compose-schema` — compose the gateways' supergraphs from the running services into
   `var/supergraph/` (after starting or changing a service; the gateways pick it up within 10 s),
   collect their MCP tool files and their `connections.yaml` files (`var/connections/catalog.json`).
+  The schema registry (the `schemas` service) checks the composition first and keeps it as the
+  APIs' next version; in production it refuses breaking changes (then nothing is written).
+  `bin/compose-schema --accept-breaking` publishes them on purpose, `--without-registry` composes
+  without asking it (docs/architecture.md, section 6).
+- `bin/schema-check <service> < files.tar` — check a service's new `schema/` and `mcp-tools/`
+  files against the live APIs before it is deployed, without publishing (`git archive <commit>
+  schema mcp-tools | ssh <server> /opt/personal-hub/bin/schema-check <service>`).
 - `make contract-verify` — contract checks for every running service (GraphQL conventions,
   health, metrics, MCP tool files, temporary files, event and outside-service labels, consumed
   events against the broker's bindings).
@@ -49,7 +56,7 @@ server: `admin.localhost/mcp`).
   build lives in its own repository. Here: one folder per image built here (`contract/tools`,
   `tests/e2e`, `tests/fixture-subgraph`, `platform/backup`); configuration-only containers in
   `infra/<name>` and `platform/<name>`.
-- Platform services (files, shares, notifier, search, connections) and the admin app: their own
+- Platform services (files, shares, notifier, search, connections, schemas) and the admin app: their own
   repositories, run here from pinned images; their environment and labels are in `compose.yaml`.
 - Apps: their own repositories (`tkotosz/personal-hub-hello` is the template), joining through
   labels and `bin/add-service` (docs/architecture.md, section 8). Their screens are in the admin

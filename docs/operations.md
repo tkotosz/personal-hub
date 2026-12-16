@@ -51,8 +51,9 @@ opens that pull request), merged and deployed as above.
 Every deploy ends with `bin/compose-schema`: the gateways' supergraphs are composed from the
 services running on the server and picked up within 10 seconds, and the services' MCP tool
 files are collected (gateway-mcp and gateway-public are restarted when their API or tools
-changed, as they check their tools at start). If composition fails, the
-deploy fails and the gateways keep the previous schema. Dashboard or alert changes in
+changed, as they check their tools at start). If composition fails, or the schema registry
+refuses it ("The schema registry" below), the deploy fails and the gateways keep the previous
+schema. Dashboard or alert changes in
 `infra/grafana/` need `make grafana-push`.
 
 To go back to an earlier commit: on the server, `git checkout --detach <commit>`, set
@@ -201,10 +202,32 @@ development machine (`bin/setup` turns it on here; in the other repositories
 protection, which refuses a push that contains a known kind of token. Secrets live only in
 the git-ignored `.env` files and in the repository's Actions secret `DOCKERHUB_TOKEN`.
 
+## The schema registry
+
+The `schemas` platform service checks every composition before the gateways get it, and keeps
+every published version of the APIs (docs/architecture.md, section 6). In production a breaking
+change, or one that breaks a known operation (an MCP tool, a registered public operation), is
+refused: `bin/compose-schema` prints what it found, writes nothing and exits 1, so the deploy that
+ran it fails and the gateways stay on the live API.
+
+- **A refused composition:** fix the service and deploy it again. A change that is meant (a field
+  removed after its deprecation, a service taken away for good) is published on purpose, on the
+  server: `cd /opt/personal-hub && bin/compose-schema --accept-breaking` (kept in the registry as
+  accepted).
+- **Before an app's deploy:** `git archive <commit> schema mcp-tools | ssh <server>
+  /opt/personal-hub/bin/schema-check <service>` checks the app's new schema against the live APIs
+  without publishing; an app's `bin/deploy` runs it before it pulls the new image, and stops when it
+  refuses (`ACCEPT_BREAKING=1 bin/deploy` passes `--accept-breaking` to both steps).
+- **The history:** `schemaVersions(variant: ADMIN)` and `schemaChecks` on the admin API; locally,
+  every composition is in it too (accepted there, since apps come and go).
+- **A registry that is broken:** the gateways do not need it (they read `var/supergraph/`); to
+  compose without it until it is fixed, `bin/compose-schema --without-registry` (nothing is checked
+  or recorded).
+
 ## Services
 
-The platform services (files, shares, notifier, search, the admin app) are part of the platform's
-deploy, from their pinned images; their settings are in `/opt/personal-hub/var/platform-services/`
+The platform services (files, shares, notifier, search, connections, schemas, the admin app) are
+part of the platform's deploy, from their pinned images; their settings are in `/opt/personal-hub/var/platform-services/`
 (backed up nightly with the rest). The notifier's file holds the platform's VAPID key pair: lost,
 every device has to allow notifications again. Search's index (the `search-cache` volume) is not
 backed up: emptied, it is rebuilt by search asking every service for its documents again (also by

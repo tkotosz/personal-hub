@@ -113,6 +113,12 @@ services:
     environment:
       CONNECTIONS_ALLOW_HTTP: "false"
 
+  # A breaking change goes live only when accepted on purpose (bin/compose-schema --accept-breaking,
+  # an app's deploy with ACCEPT_BREAKING=1); locally they are accepted (compose.yaml).
+  contract-tools:
+    environment:
+      SCHEMA_BREAKING_CHANGES: refuse
+
   # Nightly backup of every database and the settings files, encrypted, to the R2 bucket
   # (platform/backup/backup.sh; restoring: docs/operations.md). Production only.
   backup:

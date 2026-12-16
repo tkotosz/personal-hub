@@ -50,6 +50,8 @@ gateway-public).
 ## Evolution
 
 - Additive only. Old fields get `@deprecated(reason: …)` and are removed once no client uses them.
-- ✓ The composed schemas are committed in `contract/schema/`. `make compose-schema`
-  updates them; `make contract-verify` fails until a changed schema has been composed and
-  the diff committed, so every change is reviewed.
+- The schema registry holds the line (docs/architecture.md, section 6): a breaking change (a
+  type, field, argument or enum value removed, a type changed, a required argument added), or one
+  that breaks a known operation (an MCP tool, a registered public operation), is refused before it
+  goes live in production; removing a deprecated field is done on purpose with
+  `bin/compose-schema --accept-breaking`. Every published version and its changes are kept there.

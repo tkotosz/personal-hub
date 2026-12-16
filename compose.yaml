@@ -707,6 +707,51 @@ services:
       retries: 30
     logging: *logging
 
+  # schemas (repository personal-hub-schemas): the schema registry. bin/compose-schema has it check
+  # every composition before anything is written (breaking changes, known operations broken) and
+  # publish what passes; bin/schema-check asks it before a service is deployed. Its HTTP API takes
+  # the owner's token only; its admin subgraph is the history, read only. No events, no worker.
+  schemas-migrate:
+    image: tkotosz/personal-hub-schemas:0.1.0
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/platform-services/schemas.env, required: false }]
+    environment: &schemas-environment
+      APP_ENV: prod
+      SERVICE_NAME: schemas
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: schemas
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    # The runs where something broke, kept to replay (docs/operations.md, "Failed runs").
+    volumes: [schemas-traces:/app/var/traces]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+    logging: *logging
+
+  schemas:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-schemas:0.1.0
+    env_file: [{ path: var/platform-services/schemas.env, required: false }]
+    environment: *schemas-environment
+    tmpfs: [/tmp]
+    volumes: [schemas-traces:/app/var/traces]
+    labels:
+      personal-hub.subgraph: schemas
+      personal-hub.subgraph.admin: http://schemas:8080/graphql/admin
+      personal-hub.metrics: "8080"
+      personal-hub.description: The schema registry (every published version of the APIs, the checks)
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: schemas-traces
+    depends_on:
+      schemas-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
   # --- The admin app ---
   # nginx with the admin app's built files, nothing else. The proxy routes /graphql on the
   # same address to gateway-admin, /mcp to gateway-mcp, /files/ and /ids/ to files.
@@ -730,13 +775,21 @@ services:
       traefik.http.middlewares.login-check.forwardauth.authResponseHeaders: Authorization
     logging: *logging
 
-  # One-off: schema composition and contract verification, run by bin/compose-schema
-  # (which mounts var/ and lists the running services).
+  # One-off: schema composition and contract verification, run by bin/compose-schema and
+  # bin/schema-check (which mount var/ and list the running services). It asks the schema registry
+  # as the owner.
   contract-tools:
     build: contract/tools
     image: ${IMAGE_NAME_PREFIX:-personal-hub/}contract-tools:${IMAGE_TAG:-latest}
     profiles: [tools]
     user: ${HOST_UID:-1000}:${HOST_GID:-1000}
+    environment:
+      SCHEMAS_URL: http://schemas:8080
+      OWNER_TOKEN: ${OWNER_TOKEN}
+      # What a breaking change gets when the command line does not say (--accept-breaking):
+      # locally `accept` (published, and printed), since apps come and go here and a service
+      # stopped is a breaking change; production `refuse` (compose.production.yaml).
+      SCHEMA_BREAKING_CHANGES: accept
     logging: *logging
 
   # Only during the end-to-end check (make e2e): a tiny subgraph, so the platform is tested
@@ -806,3 +859,4 @@ volumes:
   notifier-traces:
   connections-traces:
   search-traces:
+  schemas-traces:
