@@ -712,7 +712,7 @@ services:
   # publish what passes; bin/schema-check asks it before a service is deployed. Its HTTP API takes
   # the owner's token only; its admin subgraph is the history, read only. No events, no worker.
   schemas-migrate:
-    image: tkotosz/personal-hub-schemas:0.1.0
+    image: tkotosz/personal-hub-schemas:0.1.1
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/schemas.env, required: false }]
     environment: &schemas-environment
@@ -736,7 +736,7 @@ services:
 
   schemas:
     restart: unless-stopped
-    image: tkotosz/personal-hub-schemas:0.1.0
+    image: tkotosz/personal-hub-schemas:0.1.1
     env_file: [{ path: var/platform-services/schemas.env, required: false }]
     environment: *schemas-environment
     tmpfs: [/tmp]
