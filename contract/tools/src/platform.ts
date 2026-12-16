@@ -51,6 +51,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   gmail: 'Gmail',
   'web-feeds': 'Web feeds (RSS and Atom)',
   imdb: 'IMDb',
+  myanimelist: 'MyAnimeList',
 };
 
 export function outsideName(id: string): string {
