@@ -26,7 +26,8 @@ Three kinds of components:
    (`tkotosz/personal-hub-shares`), notifier (`tkotosz/personal-hub-notifier`,
    `contract/notifications.md`), search (`tkotosz/personal-hub-search`, with its engine,
    Meilisearch, `contract/search.md`), connections (`tkotosz/personal-hub-connections`,
-   `contract/connections.md`), the admin app (`tkotosz/personal-hub-admin`).
+   `contract/connections.md`), schemas (`tkotosz/personal-hub-schemas`, the schema registry,
+   section 6), the admin app (`tkotosz/personal-hub-admin`).
    - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
      (a `vX.Y.Z` tag). It has no deploy of its own.
    - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
@@ -122,6 +123,7 @@ one-off containers that never start with `make up`.
 | notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push (`contract/notifications.md`); services ask with a `<service>.notification.requested` event, the worker delivers. |
 | `<app>`, `<app>-migrate`, `<app>-worker` | one image per app, from its repository's `compose.yaml` | The app's HTTP API; its migrations, run once before it starts; its worker, if it has background work (scheduled jobs, consuming events). Platform services follow the same pattern. |
 | notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push, asked for with an event (`contract/notifications.md`). |
+| schemas, schemas-migrate | image of `personal-hub-schemas`, pinned | A platform service: the schema registry (section 6). Checks every composition before it goes live and keeps every published version of the APIs; its HTTP API takes the owner's token only, its admin subgraph is the history. |
 | connections, connections-migrate, connections-worker | image of `personal-hub-connections`, pinned | A platform service: the outside credentials services need (`contract/connections.md`); the owner connects accounts and grants them to services, a service asks for its current token with its `SERVICE_TOKEN`; reads the catalog of the services' `connections.yaml` files. |
 | search, search-migrate, search-worker, search-engine | image of `personal-hub-search`, pinned; the engine's image pinned | A platform service: one search across every service's things, fed by search documents sent as events (`contract/search.md`); the engine on the platform network only, its index in a cache volume. |
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
@@ -254,8 +256,25 @@ public MCP server (section 6).
 - The gateways read `var/supergraph/` (mounted as a folder) and re-read it every 10 seconds,
   so a new schema is live without a restart. Until something has been composed they serve a
   placeholder (`platform/gateways/no-services.graphql`).
-- There is no check for breaking changes before a deploy; the check is that composition
-  succeeds. A schema registry can take over this step later without changes to services.
+- **The schema registry** (the `schemas` platform service) decides what goes live. Before
+  `bin/compose-schema` writes anything it sends the composition there as a candidate: each
+  variant's API schema and subgraphs, and the known operations (the services' MCP tool files,
+  the registered public operations). The registry compares it with the live version of each API
+  (graphql-php's breaking-change finder) and validates the known operations against it. A
+  breaking change, or a known operation it would break, refuses the candidate in production, and
+  then nothing is written, as when composition fails; what passes is published there as the APIs'
+  next version, with its changes and the services that changed. Breaking changes go live only on
+  purpose: `bin/compose-schema --accept-breaking` (a field removed after its deprecation, a service
+  taken away). Locally they are accepted and printed, since apps come and go
+  (`SCHEMA_BREAKING_CHANGES` in compose.yaml; `refuse` in compose.production.yaml). The gateways
+  never ask the registry: they read `var/supergraph/`, so a registry that is down never takes the
+  API down (`--without-registry` composes without it).
+- **Before a deploy**, `bin/schema-check <service>` (run where the platform runs; an app's deploy
+  pipes the commit's `schema/` and `mcp-tools/` files to it over SSH) composes the service's new
+  subgraphs with the live ones of the others and has the registry check them, without
+  publishing: a refusal stops the deploy before anything starts. Every check is kept in the
+  registry, refused ones too; the history is on its admin subgraph (`schemaVersions`,
+  `schemaChecks`).
 - `make contract-verify` checks every running service against the contract.
 - Public operations are registered as files in `platform/gateways/public/operations/`; a
   client sends the sha256 of the file's bytes as `documentId`. In production anything else
@@ -342,7 +361,9 @@ from an outbox table) is one.
    services it talks to, `personal-hub.description` for one line about it. `bin/diagram` draws
    the platform from these labels, and `make contract-verify` checks them. Logs and traces need
    nothing: the collector reads every container on the platform's network.
-4. `make compose-schema` locally; on the server the deploy composes.
+4. `make compose-schema` locally; on the server the deploy composes. An app's deploy checks its
+   new schema first (`bin/schema-check`, section 6), so a breaking change stops it before it
+   starts.
 5. **Its tools for Claude** in its own repository (`contract/mcp-tools.md`), and **its screens
    in the admin app** (`personal-hub-admin`; services have no UI of their own) with a fresh
    schema snapshot there, in the same change. Nothing changes in this repository. Another
@@ -381,7 +402,7 @@ contract, and its checks into the end-to-end checks here.
 | Deletes | soft delete, restorable for 30 days, then purged; `*.deleted`, `*.restored`, `*.purged` events |
 | Time | UTC, ISO 8601 |
 | Units | SI in the API; frontends format |
-| Schema evolution | additive only; `@deprecated` before removal |
+| Schema evolution | additive only; `@deprecated` before removal; the schema registry refuses anything else unless accepted (section 6) |
 
 ## 11. Observability
 

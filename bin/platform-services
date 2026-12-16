@@ -68,4 +68,13 @@ set_value "$file" SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | c
 add_once "$file" CONNECTIONS_ENCRYPTION_KEY "$(openssl rand -base64 32)"
 chmod 600 "$file"
 
+# schemas (a Turnout service, the schema registry): its database, and the token secret (its HTTP
+# API takes the owner's token only). Made once, the secret kept up to date with .env.
+file=var/platform-services/schemas.env
+if ! grep -q '^DATABASE_URL=' "$file" 2>/dev/null; then
+  bin/add-service schemas "$file" --checks-tokens
+fi
+set_value "$file" SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | cut -d= -f2-)"
+chmod 600 "$file"
+
 echo "platform services' settings: $(ls var/platform-services | tr '\n' ' ')"

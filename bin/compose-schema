@@ -14,13 +14,25 @@
 # files into var/connections/catalog.json (the connections service reads it). The automations app's
 # catalog (the services, the events they publish, their admin tool files) goes to var/catalog/.
 # If composition fails, nothing is written and the gateways keep the last working schema.
+# Before anything is written, the schema registry (the schemas service) checks the composition
+# against the live APIs: a breaking change, or a known operation (an MCP tool, a registered public
+# operation) it would break, is refused there in production, and then nothing is written either
+# (locally breaking changes are accepted and printed: compose.yaml, SCHEMA_BREAKING_CHANGES). What
+# passes is published there as the APIs' next version.
+#   bin/compose-schema --accept-breaking    publish breaking changes on purpose (a field removed
+#                                           after its deprecation, a service taken away)
+#   bin/compose-schema --without-registry   compose without asking the registry (when it is broken)
 # gateway-mcp and gateway-public are restarted when their API changed (they read their MCP tools
 # against it at start).
 # It also writes var/access/files.json, who may read and write which folders of files.
 # `bin/compose-schema verify` checks the running services against the contract instead.
 set -eu
 cd "$(dirname "$0")/.."
-command=${1:-compose}
+command=compose
+case ${1:-} in verify|compose) command=$1; shift ;; esac
+for option in "$@"; do
+  case $option in --accept-breaking|--without-registry) ;; *) echo "Unknown option: $option" >&2; exit 2 ;; esac
+done
 mkdir -p var/supergraph var/mcp-tools var/connections
 
 # One JSON object per labelled container (identical containers, for example the old and the
@@ -83,7 +95,9 @@ if [ "$command" = verify ]; then
   # The contract checks of the GraphQL side; the temporary-files check below runs either way.
   docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools verify || verify_status=1
 else
-  docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools "$command"
+  # The registered public operations go along: the registry checks them against the new API.
+  docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" \
+    -v "$PWD/platform/gateways/public/operations:/operations/public:ro" contract-tools compose "$@"
 fi
 
 # The catalog the automations app reads (contract/mcp-tools.md, "The catalog for automations"):
