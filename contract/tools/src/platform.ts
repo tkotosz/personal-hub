@@ -50,6 +50,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   'cloudflare-dns': 'Cloudflare DNS',
   gmail: 'Gmail',
   'web-feeds': 'Web feeds (RSS and Atom)',
+  imdb: 'IMDb',
 };
 
 export function outsideName(id: string): string {
