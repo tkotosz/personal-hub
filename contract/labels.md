@@ -68,6 +68,7 @@ Google Drive) does not name it. Ids in use:
 | `web-feeds` | Web feeds: the RSS and Atom feeds of sites the owner follows |
 | `imdb` | IMDb (the owner's ratings and watchlist, through its website's API) |
 | `myanimelist` | MyAnimeList (the owner's public anime and manga lists, through its API) |
+| `steam` | Steam (the owner's games, through its Web API) |
 
 A new id is added to this table (and to `bin/diagram`'s names) in the same change; the diagram
 shows an unknown id as written.
