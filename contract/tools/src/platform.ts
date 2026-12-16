@@ -49,6 +49,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   'lets-encrypt': "Let's Encrypt",
   'cloudflare-dns': 'Cloudflare DNS',
   gmail: 'Gmail',
+  'web-feeds': 'Web feeds (RSS and Atom)',
 };
 
 export function outsideName(id: string): string {
