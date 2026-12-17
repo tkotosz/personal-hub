@@ -26,7 +26,7 @@ sender is down. So `data` carries the whole notification:
 | `title` | string, 1–100 characters | yes | The notification's title. Plain text. |
 | `text` | string, at most 300 characters | no | One or two lines under the title. Plain text. |
 | `link` | admin link, at most 500 characters | no | Where a tap leads: a path in the admin app (section "Links"). Without it, a tap opens the admin app's notifications screen. |
-| `urgency` | `low`, `normal`, `high` | no, default `normal` | Sent as the Web Push `Urgency` header. `high` also goes through quiet hours. |
+| `urgency` | `low`, `normal`, `high` | no, default `normal` | Shown in the admin app; `high` also goes through quiet hours. Every push is sent with the Web Push `Urgency: high` header whatever this says: phones hold back lower ones while idle. |
 | `channels` | `push`, `email`, `push-then-email`, `both` | no, default `push-then-email` | How it reaches the owner (section "Channels"). The owner's choice for the sender wins. |
 | `expiresAt` | DateTime | no | After this the notification is no longer worth sending (held by quiet hours, or devices offline): it is recorded as expired, not sent. Default: 24 hours after the request. |
 
