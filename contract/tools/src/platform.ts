@@ -53,6 +53,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   imdb: 'IMDb',
   myanimelist: 'MyAnimeList',
   steam: 'Steam',
+  ncore: 'nCore',
 };
 
 export function outsideName(id: string): string {
