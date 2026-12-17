@@ -470,7 +470,7 @@ services:
   # Web Push on the installed admin app. Services publish <service>.notification.requested; the
   # worker keeps each request, then sends what is due.
   notifier-migrate:
-    image: tkotosz/personal-hub-notifier:0.4.1
+    image: tkotosz/personal-hub-notifier:0.4.2
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: &notifier-environment
@@ -500,7 +500,7 @@ services:
 
   notifier:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.4.1
+    image: tkotosz/personal-hub-notifier:0.4.2
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: *notifier-environment
     tmpfs: [/tmp]
@@ -527,7 +527,7 @@ services:
   # removes the history older than 90 days.
   notifier-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.4.1
+    image: tkotosz/personal-hub-notifier:0.4.2
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment:
