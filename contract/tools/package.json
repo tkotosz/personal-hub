@@ -8,7 +8,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@theguild/federation-composition": "0.28.0",
+    "@theguild/federation-composition": "0.29.0",
     "graphql": "17.1.0",
     "yaml": "2.9.1"
   },
