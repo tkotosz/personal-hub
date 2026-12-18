@@ -1,0 +1,52 @@
+name: Dependency checks
+on:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate changed manifests and audit their locks
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only -z "$BASE...$HEAD" > "$RUNNER_TEMP/changed"
+          declare -A seen
+          while IFS= read -r -d '' file; do
+            case "${file##*/}" in
+              composer.json|composer.lock) tool=composer ;;
+              package.json|package-lock.json) tool=npm ;;
+              *) continue ;;
+            esac
+            dir=$(dirname -- "$file")
+            if [[ -n "${seen[$tool:$dir]+x}" ]]; then continue; fi
+            seen[$tool:$dir]=1
+            (
+              cd -- "$dir"
+              if [[ "$tool" == composer ]]; then
+                composer --no-plugins --no-scripts validate --no-check-publish
+                if [[ -f composer.lock ]]; then
+                  composer --no-plugins --no-scripts audit --locked
+                else
+                  composer --no-plugins --no-scripts update --dry-run --no-interaction --ignore-platform-reqs
+                fi
+              else
+                if [[ -f package-lock.json ]]; then
+                  npm ci --ignore-scripts --no-audit
+                else
+                  npm install --package-lock-only --ignore-scripts --no-audit
+                fi
+                npm audit --ignore-scripts --audit-level=high
+              fi
+            )
+          done < "$RUNNER_TEMP/changed"
