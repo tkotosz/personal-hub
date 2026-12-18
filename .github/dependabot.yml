@@ -1,0 +1,22 @@
+version: 2
+updates:
+- package-ecosystem: npm
+  directories:
+  - /contract/tools
+  - /tests/e2e
+  - /tests/fixture-subgraph
+  schedule:
+    interval: daily
+  groups:
+    security-fixes:
+      applies-to: security-updates
+      patterns:
+      - '*'
+    minor-and-patch:
+      update-types:
+      - minor
+      - patch
+  ignore:
+  - dependency-name: '*'
+    update-types:
+    - version-update:semver-major
