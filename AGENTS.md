@@ -5,6 +5,9 @@ design decisions. If a change deviates from it, update it in the same change.
 
 ## Commands
 
+- **Once, on a local platform made before the database moved to PostGIS + pgvector** (the volume
+  `database` exists, `database-postgis` does not): `bin/database-switch` before the next `make up`,
+  or the platform starts with an empty database (docs/operations.md, "The database switch").
 - `make up` — create `.env` and local certificates if missing, give the platform services
   their settings (`bin/platform-services`), start everything (platform services from their
   pinned images), compose the schemas; `make down` — stop (data volumes are kept). The pinned
