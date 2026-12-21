@@ -263,6 +263,8 @@ services:
       IDENTITY_ISSUER: https://${AUTH_HOST}/dex
       IDENTITY_JWKS_URL: http://identity:5556/dex/keys
       MCP_CLIENTS: claude
+      # claude.ai sends an Origin header; a request whose Origin is not listed here is refused.
+      MCP_ORIGINS: https://claude.ai,https://claude.com
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       OWNER_ZONE: Europe/Budapest
       GATEWAY_URL: http://gateway-admin:4000/internal/admin-mcp/graphql
