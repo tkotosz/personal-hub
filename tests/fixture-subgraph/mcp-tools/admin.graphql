@@ -8,8 +8,8 @@ query FixtureCaller @mcpTool(name: "fixture_caller", description: "The Authoriza
   fixtureCaller
 }
 
-# A tool the composed API cannot answer (as when a service it needs is not running): gateway-mcp
-# must leave it out and still offer the rest.
+# A tool the composed API cannot answer (as when a service it needs is not running): the
+# contract checks and the automations catalog must cope with it.
 mutation AbsentCreate($input: AbsentInput!) @mcpTool(name: "fixture_absent_create", description: "Belongs to no running service.") {
   createAbsent(input: $input) { id }
 }

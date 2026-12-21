@@ -58,8 +58,8 @@ take them from Packagist, never from local folders.
    rebuilt without touching services.
 3. **Each service owns its data.** No service reads another's database. Cross-service reads
    go through GraphQL federation; local copies are kept in sync by events.
-4. **Login is checked once, at the door.** The gateways to private data (gateway-admin for
-   the apps, gateway-mcp for Claude) and login-check (for the file route) check the login
+4. **Login is checked once, at the door.** The doors to private data (gateway-admin for
+   the apps, admin-mcp for Claude) and login-check (for the file route) check the login
    token; services sit on the internal network with no route from outside and trust their
    callers. Where it matters which caller it is (files, shares), callers prove it with a
    token the platform made (section 5, "Callers of the platform's services").
@@ -77,8 +77,9 @@ take them from Packagist, never from local folders.
  Claude  ──►   │
                ├─ admin.<domain>            ──► admin (nginx: the admin app's files)
                ├─ admin.<domain>/graphql    ──► gateway-admin ── checks the login token
-               ├─ admin.<domain>/mcp        ──► gateway-mcp ── checks the login token;
-               │                                 listed operations only, as MCP tools
+               ├─ admin.<domain>/mcp        ──► admin-mcp ── checks the login token; curated
+               │                                 tools, reviewed operations through
+               │                                 gateway-admin's private entry
                ├─ admin.<domain>/files/…    ──► login-check, then files (the bytes)
                ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
                ├─ share.<domain>/<token>    ──► shares ── public links to private files,
@@ -114,7 +115,7 @@ one-off containers that never start with `make up`.
 | message-broker | RabbitMQ | The `events` topic exchange. Management UI on localhost only. |
 | identity | Dex | OpenID Connect provider: login page, signed tokens. |
 | gateway-admin | Hive Gateway | The one door to private data: checks the login token, then runs the query across the services' admin subgraphs. |
-| gateway-mcp | Hive Gateway with its MCP plugin | Claude's door: an MCP server whose tools are listed GraphQL operations over the admin supergraph (section 5, "Claude"). |
+| admin-mcp | Admin MCP (PHP, Turnout, the official MCP SDK; its own repository, pinned image) | Claude's door: an MCP server with curated tools, running reviewed operations through gateway-admin's private entry (section 5, "Claude"). |
 | gateway-public | Hive Gateway with its MCP plugin | Public data without login: registered operations only, introspection off, depth and cost limits; also the public MCP server at `/mcp` (section 6); the proxy rate-limits both. |
 | login-check | Node (no dependencies) | The door for requests that need the login and are not GraphQL (the file route): the proxy asks it first; it checks the login token as gateway-admin does and passes the request on with the owner's token. No route of its own. |
 | admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files, nothing else. |
@@ -184,13 +185,13 @@ signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET
 - **A service:** its `SERVICE_TOKEN`, which `bin/add-service` writes into its env file
   (`bin/service-token <name>` prints it again).
 - **The owner:** `OWNER_TOKEN` (in `.env`, made from the secret by `bin/setup`). No browser
-  ever holds it: gateway-admin and gateway-mcp send it on every subgraph request, after the
-  login check; login-check puts it on requests through the file route in place of the login
+  ever holds it: gateway-admin sends it on every subgraph request (Admin MCP's through its
+  private entry too), after the login check; login-check puts it on requests through the file route in place of the login
   token.
 - A service that checks callers gets the secret with `bin/add-service … --checks-tokens`;
   nothing is stored, and a new secret replaces every token.
 - **Acting for the owner:** the automations app runs rules the owner wrote, calling the
-  services' tool operations on their admin subgraphs as the owner would through Claude. It gets
+  services' tool operations on their admin subgraphs as the owner. It gets
   `OWNER_TOKEN` with `bin/add-service … --acts-for-owner` and sends it as gateway-admin does. It
   is the only app that does; any other gets its own `SERVICE_TOKEN` only.
 - **Which client:** the gateways add `x-hub-client` (`admin-app`, `claude`; `automations` from the
@@ -210,8 +211,9 @@ platform's own services.
 ### Claude
 
 Claude (its apps' custom connector, and Claude Code) reaches the private data as the owner,
-through gateway-mcp at `admin.<domain>/mcp` (beside the admin app's `/graphql`), an MCP server following the MCP authorization
-specification:
+through Admin MCP (`admin-mcp`, repository personal-hub-admin-mcp, run from a pinned image) at
+`admin.<domain>/mcp` (beside the admin app's `/graphql`), an MCP server following the MCP
+authorization specification:
 
 1. A request without a valid token gets 401 with `WWW-Authenticate: Bearer
    resource_metadata=…`. The protected resource metadata
@@ -221,28 +223,27 @@ specification:
    `offline_access`; Dex shows its "Grant access" screen once per connection, as MCP clients
    ask with `prompt=consent`. Dex has no dynamic client registration, so the connector is set
    up with the client id.
-3. gateway-mcp checks the token like gateway-admin, but accepts only the audience `claude`,
-   and checks the allowed email before a request is handled, so another account never sees
-   the tool list.
-4. Its only endpoint is `/mcp`, which speaks MCP, not GraphQL: only the operations listed as
-   tools run. The proxy routes only `/mcp` and the metadata there.
+3. admin-mcp checks the token itself (signature with Dex's keys, issuer, lifetime, the allowed
+   verified email) and accepts only the audiences in `MCP_CLIENTS` (`claude`): Dex names the
+   client there, not the MCP URL. It checks every request, the tool list included, so another
+   account never sees it. A `claude` token is refused at gateway-admin's `/graphql` (its
+   audiences are the apps'), and an app's token at admin-mcp.
+4. Its tools are curated in its repository: each is a use case over one or more reviewed
+   GraphQL operations, with typed inputs and results. It runs them only through gateway-admin's
+   **private entry** (`/internal/admin-mcp/graphql`, no proxy route, docs/admin-mcp-gateway.md):
+   a request there carries Admin MCP's credential (`ADMIN_MCP_SECRET`) and the ID of an
+   operation in the manifest, never GraphQL text, and the gateway runs that operation as the
+   owner. The proxy routes only `/mcp` and the metadata to admin-mcp.
 
-**Tools** come from the services: each serves its own tool files
-(`GET /mcp-tools/admin.graphql`, and `/mcp-tools/public.graphql` with public data), announced
-with the label `personal-hub.mcp-tools`; `bin/compose-schema` collects them into
-`var/mcp-tools/<variant>/` (`contract/mcp-tools.md`). A tool is a named GraphQL operation
-marked `@mcpTool(name: "<service>_<what>", description: "…")`. At start gateway-mcp checks each
-against the composed admin API and leaves out the ones it cannot answer (a service not
-running), so `bin/compose-schema` restarts it when that API or the tool files changed. Queries
-are offered as read-only, mutations as writing; `delete…`, `revoke…` and `purge…` ones, and
-those marked `confirm: "always"` (`shares_create`: it makes a private file public), as
-destructive, so the Claude app asks before them by default; there each tool can be allowed,
-asked for, or blocked. Results are JSON text (no output schemas: custom scalars would be
-described wrongly). `{ADMIN_URL}` in a tool file becomes the admin app's address, so a tool can
-hand the owner a link to a page there (a file to open, the upload screen): a model cannot carry
-files, so bytes move in the admin app, not through the chat. Reading the tool files and keeping
-the usable ones is `platform/gateways/mcp-tools.ts`, shared by gateway-mcp and gateway-public's
-public MCP server (section 6).
+**The manifest** (`var/admin-mcp/manifest.json`) lists the operations of the tools named in
+`platform/admin-mcp/tools`. `bin/compose-schema` writes it after each composition with the
+pinned image's own `bin/manifest`, leaving out a tool the composed admin API cannot answer (a
+service not running); gateway-admin and admin-mcp read it again when it changes. The schema
+registry checks the manifest's operations with every composition, so a change that would break
+one is refused in production.
+
+The services' admin tool files (`contract/mcp-tools.md`) are not Claude's tools: they are the
+automations app's steps. A workflow Claude should do gets a curated tool in Admin MCP.
 
 ## 6. GraphQL and the gateways
 
@@ -284,16 +285,16 @@ public MCP server (section 6).
   is refused and introspection is off. Locally gateway-public also accepts query text and
   introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
   client against `api.localhost` before they are saved as files.
-- The [Admin MCP gateway prototype](admin-mcp-gateway.md) uses the admin supergraph through
-  an internal path with its own bearer credential and a manifest of reviewed operations.
-  The default Compose stack does not enable this path. Traefik routes only the existing
-  browser `/graphql` path to gateway-admin.
+- **Admin MCP's private entry** ([admin-mcp-gateway.md](admin-mcp-gateway.md)) is gateway-admin's
+  `/internal/admin-mcp/graphql`: Admin MCP's own credential and an operation ID from the manifest,
+  run as the owner over the same admin supergraph. Traefik routes only the browser `/graphql`
+  path to gateway-admin, so the entry is reachable on the internal network only.
 - **The public MCP server** is gateway-public's MCP plugin at `api.<domain>/mcp`: no login,
   for anyone's assistant. Its tools are the services' public tool files
   (`/mcp-tools/public.graphql`, collected into `var/mcp-tools/public/`), marked `@mcpTool` as
-  Claude's private tools are, checked against the composed public API at start (so
+  the services' admin tool files are, checked against the composed public API at start (so
   `bin/compose-schema` restarts gateway-public when that API or the files changed). Whatever
-  the public API offers can be a tool, annotated as for gateway-mcp; the public API has no
+  the public API offers can be a tool (a query reads, a mutation writes); the public API has no
   mutation yet (section 9). Over the public supergraph only, no tool can reach private data.
   `/mcp` speaks MCP, not GraphQL: a client there cannot send a query of its own, so the
   registered-operations rule makes an exception for `/mcp` and the tool operations run in
@@ -371,7 +372,8 @@ from an outbox table) is one.
 4. `make compose-schema` locally; on the server the deploy composes. An app's deploy checks its
    new schema first (`bin/schema-check`, section 6), so a breaking change stops it before it
    starts.
-5. **Its tools for Claude** in its own repository (`contract/mcp-tools.md`), and **its screens
+5. **Its tool operations** (automations steps, public tools) in its own repository
+   (`contract/mcp-tools.md`), Claude's curated tools for it in Admin MCP, and **its screens
    in the admin app** (`personal-hub-admin`; services have no UI of their own) with a fresh
    schema snapshot there, in the same change. Nothing changes in this repository. Another
    client, such as a separate frontend or a native app, is its own repository too: it gets its
@@ -387,7 +389,7 @@ contract, and its checks into the end-to-end checks here.
 1. **Separate schemas and types.** A public type is a projection (`PublicGreeting`), not the
    admin type with fields hidden; a field not in the public type cannot leak.
 2. **A public read model.** Public resolvers read only tables written on publish.
-3. **Network separation.** gateway-admin and gateway-mcp need a login; gateway-public runs
+3. **Network separation.** gateway-admin and admin-mcp need a login; gateway-public runs
    registered operations and public MCP tools only; services have no route from outside but
    files' two routes and signed webhooks on `api.<domain>/hooks/`.
 4. **No public writes yet, but not locked out.** The public API has no mutation today. (The
@@ -426,12 +428,13 @@ contract, and its checks into the end-to-end checks here.
 
 ## 12. Security
 
-- One allowed account; login checked by gateway-admin, gateway-mcp and login-check (section 5).
+- One allowed account; login checked by gateway-admin, admin-mcp and login-check (section 5).
 - The owner's token (`OWNER_TOKEN`) never reaches a browser; services prove who they are with
   their `SERVICE_TOKEN`; a new `SERVICE_TOKEN_SECRET` replaces every token.
-- Claude acts as the owner, with the listed tools only. Cutting it off: block tools or
-  remove the connector in the Claude app; stop gateway-mcp; remove the `claude` client from
-  Dex (its refresh tokens stop working).
+- Claude acts as the owner, with Admin MCP's curated tools only, which run only the manifest's
+  operations. Cutting it off: block tools or remove the connector in the Claude app; stop
+  admin-mcp; remove the `claude` client from Dex (its refresh tokens stop working); a new
+  `ADMIN_MCP_SECRET` shuts its gateway entry.
 - Services, database, broker and collector have no proxy route (except files' route behind
   login-check, and shares' public links); the broker's management UI
   and Traefik's dashboard are on localhost only.
@@ -472,15 +475,17 @@ infra/            proxy, database init, message broker, telemetry collector, Gra
 platform/
   identity/       Dex configuration
   login-check/    the door for the file route
-  gateways/       admin, mcp and public gateway configs, the no-services placeholder
-                  schema, registered public operations, mcp-tools.ts (both MCP servers'
-                  tool loading)
+  gateways/       admin and public gateway configs, the no-services placeholder
+                  schema, registered public operations, mcp-tools.ts (the public MCP
+                  server's tool loading)
+  admin-mcp/      tools: the Admin MCP tools enabled (their manifest is generated)
 contract/         GraphQL conventions, events, files (identity tokens, access, the API),
                   MCP tools, labels, contract tools (compose, verify, diagram)
 tests/e2e/        the browser end-to-end check of the platform
 tests/fixture-subgraph/  a tiny subgraph and its tool files, used only by that check
 var/supergraph/   the composed supergraphs (git-ignored, written by bin/compose-schema)
 var/mcp-tools/    the services' MCP tool files (git-ignored, same)
+var/admin-mcp/    Admin MCP's operation manifest (git-ignored, same)
 var/access/       who may use which folders of files (git-ignored, same)
 var/platform-services/  the platform services' settings (git-ignored, bin/platform-services)
 var/diagram/      the platform drawn from its labels (git-ignored, bin/diagram)

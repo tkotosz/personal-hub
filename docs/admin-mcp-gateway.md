@@ -1,6 +1,7 @@
-# Admin MCP gateway prototype
+# Admin MCP's private entry
 
-Run `node tests/admin-mcp-gateway/check.mjs` from the Hub checkout. The check starts the
+Admin MCP (`admin-mcp`, repository personal-hub-admin-mcp) runs its tools' operations through
+gateway-admin. `node tests/admin-mcp-gateway/check.mjs` checks the entry on its own: it starts the
 pinned Hive Gateway and Traefik with a synthetic subgraph and identity keys. It binds random
 ports on localhost and removes its containers and network when it exits. The stand-in
 identity service signs fixture browser and agent JWTs.
@@ -31,27 +32,36 @@ missing or invalid credential, 404 for an unknown operation, 400 for an invalid 
 }
 ```
 
-## Local configuration and rotation
+## In the platform
 
-In an isolated gateway instance, mount the build-generated manifest read-only and set
-`ADMIN_MCP_MANIFEST_PATH` to its path inside the container. Set `ADMIN_MCP_SERVICE_SECRETS`
-to a dedicated secret generated with `openssl rand -hex 32`. Issue the same value to Admin MCP
-through its local configuration. The isolated test Compose file accepts the host path
-`MCP_FIXTURE_MANIFEST` and the credential list `MCP_FIXTURE_SERVICE_SECRETS`. Use a separate
-Compose project when starting it for a client test, then read the gateway's localhost port
-with `docker compose port gateway 4000` using the same Compose file and project. Its
-synthetic schema supports `fixtureRead(value: String!)`, `fixtureWrite(value: String!)`,
-and `fixtureOther`.
+`compose.yaml` gives gateway-admin `ADMIN_MCP_SERVICE_SECRETS` (`ADMIN_MCP_SECRET`, and
+`ADMIN_MCP_PREVIOUS_SECRET` beside it while rotating) and `ADMIN_MCP_MANIFEST_PATH`
+(`var/admin-mcp/manifest.json`, mounted read-only); admin-mcp gets `ADMIN_MCP_SECRET` as its
+`GATEWAY_SECRET` and the same manifest. `bin/setup` and `bin/server-env` make the secret.
 
-To rotate credentials, restart the gateway with the old and new values in a comma-separated
-list, switch Admin MCP to the new credential, then restart the gateway with the new value
-alone. To roll forward and retain rollback compatibility, register the union of the old
-and new build manifests before switching the client. A changed document gets a new ID.
-Retain an old document until its client rollback window closes, then remove it from the
-gateway manifest and restart.
+`bin/compose-schema` writes the manifest after each composition: the pinned Admin MCP image's
+`bin/manifest --usable` with the tools named in `platform/admin-mcp/tools`, leaving out those the
+composed admin API cannot answer. gateway-admin reads the manifest again when the file changes
+(no restart), and treats a missing one as no operations, so it starts before the first
+composition; admin-mcp reads it on each request.
 
-The composition and pre-deploy registry checks read `var/admin-mcp/manifest.json` when
-present. Supply the same artifact the gateway uses, including any rollback operations.
-Set `ADMIN_MCP_REGISTRY_MANIFEST=/work/admin-mcp/manifest.json` in the environment of the
-check scripts to require it. A missing required manifest or mismatched ID stops the check.
-The registry validates all included documents against the candidate admin API.
+Rotating the credential: move the current value to `ADMIN_MCP_PREVIOUS_SECRET`, set a new
+`ADMIN_MCP_SECRET`, recreate gateway-admin and admin-mcp, then empty
+`ADMIN_MCP_PREVIOUS_SECRET` and recreate them again. A new Admin MCP image whose operations
+changed gets its manifest from the next `bin/compose-schema` (every deploy runs it); a changed
+document gets a new ID, so between the image starting and the manifest being written, its
+changed tools answer "unavailable".
+
+`bin/compose-schema` and `bin/schema-check` send the live manifest's operations to the schema
+registry with the candidate (`ADMIN_MCP_REGISTRY_MANIFEST`), which validates them against the
+candidate admin API: a composition or a service deploy that would break one is refused in
+production.
+
+## The isolated check
+
+The isolated test Compose file accepts the host folder `MCP_FIXTURE_MANIFEST_DIR` (the check
+writes the manifest into it after the gateway starts) and the credential list
+`MCP_FIXTURE_SERVICE_SECRETS`. Use a separate Compose project when starting it for a client
+test, then read the gateway's localhost port with `docker compose port gateway 4000` using the
+same Compose file and project. Its synthetic schema supports `fixtureRead(value: String!)`,
+`fixtureWrite(value: String!)`, and `fixtureOther`.

@@ -71,7 +71,7 @@ server: `admin.localhost/mcp`).
 
 - Services have no login code and no proxy route (two exceptions, both files': the file route
   on the admin address, behind login-check, and one-use uploads into `inbox/` on the API
-  address, `api.<domain>/uploads/<token>`, where the token the owner made is the credential). Only gateway-admin, gateway-mcp and login-check check the login
+  address, `api.<domain>/uploads/<token>`, where the token the owner made is the credential). Only gateway-admin, admin-mcp and login-check check the login
   token. The owner's token (`OWNER_TOKEN`) never reaches a browser.
 - Callers of the platform's services (files, shares, connections) are told apart by tokens made
   from `SERVICE_TOKEN_SECRET` (`contract/files.md`, `bin/service-token`).
@@ -86,8 +86,10 @@ server: `admin.localhost/mcp`).
 - Soft-deletable data gets a restore mutation, a `Purger` and the `*.restored` / `*.purged`
   events.
 - Adding a service: follow "Adding a service" in the architecture document.
-- MCP tools come from the services (`contract/mcp-tools.md`): each serves its own tool files;
-  nothing about a service's tools lives here. A service's admin screens (in the admin app) and
+- Tool files come from the services (`contract/mcp-tools.md`): each serves its own, for the
+  automations app's steps (admin) and the public MCP server (public); nothing about a service's
+  tools lives here. Claude's tools are curated in Admin MCP (`personal-hub-admin-mcp`), which
+  runs only the operations of its manifest (`platform/admin-mcp/tools`, `bin/compose-schema`). A service's admin screens (in the admin app) and
   its tools come in the same change; a tool is one named operation,
   `@mcpTool(name: "<service>_<what>")`. Public tools (anyone, no login) are over the public API
   only; there is no public write yet (the first one gets its own plan).

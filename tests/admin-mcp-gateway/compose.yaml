@@ -27,11 +27,12 @@ services:
       ADMIN_EMAIL: fixture@example.test
       OWNER_TOKEN: fake-fixture-owner
       ADMIN_MCP_SERVICE_SECRETS: ${MCP_FIXTURE_SERVICE_SECRETS:?}
-      ADMIN_MCP_MANIFEST_PATH: /gateway/manifest.json
+      ADMIN_MCP_MANIFEST_PATH: /gateway/admin-mcp/manifest.json
     volumes:
       - ../../platform/gateways/admin/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./admin.graphql:/gateway/supergraph/admin.graphql:ro
-      - ${MCP_FIXTURE_MANIFEST:?}:/gateway/manifest.json:ro
+      # the folder, as in the platform: a manifest written in later is seen
+      - ${MCP_FIXTURE_MANIFEST_DIR:?}:/gateway/admin-mcp:ro
     ports:
       - "127.0.0.1::4000"
     depends_on:

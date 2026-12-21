@@ -22,8 +22,9 @@
 #   bin/compose-schema --accept-breaking    publish breaking changes on purpose (a field removed
 #                                           after its deprecation, a service taken away)
 #   bin/compose-schema --without-registry   compose without asking the registry (when it is broken)
-# gateway-mcp and gateway-public are restarted when their API changed (they read their MCP tools
-# against it at start).
+# gateway-public is restarted when its API changed (it reads its MCP tools against it at start).
+# Admin MCP's manifest (var/admin-mcp/manifest.json) is written anew; gateway-admin and admin-mcp
+# read it again when it changes.
 # It also writes var/access/files.json, who may read and write which folders of files.
 # `bin/compose-schema verify` checks the running services against the contract instead.
 set -eu
@@ -76,12 +77,15 @@ fi
 
 # contract-tools writes into var/ as the user running this script (on the server, deploy).
 export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
-# The two MCP servers read their tools and check them against their API when they start (below).
+# The public MCP server reads its tools and checks them against its API when it starts (below).
 state() { # <variant>: its API and its tool files, as one checksum
   cat "var/supergraph/$1.schema.graphql" var/mcp-tools/"$1"/*.graphql 2>/dev/null | cksum
 }
-before_admin=$(state admin)
 before_public=$(state public)
+# The operations Admin MCP runs now go to the registry too: a composition that breaks one is refused.
+if [ -f var/admin-mcp/manifest.json ]; then
+  export ADMIN_MCP_REGISTRY_MANIFEST=/work/admin-mcp/manifest.json
+fi
 verify_status=0
 if [ "$command" = verify ]; then
   # The broker's bindings of the events exchange, compared with the services' consume labels
@@ -119,9 +123,24 @@ if [ "$command" = compose ]; then
   done
 fi
 
-# The MCP servers read their tools and check them against their API when they start (tools of
-# services that are not composed are left out), so each starts again when its API or its tool
-# files changed: gateway-mcp for the admin variant, gateway-public for the public one.
+# Admin MCP's manifest (docs/admin-mcp-gateway.md): the operations of the tools listed in
+# platform/admin-mcp/tools that the composed admin API can answer, made by the pinned image's own
+# bin/manifest (which leaves the others out, saying so). Written beside its place and moved there.
+if [ "$command" = compose ]; then
+  mkdir -p var/admin-mcp
+  if docker compose run --rm --no-deps --no-TTY -v "$PWD/var/supergraph:/supergraph:ro" admin-mcp \
+    php bin/manifest --usable /supergraph/admin.schema.graphql $(grep -v '^#' platform/admin-mcp/tools) \
+    > var/admin-mcp/.manifest.json.tmp; then
+    mv var/admin-mcp/.manifest.json.tmp var/admin-mcp/manifest.json
+  else
+    rm -f var/admin-mcp/.manifest.json.tmp
+    echo "Admin MCP's manifest was not updated; it keeps the last one" >&2
+  fi
+fi
+
+# The public MCP server reads its tools and checks them against its API when it starts (tools of
+# services that are not composed are left out), so it starts again when its API or its tool files
+# changed.
 restart_when_changed() { # <variant> <checksum before> <gateway>
   if [ "$command" = compose ] && [ "$(state "$1")" != "$2" ] \
     && [ -n "$(docker compose ps -q "$3")" ]; then
@@ -130,7 +149,6 @@ restart_when_changed() { # <variant> <checksum before> <gateway>
     docker compose up -d --no-build --no-recreate --wait "$3"
   fi
 }
-restart_when_changed admin "$before_admin" gateway-mcp
 restart_when_changed public "$before_public" gateway-public
 
 # Temporary files (contract: "Temporary and cached files"): every running container of a

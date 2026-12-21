@@ -56,7 +56,7 @@ staticClients:
     # Where Dex may send the browser after logging out.
     postLogoutRedirectURIs:
       - https://{{ .Env.ADMIN_HOST }}/
-  # Claude (its apps' custom connector) through gateway-mcp: a public client, so the connector
+  # Claude (its apps' custom connector) through Admin MCP: a public client, so the connector
   # is set up with this client id and no secret. PKCE protects the login.
   - id: claude
     name: Claude

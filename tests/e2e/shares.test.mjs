@@ -1,12 +1,11 @@
 // The shares service with the platform, when it runs on this machine with files (from the
 // personal-hub-shares and personal-hub-files repositories: `make up` there): a public link made
-// through GraphQL, the admin app's Public link and Shares screen, and Claude's shares tools.
+// through GraphQL, and the admin app's Public link and Shares screen.
 // Each link is fetched without a login, then revoked, then gives 404. Skipped when shares or
 // files is not running.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { env, eventually, logIn, openBrowser, tokenOf } from './helpers.mjs';
-import { connect } from './mcp-client.mjs';
 
 const ADMIN = `https://${env.ADMIN_HOST}`;
 // Made-up test files only, in a folder of their own.
@@ -111,38 +110,6 @@ test("shares: an opened file's Public link makes a link; the Shares screen shows
   await admin.getByText(`The link to ${name} no longer works.`).waitFor();
   await admin.getByRole('group', { name: 'Links' }).getByRole('button', { name: 'All' }).click();
   await admin.locator('button.r', { hasText: name }).first().getByText('revoked', { exact: true }).waitFor();
-  assert.equal((await fetchPublic(t, url)).status(), 404);
-
-  await context.request.delete(`${ADMIN}/files/${file.path}`, { headers: { authorization: `Bearer ${token}` } });
-});
-
-test("shares: Claude's tools make, list and revoke a link; making one is marked destructive", async (t) => {
-  const context = await openBrowser(t);
-  const token = await tokenOf(await logIn(context));
-  // A platform service: it always runs with the platform (docs/architecture.md).
-  assert.ok(await sharesRun(context, token), 'shares runs with the platform');
-  const file = await upload(context, token, `tools-${Date.now()}.txt`);
-
-  // A browser without a Dex session, so the MCP login shows Dex's password page.
-  const client = await connect(await openBrowser(t), env.ADMIN_EMAIL);
-  t.after(() => client.close());
-  const { tools } = await client.listTools();
-  const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
-  for (const name of ['shares_list', 'shares_create', 'shares_revoke']) assert.ok(byName[name], `${name} is offered`);
-  assert.equal(byName.shares_list.annotations?.readOnlyHint, true);
-  assert.equal(byName.shares_create.annotations?.destructiveHint, true, 'Claude asks before making a public link');
-  assert.equal(byName.shares_revoke.annotations?.destructiveHint, true);
-
-  const created = JSON.parse((await client.callTool({ name: 'shares_create', arguments: { fileId: file.id, expiresInDays: 1 } })).content[0].text);
-  assert.deepEqual(created.createShare.userErrors, []);
-  const { id, url } = created.createShare.share;
-  assert.equal((await fetchPublic(t, url)).status(), 200);
-
-  const listed = JSON.parse((await client.callTool({ name: 'shares_list', arguments: { fileId: file.id } })).content[0].text);
-  assert.ok(listed.shares.nodes.some((node) => node.id === id && node.active), 'shares_list finds the link');
-
-  const revoked = JSON.parse((await client.callTool({ name: 'shares_revoke', arguments: { id } })).content[0].text);
-  assert.equal(revoked.revokeShare.share.active, false);
   assert.equal((await fetchPublic(t, url)).status(), 404);
 
   await context.request.delete(`${ADMIN}/files/${file.path}`, { headers: { authorization: `Bearer ${token}` } });

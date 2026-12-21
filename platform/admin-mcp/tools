@@ -1,0 +1,10 @@
+# Admin MCP's enabled tools (repository personal-hub-admin-mcp): bin/compose-schema writes the
+# manifest of their operations into var/admin-mcp/, leaving out a tool the composed admin API
+# cannot answer (its service is not running). One name per line.
+search
+activity_statistics
+get_spending
+get_agenda
+set_reminder
+snooze_reminder
+complete_reminder

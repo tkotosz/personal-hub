@@ -1,4 +1,5 @@
-// gateway-admin: the apps' door to private data (Claude's is gateway-mcp). Every request needs
+// gateway-admin: the apps' door to private data (Claude's is Admin MCP, through the private entry
+// below). Every request needs
 // a valid identity-provider token for the one allowed, verified email address, issued to one
 // of the listed apps.
 // Services behind it have no login code: they are on the internal network only.
@@ -10,7 +11,7 @@ import {
   type GatewayPlugin,
 } from '@graphql-hive/gateway';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { GraphQLError, Kind, parse } from 'graphql';
 
 function env(name: string): string {
@@ -91,6 +92,25 @@ function loadManifest(path: string): Map<string, { query: string; operationName:
   return operations;
 }
 
+/**
+ * The manifest as bin/compose-schema last wrote it: read again when the file changes, so a new
+ * manifest needs no restart; none yet (a fresh setup, before the first composition) is no
+ * operations, so gateway-admin starts without it.
+ */
+function manifestReader(path: string): () => Map<string, { query: string; operationName: string }> {
+  let cached: { modified: number; documents: Map<string, { query: string; operationName: string }> } | undefined;
+  return () => {
+    let modified: number;
+    try {
+      modified = statSync(path).mtimeMs;
+    } catch {
+      return new Map();
+    }
+    if (cached?.modified !== modified) cached = { modified, documents: loadManifest(path) };
+    return cached.documents;
+  };
+}
+
 async function readMcpBody(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
   if (!reader) throw new Error('Missing body');
@@ -119,7 +139,7 @@ function adminMcpEntry(): GatewayPlugin[] {
   }
   // Compare fixed-length digests and allow a second credential during rotation.
   const credentials = secrets.map((secret) => createHash('sha256').update(secret).digest());
-  const documents = loadManifest(env('ADMIN_MCP_MANIFEST_PATH'));
+  const documents = manifestReader(env('ADMIN_MCP_MANIFEST_PATH'));
   // A separate in-process runtime has no Dex bypass on the browser runtime. This runtime
   // receives only requests reconstructed after the private entry's checks.
   const internal = createGatewayRuntime({
@@ -165,7 +185,7 @@ function adminMcpEntry(): GatewayPlugin[] {
         || (payload.variables !== undefined && !isRecord(payload.variables))) {
         return reject(400, 'Invalid operation request');
       }
-      const operation = documents.get(payload.id);
+      const operation = documents().get(payload.id);
       if (operation === undefined) return reject(404, 'Unknown operation');
 
       const headers = new fetchAPI.Headers({ 'content-type': 'application/json', accept: 'application/json' });

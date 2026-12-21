@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,15 +12,21 @@ const read = 'query FixtureRead($value: String!) { fixtureRead(value: $value) }'
 const write = 'mutation FixtureWrite($value: String!) { fixtureWrite(value: $value) }';
 const id = (document) => 'sha256:' + createHash('sha256').update(document).digest('hex');
 const folder = mkdtempSync(join(tmpdir(), 'admin-mcp-gateway-'));
+chmodSync(folder, 0o755);
 const manifest = join(folder, 'manifest.json');
-writeFileSync(manifest, JSON.stringify({ version: 1, operations: { [id(read)]: read, [id(write)]: write } }));
+// Written only once the gateway runs: it must start without one, and see it without a restart.
+function writeManifest() {
+  writeFileSync(manifest + '.tmp', JSON.stringify({ version: 1, operations: { [id(read)]: read, [id(write)]: write } }));
+  chmodSync(manifest + '.tmp', 0o644);
+  renameSync(manifest + '.tmp', manifest);
+}
 const secrets = [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')];
 
 const config = fileURLToPath(new URL('compose.yaml', import.meta.url));
 const project = 'hub-mcp-gateway-test-' + process.pid;
 function compose(...args) {
   return execFileSync('docker', ['compose', '-f', config, '-p', project, ...args], {
-    env: { ...process.env, MCP_FIXTURE_MANIFEST: manifest, MCP_FIXTURE_SERVICE_SECRETS: secrets.join(',') },
+    env: { ...process.env, MCP_FIXTURE_MANIFEST_DIR: folder, MCP_FIXTURE_SERVICE_SECRETS: secrets.join(',') },
     encoding: 'utf8',
   }).trim();
 }
@@ -86,6 +92,12 @@ try {
     const response = await post('/graphql', credential, { query: '{ fixtureOther }' });
     assert.ok(response.status >= 400, `browser GraphQL accepted an unrelated credential (HTTP ${response.status})`);
   }
+
+  // No manifest yet: the gateway runs, and every operation is unknown.
+  assert.equal((await post(privatePath, secrets[0], { id: id(read), variables: { value: 'x' } })).status, 404);
+  writeManifest();
+  assert.equal((await post(privatePath, secrets[0], { id: id(read), variables: { value: 'x' } })).status, 200,
+    'a manifest written later is read without a restart');
 
   const before = await (await fetch(fixture + '/fixture/calls')).json();
   for (const credential of [undefined, 'not-the-service-secret', tokens.browser, tokens.agent, 'fake-fixture-owner']) {

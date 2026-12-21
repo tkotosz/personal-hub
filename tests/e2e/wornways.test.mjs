@@ -6,7 +6,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { env, eventually, logIn, openBrowser, tokenOf } from './helpers.mjs';
-import { connect } from './mcp-client.mjs';
 
 const ADMIN = `https://${env.ADMIN_HOST}`;
 const DAY = '2025-05-10';
@@ -42,7 +41,7 @@ async function wornwaysRuns(context, token) {
   return data.video !== null && data.file !== null;
 }
 
-test("wornways: a made-up ride through files, a server render that plays through the file route, the Videos screen, Claude's tools", async (t) => {
+test("wornways: a made-up ride through files, a server render that plays through the file route, the Videos screen", async (t) => {
   const context = await openBrowser(t);
   const page = await logIn(context);
   const token = await tokenOf(page);
@@ -57,13 +56,13 @@ test("wornways: a made-up ride through files, a server render that plays through
   const put = await context.request.put(`${ADMIN}/files/${path}`, { headers: { ...auth, 'content-type': 'application/gpx+xml' }, data: madeUpRide() });
   assert.equal(put.status(), 201);
   try {
-    await checkRenderScreenAndTools(t, context, page, token, auth);
+    await checkRenderScreen(t, context, page, token, auth);
   } finally {
     await context.request.delete(`${ADMIN}/files/${path}`, { headers: auth });
   }
 });
 
-async function checkRenderScreenAndTools(t, context, page, token, auth) {
+async function checkRenderScreen(t, context, page, token, auth) {
 
   // The library takes it in on a sync, then a short, small highlight of that day.
   await graphql(context, token, 'mutation { syncLibrary { userErrors { message } } }');
@@ -95,38 +94,7 @@ async function checkRenderScreenAndTools(t, context, page, token, auth) {
   await page.getByRole('button', { name: 'Play' }).click();
   await page.locator('video').waitFor();
 
-  // Claude's tools, from a browser without a Dex session.
-  const client = await connect(await openBrowser(t), env.ADMIN_EMAIL);
-  t.after(() => client.close());
-  const { tools } = await client.listTools();
-  const names = tools.map((tool) => tool.name).filter((n) => n.startsWith('wornways_')).sort();
-  assert.deepEqual(names, [
-    'wornways_delete_video',
-    'wornways_list_videos',
-    'wornways_render',
-    'wornways_render_settings',
-    'wornways_render_status',
-    'wornways_restore_video',
-  ]);
-  assert.equal(tools.find((tool) => tool.name === 'wornways_list_videos').annotations?.readOnlyHint, true);
-  assert.equal(tools.find((tool) => tool.name === 'wornways_delete_video').annotations?.destructiveHint, true);
-  assert.ok(tools.find((tool) => tool.name === 'wornways_render_status').description.includes(`${ADMIN}/videos?video=`));
-
-  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
-  const listed = await call('wornways_list_videos', { first: 50 });
-  assert.ok(listed.videos.nodes.some((video) => video.id === done.video.id));
-  const status = await call('wornways_render_status', { id: requested.id });
-  assert.equal(status.render.state, 'DONE');
-  const settings = await call('wornways_render_settings');
-  assert.ok(settings.renderSettings.some((setting) => setting.name === 'camera'));
-  assert.ok(settings.library.activityCount >= 1);
-  const refused = await call('wornways_render', { preset: 'nope' });
-  assert.equal(refused.renderVideo.render, null);
-  assert.equal(refused.renderVideo.userErrors[0].code, 'INVALID');
-
-  const deleted = await call('wornways_delete_video', { id: done.video.id });
+  // The made-up video is removed again (Claude's Wornways tools are not curated yet).
+  const deleted = await graphql(context, token, 'mutation ($id: ID!) { deleteVideo(id: $id) { video { deletedAt } } }', { id: done.video.id });
   assert.ok(deleted.deleteVideo.video.deletedAt);
-  const restored = await call('wornways_restore_video', { id: done.video.id });
-  assert.equal(restored.restoreVideo.video.deletedAt, null);
-  await call('wornways_delete_video', { id: done.video.id });
 }

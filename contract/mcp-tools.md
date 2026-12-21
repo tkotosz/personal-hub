@@ -1,13 +1,14 @@
 # MCP tools
 
-A service offers MCP tools (for Claude through gateway-mcp, and for anyone's assistant through
-gateway-public's public MCP server) by serving its own tool files. The platform collects them;
-adding or changing a service's tools never changes personal-hub.
+A service offers tool operations by serving its own tool files: its admin ones are the steps of
+the owner's automations rules (below), its public ones the tools of gateway-public's public MCP
+server, for anyone's assistant. The platform collects them; adding or changing a service's tools
+never changes personal-hub. (Claude reaches private data through Admin MCP, repository
+personal-hub-admin-mcp, whose tools are curated there, not collected from these files.)
 
 ## Serving them
 
-- `GET /mcp-tools/admin.graphql`: tools over the admin API, for gateway-mcp (the owner's,
-  after the MCP login).
+- `GET /mcp-tools/admin.graphql`: tools over the admin API, the automations app's steps.
 - `GET /mcp-tools/public.graphql`, only with public data: tools over the public API, for
   gateway-public's MCP server (no login).
 - On the platform network, on the same port as the service's GraphQL (`/health`'s origin), no
@@ -40,10 +41,10 @@ adding or changing a service's tools never changes personal-hub.
 - `bin/compose-schema` fetches every announced file with the subgraphs and writes
   `var/mcp-tools/<variant>/<service>.graphql` (a variant's folder is replaced whole). A file
   that cannot be fetched gives that service no tools this time; `make contract-verify` fails it.
-- At start a gateway reads its variant's folder and keeps only the tools its composed API can
+- At start gateway-public reads the public folder and keeps only the tools its composed API can
   answer; each one left out is logged with the reason (a tool the API cannot answer would stop
-  the whole MCP server). `bin/compose-schema` restarts the gateway when its API or its tool
-  files changed.
+  the whole MCP server). `bin/compose-schema` restarts it when its API or its tool files
+  changed.
 - Results come back as JSON text (no output schemas: the MCP plugin describes custom scalars
   wrongly there).
 - `make contract-verify` checks each announced file: it parses, holds only named operations,
@@ -59,7 +60,7 @@ this happens, do that"), so a service's tools are steps there without changes in
 - `services.json`: the running services as `var/subgraphs.json` lists them (name, admin subgraph
   address, `personal-hub.events.publishes`), so a rule can start on or wait for any published
   event type;
-- `tools/<service>.graphql`: each service's admin tool file, as collected for gateway-mcp.
+- `tools/<service>.graphql`: each service's admin tool file, as collected.
 
 The folder is never replaced (a bind mount would keep the old one): each file is written beside
 its place and moved there, and the files of services that stopped are removed. A step calls an

@@ -50,8 +50,9 @@ opens that pull request), merged and deployed as above.
 
 Every deploy ends with `bin/compose-schema`: the gateways' supergraphs are composed from the
 services running on the server and picked up within 10 seconds, and the services' MCP tool
-files are collected (gateway-mcp and gateway-public are restarted when their API or tools
-changed, as they check their tools at start). If composition fails, or the schema registry
+files are collected (gateway-public is restarted when its API or tools changed, as it checks
+its tools at start), and Admin MCP's manifest is written anew (gateway-admin and admin-mcp read
+it again). If composition fails, or the schema registry
 refuses it ("The schema registry" below), the deploy fails and the gateways keep the previous
 schema. Dashboard or alert changes in
 `infra/grafana/` need `make grafana-push`.
@@ -283,8 +284,8 @@ includes `bin/diagram`).
 
 ## Claude
 
-Claude reaches the private data through gateway-mcp at `https://admin.<domain>/mcp`, beside
-the admin app's `/graphql` (architecture, section 5).
+Claude reaches the private data through Admin MCP (admin-mcp) at
+`https://admin.<domain>/mcp`, beside the admin app's `/graphql` (architecture, section 5).
 
 Connecting it, once per Claude account: in the Claude app, Settings → Connectors → Add custom
 connector. URL `https://admin.<domain>/mcp`; under Advanced settings, OAuth Client ID `claude`
@@ -292,9 +293,17 @@ and no secret. Then Connect: Google login, then Dex's "Grant access". The connec
 the Claude apps and in Claude Code logged in with the same account. Each tool can then be set
 to always allowed, needs approval, or blocked.
 
-Which tools it offers: `docker compose logs gateway-mcp | grep 'MCP tools'` (and `left out`
-for the tools whose service is not composed); the collected files are in `var/mcp-tools/admin/`.
-A service's tools change with that service's deploy (`contract/mcp-tools.md`).
+Which tools it offers: those named in `platform/admin-mcp/tools` whose operations are in
+`var/admin-mcp/manifest.json` (`bin/compose-schema` prints `Left out <tool>` for one whose
+service is not composed). New or changed tools come with a new Admin MCP image: bump its pin in
+`compose.yaml`, name a new tool in `platform/admin-mcp/tools`, deploy. Its counters by tool and
+outcome are on its `/metrics` (scraped like the other services').
+
+Admin MCP's credential at gateway-admin's private entry is `ADMIN_MCP_SECRET` in the server's
+`.env` (`bin/server-env` makes it; on a server set up before it, append
+`ADMIN_MCP_SECRET=$(openssl rand -hex 32)` there once). Rotating it: move the current value to
+`ADMIN_MCP_PREVIOUS_SECRET`, set a new `ADMIN_MCP_SECRET`, `docker compose up -d gateway-admin
+admin-mcp`; then empty `ADMIN_MCP_PREVIOUS_SECRET` and run the same again.
 
 The public MCP server (`https://api.<domain>/mcp`, gateway-public; architecture, section 6)
 needs no login and offers the public tools only: anyone can add it. In a Claude app: Settings →
@@ -305,7 +314,7 @@ grep 'Public MCP tools'`; they come from the services' public tool files
 (`var/mcp-tools/public/`).
 
 Cutting Claude off, from fastest to most thorough: block its tools or remove the connector in
-the Claude app; `docker compose stop gateway-mcp`; remove the `claude` client from
+the Claude app; `docker compose stop admin-mcp`; remove the `claude` client from
 `platform/identity/config.production.yaml` and deploy (its refresh tokens stop working).
 
 ## Files and Google Drive

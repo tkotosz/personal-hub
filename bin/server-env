@@ -53,6 +53,11 @@ OWNER_TOKEN=$(SERVICE_TOKEN_SECRET=$service_token_secret bin/service-token owner
 # Encrypts Dex's login session cookie (32 characters).
 IDENTITY_SESSION_KEY=$(openssl rand -hex 16)
 
+# Admin MCP's credential at gateway-admin's private entry (docs/admin-mcp-gateway.md); the
+# previous one stays accepted beside it while rotating.
+ADMIN_MCP_SECRET=$(openssl rand -hex 32)
+ADMIN_MCP_PREVIOUS_SECRET=
+
 DATABASE_PASSWORD=$(secret)
 IDENTITY_DB_PASSWORD=$(secret)
 MESSAGE_BROKER_USER=platform

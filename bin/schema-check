@@ -30,6 +30,10 @@ if [ ! -f "$candidate/schema/admin.graphql" ]; then
 fi
 
 export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
+# The operations Admin MCP runs now go along: a service change that breaks one is refused.
+if [ -f var/admin-mcp/manifest.json ]; then
+  export ADMIN_MCP_REGISTRY_MANIFEST=/work/admin-mcp/manifest.json
+fi
 docker compose run --rm --no-deps --no-TTY -e ADMIN_MCP_REGISTRY_MANIFEST -v "$PWD/var:/work" -v "$candidate:/candidate:ro" \
   -v "$PWD/platform/gateways/public/operations:/operations/public:ro" \
   contract-tools check --service "$service" "$@"
