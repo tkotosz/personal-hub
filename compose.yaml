@@ -470,7 +470,7 @@ services:
   # Web Push on the installed admin app. Services publish <service>.notification.requested; the
   # worker keeps each request, then sends what is due.
   notifier-migrate:
-    image: tkotosz/personal-hub-notifier:0.5.1
+    image: tkotosz/personal-hub-notifier:0.6.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: &notifier-environment
@@ -500,7 +500,7 @@ services:
 
   notifier:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.5.1
+    image: tkotosz/personal-hub-notifier:0.6.0
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: *notifier-environment
     tmpfs: [/tmp]
@@ -514,7 +514,7 @@ services:
       personal-hub.metrics: "8080"
       # contract/labels.md: what it publishes, what its queue is bound to, who it talks to
       personal-hub.events.publishes: notifier.notification.sent,notifier.notification.failed
-      personal-hub.events.consumes: "*.notification.requested"
+      personal-hub.events.consumes: "*.notification.requested,*.notification.withdrawn"
       personal-hub.external: web-push,gmail
       personal-hub.description: Notifications to the owner's devices (Web Push) and by email (Gmail)
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
@@ -527,7 +527,7 @@ services:
   # removes the history older than 90 days.
   notifier-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.5.1
+    image: tkotosz/personal-hub-notifier:0.6.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment:
@@ -758,7 +758,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:1.13.0
+    image: tkotosz/personal-hub-admin:1.14.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:
