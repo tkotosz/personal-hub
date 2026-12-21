@@ -65,6 +65,36 @@ characters), the admin app's own route: `/videos/<id>`, `/activities/<id>`. Noti
 search results use the same form. The admin app resolves it against its own address, so no
 notification can lead outside the platform.
 
+## Withdrawing
+
+When what a group's notification was about is settled elsewhere (a reminder done in Claude or on
+the computer), the sender withdraws the group, so the device does not keep showing it (a sticky
+one would come back after every swipe). A sender publishes `<service>.notification.withdrawn`,
+`source` = the service; the notifier's queue binds `*.notification.withdrawn`.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `dedupeKey` | string, 1–200 characters | yes | As for a request: each `(source, dedupeKey)` is handled once. |
+| `group` | string, 1–200 characters | yes | The group to withdraw. |
+| `title` | string, 1–100 characters | yes | What the calm notification says when one has to be shown, for example "Done: Lunch". Plain text. |
+| `text` | string, at most 300 characters | no | A line under it, for example "Snoozed until 13:00". Plain text. |
+
+- Notifications of the group still waiting to go (queued, held) are not sent: they end as
+  `WITHDRAWN`.
+- If the group's newest notification was sent by push (at least one device took it), a
+  **withdraw message** goes to every device at once (quiet hours do not hold it; `TTL` one day):
+  `{ "kind": "withdraw", "id": "…", "group": "<source>:<group>", "title": "…", "text": "…" }`.
+  Otherwise nothing is pushed. Email: nothing.
+- A withdrawal is kept in the history as a row of its own (`kind` `WITHDRAWAL`), with its
+  deliveries, so a failed one is visible; one that pushed nothing ends as `SENT` with no
+  deliveries. Withdrawals publish no `notifier.notification.*` events.
+- An invalid withdrawal is recorded as rejected with the reason, as a request is.
+
+Why a calm notification: Chrome on Android adds "This site has been updated in the background"
+when a push ends with nothing of the site shown, so a withdraw message that only closed the
+notification would leave that notice instead. A calm, silent, ordinary notification in its place
+does not, and one swipe clears it.
+
 ## Delivery
 
 - **Devices:** each installed admin app that allowed notifications registers once (the admin
@@ -202,11 +232,14 @@ type PushDevice @key(fields: "id") {
   lastFailedAt: DateTime
 }
 
-enum NotificationStatus { QUEUED HELD SENT FAILED EXPIRED NO_DEVICE REJECTED DUPLICATE }
+enum NotificationStatus { QUEUED HELD SENT FAILED EXPIRED NO_DEVICE REJECTED DUPLICATE WITHDRAWN }
+"A notification asked for, or the withdrawal of a group (section \"Withdrawing\")."
+enum NotificationKind { NOTIFICATION WITHDRAWAL }
 enum NotificationUrgency { LOW NORMAL HIGH }
 
 type Notification @key(fields: "id") {
   id: ID!
+  kind: NotificationKind!
   "The service that asked (the event's source)."
   source: String!
   dedupeKey: String!
@@ -275,9 +308,13 @@ owns everything on the device:
    one; without a link, the notifications screen.
 4. **Sticky:** on `notificationclose` of a sticky notification (dismissed by the owner), it
    shows it again at once, silently, under a new tag, from the data it was shown with.
+   **Withdrawing:** on a withdraw message (`kind` `withdraw`) it closes what is shown of the
+   group; then, if nothing else of the app is still shown, it shows a silent, ordinary
+   notification with the message's title and text (a tap opens the notifications screen).
 5. **Keeping it current:** a service worker cannot call the admin API (no login there). On every
    start the app compares the browser's subscription with what it registered and calls
    `registerPushDevice` again when the endpoint changed (`pushsubscriptionchange`, a reinstall).
    Turning notifications off calls `unregisterPushDevice` and unsubscribes.
 6. **The screens:** the devices (rename, remove, send a test), the settings (quiet hours) and the
-   history (delete one, clear it); a notification's details show its `group` and `sticky`.
+   history (delete one, clear it); a notification's details show its `group` and `sticky`; a
+   withdrawal is shown as one.
