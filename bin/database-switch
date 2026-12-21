@@ -1,0 +1,75 @@
+#!/usr/bin/env sh
+# Moves the platform's PostgreSQL once, from the volume `database` (postgres:18.7-alpine) to the
+# volume `database-postgis` (infra/database: PostGIS and pgvector), by dump and restore: never the
+# old data directory under the new image (Alpine and Debian sort text differently). Run in the
+# platform's folder after checking out the commit that brings the new image, before
+# bin/server-update (on the server) or `make up` (locally); docs/operations.md, "The database
+# switch". The old volume is left untouched: a rollback is the old commit on it.
+#
+#   1. every container on the platform network that may write (all but the database and the
+#      message broker; services of other compose projects too) is stopped and noted;
+#   2. the exact row count of every table, and a pg_dumpall, from the old database;
+#   3. the old database container removed (not its volume), the new image started on the new
+#      volume, the dump restored, the counts compared;
+#   4. the containers stopped in 1 started again; the dump deleted (it holds personal data).
+set -eu
+cd "$(dirname "$0")/.."
+project=${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}
+network="${project}_default"
+dir=var/database-switch
+mkdir -p "$dir" && chmod 700 "$dir"
+
+old=$(docker compose ps -q database)
+[ -n "$old" ] || { echo "No database container is running: nothing to switch from." >&2; exit 1; }
+if docker inspect "$old" --format '{{range .Mounts}}{{.Name}} {{end}}' | grep -qw "${project}_database-postgis"; then
+  echo "The database already runs on database-postgis: switched before." >&2; exit 1
+fi
+if docker volume inspect "${project}_database-postgis" >/dev/null 2>&1; then
+  echo "The volume ${project}_database-postgis exists already: remove it first if it holds nothing." >&2; exit 1
+fi
+
+# The exact row count of every table in every database (the image's own tables left out).
+counts() {
+  container=$1
+  for db in $(docker exec "$container" psql -U postgres -XAtc "SELECT datname FROM pg_database WHERE datallowconn AND datname <> 'template1' ORDER BY 1"); do
+    docker exec "$container" psql -U postgres -d "$db" -XAtc "SELECT format('SELECT %L || '' '' || %L || ''.'' || %L || '' '' || count(*) FROM %I.%I;', current_database(), schemaname, relname, schemaname, relname) FROM pg_stat_user_tables WHERE relname <> 'spatial_ref_sys' ORDER BY schemaname, relname" \
+      | docker exec -i "$container" psql -U postgres -d "$db" -XAt
+  done | sort
+}
+
+broker=$(docker compose ps -q message-broker)
+docker network inspect "$network" --format '{{range $id, $c := .Containers}}{{$id}} {{end}}' | tr ' ' '\n' \
+  | grep -v -e '^$' -e "^$old" ${broker:+-e "^$broker"} > "$dir/stopped" || true
+echo "Stopping $(wc -l < "$dir/stopped") containers that may write"
+[ -s "$dir/stopped" ] && xargs docker stop -t 30 < "$dir/stopped" >/dev/null
+
+counts "$old" > "$dir/old.counts"
+docker exec "$old" pg_dumpall -U postgres > "$dir/all.sql"
+chmod 600 "$dir/all.sql"
+echo "Dumped $(du -h "$dir/all.sql" | cut -f1): $(wc -l < "$dir/old.counts") tables, $(awk '{s += $3} END {print s + 0}' "$dir/old.counts") rows"
+
+docker stop "$old" >/dev/null && docker rm "$old" >/dev/null
+if grep -q '^IMAGE_TAG=' .env 2>/dev/null; then
+  # on the server: this commit's image, as bin/server-update would pull it
+  sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$(git rev-parse HEAD)/" .env
+  docker compose pull -q database
+else
+  docker compose build -q database
+fi
+docker compose up -d --no-build --wait database
+new=$(docker compose ps -q database)
+docker exec -i "$new" psql -U postgres -X -q -f - < "$dir/all.sql" > "$dir/restore.out" 2> "$dir/restore.err" || true
+unexpected=$(grep ERROR "$dir/restore.err" | grep -v -E 'role "(postgres|identity)" already exists|database "identity" already exists' || true)
+counts "$new" > "$dir/new.counts"
+if [ -n "$unexpected" ] || ! diff "$dir/old.counts" "$dir/new.counts" > "$dir/counts.diff"; then
+  echo "The restore differs: see $dir/restore.err and $dir/counts.diff. Nothing was started again." >&2
+  printf '%s\n' "$unexpected" | head -20 >&2
+  head -20 "$dir/counts.diff" >&2
+  echo "Rollback: docker compose stop database && docker compose rm -f database; check out the previous commit; docker compose up -d database (the old image on the old volume); xargs docker start < $dir/stopped" >&2
+  exit 1
+fi
+echo "Restored: every table's row count matches"
+
+[ -s "$dir/stopped" ] && xargs docker start < "$dir/stopped" >/dev/null
+rm -f "$dir/all.sql"
+echo "Started the stopped containers again. Next: bin/server-update <previous commit> (server) or make up (local)."
