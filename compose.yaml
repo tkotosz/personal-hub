@@ -47,16 +47,20 @@ services:
       traefik.http.routers.dashboard.service: api@internal
     logging: *logging
 
-  # PostgreSQL: one database and one role per service (infra/database/init.sh).
+  # PostgreSQL with PostGIS and pgvector (infra/database/Dockerfile): one database and one role
+  # per service (infra/database/init.sh, bin/add-service), extensions only where a service asks
+  # (bin/add-extensions). Its data is on the volume `database-postgis`: the earlier `database`
+  # volume (postgres:18.7-alpine) is kept untouched for a rollback (docs/operations.md).
   database:
     restart: unless-stopped
-    image: postgres:18.7-alpine
+    image: ${IMAGE_NAME_PREFIX:-personal-hub/}database:${IMAGE_TAG:-latest}
+    build: infra/database
     environment:
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD}
     command: postgres -c shared_buffers=128MB
     volumes:
-      - database:/var/lib/postgresql
+      - database-postgis:/var/lib/postgresql
       - ./infra/database/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
       # Over TCP: during first-time init the server only listens on its socket.
@@ -846,7 +850,7 @@ services:
     logging: *logging
 
 volumes:
-  database:
+  database-postgis:
   message-broker:
   telemetry-collector:
   grafana:

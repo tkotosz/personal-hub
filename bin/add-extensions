@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+# Makes PostgreSQL extensions in a service's database, as the superuser: a service's own role is
+# not one, so it cannot make them itself (its migrations' `CREATE EXTENSION IF NOT EXISTS` then
+# skip). Safe to run again. Only the extensions the platform's image is meant to offer:
+#   bin/add-extensions <database> <extension>...    e.g. bin/add-extensions brain unaccent pg_trgm postgis vector
+# A service's deploy runs it after bin/add-service; a restored database gets them the same way
+# before its dump is restored (docs/operations.md).
+set -eu
+cd "$(dirname "$0")/.."
+database=${1:?usage: bin/add-extensions <database> <extension>...}
+shift
+[ $# -gt 0 ] || { echo "usage: bin/add-extensions <database> <extension>..." >&2; exit 1; }
+case $database in *[!a-z0-9_]*|'') echo "Not a service's database name: $database" >&2; exit 1;; esac
+for extension in "$@"; do
+  case $extension in
+    unaccent|pg_trgm|postgis|vector) ;;
+    *) echo "Not an extension the platform offers: $extension (unaccent, pg_trgm, postgis, vector)" >&2; exit 1;;
+  esac
+done
+docker compose exec -T database psql -v ON_ERROR_STOP=1 -U postgres -d "$database" -q \
+  -c "$(for extension in "$@"; do printf 'CREATE EXTENSION IF NOT EXISTS %s WITH SCHEMA public;\n' "$extension"; done)"
+echo "extensions in $database: $*"

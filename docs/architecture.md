@@ -110,7 +110,7 @@ one-off containers that never start with `make up`.
 | Container | Tool | Job |
 |---|---|---|
 | proxy | Traefik | HTTPS and routing by address. Only containers with Traefik labels are reachable. |
-| database | PostgreSQL | One database and one role per service, created by `infra/database/init.sh`; a role can connect only to its own database. |
+| database | PostgreSQL 18 with PostGIS and pgvector (`infra/database`) | One database and one role per service, created by `infra/database/init.sh` and `bin/add-service`; a role can connect only to its own database. Extensions only where a service asks, made by the superuser (`bin/add-extensions`: `unaccent`, `pg_trgm`, `postgis`, `vector`). |
 | message-broker | RabbitMQ | The `events` topic exchange. Management UI on localhost only. |
 | identity | Dex | OpenID Connect provider: login page, signed tokens. |
 | gateway-admin | Hive Gateway | The one door to private data: checks the login token, then runs the query across the services' admin subgraphs. |
