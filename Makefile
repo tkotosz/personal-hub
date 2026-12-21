@@ -6,7 +6,7 @@ RUN := docker compose run --rm --no-TTY
 npm = docker run --rm -u $(HOST_UID):$(HOST_GID) -e npm_config_cache=/tmp/npm -v $(CURDIR)/$(1):/app -w /app node:26.15.0-alpine sh -c 'npm ci -s --no-audit --no-fund && npm run -s $(2)'
 NODE_PROJECTS := contract/tools
 
-.PHONY: setup up down logs ps lint test compose-schema contract-verify diagram e2e server-env deploy grafana-push
+.PHONY: setup up down logs ps lint test compose-schema contract-verify diagram e2e gateway-client-check server-env deploy grafana-push
 
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
@@ -50,6 +50,9 @@ e2e: ## Browser check of the platform, with a tiny fixture subgraph (plus hello'
 	bin/compose-schema
 	$(RUN) --build e2e; status=$$?; \
 	docker compose --profile tools rm -sf fixture-subgraph >/dev/null; bin/compose-schema >/dev/null; exit $$status
+
+gateway-client-check: ## Isolated check that the gateways tell the services which client calls (x-hub-client); needs only Docker
+	node tests/gateway-client/check.mjs
 
 # --- Production (docs/operations.md); values come from the git-ignored .env.production ---
 

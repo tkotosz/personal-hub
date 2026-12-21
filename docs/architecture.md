@@ -193,6 +193,9 @@ signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET
   services' tool operations on their admin subgraphs as the owner would through Claude. It gets
   `OWNER_TOKEN` with `bin/add-service … --acts-for-owner` and sends it as gateway-admin does. It
   is the only app that does; any other gets its own `SERVICE_TOKEN` only.
+- **Which client:** the gateways add `x-hub-client` (`admin-app`, `claude`; `automations` from the
+  automations app) to requests carrying the owner's token; see "Who is calling" in
+  `contract/graphql-conventions.md`.
 
 ### login-check
 

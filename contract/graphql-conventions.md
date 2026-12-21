@@ -47,6 +47,23 @@ gateway-public).
 - SI units (meters, seconds, degrees); frontends format them.
 - No UI hints of any kind in the schema.
 
+## Who is calling
+
+gateway-admin and gateway-mcp tell the services which client a request comes from, in the
+header `x-hub-client`, beside the owner's `Authorization: Bearer <OWNER_TOKEN>`. Each gateway
+sets it itself on every subgraph request; a value sent by a client is dropped, never passed on.
+
+- Values: `admin-app` (the admin app, through gateway-admin), `claude` (gateway-mcp),
+  `automations` (the automations app, which sends it with its owner-token calls,
+  `--acts-for-owner`). gateway-public sends none.
+- A service that checks callers' tokens (`--checks-tokens`) believes the header only on a request
+  carrying the owner's token; a service token means that service, whatever the header says. A
+  service that trusts the platform network, as the apps do, believes it as it believes the rest of
+  the request: only the gateways and the automations app call admin subgraphs as the owner.
+- A missing header means the owner, client unknown.
+- A mutation never takes the actor as an argument: who acted comes from this header, not from the
+  caller's input.
+
 ## Evolution
 
 - Additive only. Old fields get `@deprecated(reason: …)` and are removed once no client uses them.
