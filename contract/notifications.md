@@ -29,9 +29,15 @@ sender is down. So `data` carries the whole notification:
 | `urgency` | `low`, `normal`, `high` | no, default `normal` | Shown in the admin app; `high` also goes through quiet hours. Every push is sent with the Web Push `Urgency: high` header whatever this says: phones hold back lower ones while idle. |
 | `channels` | `push`, `email`, `push-then-email`, `both` | no, default `push-then-email` | How it reaches the owner (section "Channels"). The owner's choice for the sender wins. |
 | `expiresAt` | DateTime | no | After this the notification is no longer worth sending (held by quiet hours, or devices offline): it is recorded as expired, not sent. Default: 24 hours after the request. |
+| `group` | string, 1–200 characters | no | Notifications of one sender with the same group are one thing on a device: a new one replaces what is still shown of the group. Default: none (each notification stands alone). |
+| `sticky` | boolean | no, default `false` | Dismissing it on the device shows it again at once, silently; it ends when one of its buttons or the notification itself is tapped, or a newer one of its group replaces it. Push only: email ignores it. |
+| `silent` | boolean | no, default `false` | Shown without sound or vibration (for repeats of something already shown). |
+| `actions` | list of at most 2 `{ title, link }` | no | Buttons on the notification. `title` 1–30 characters, plain text; `link` an admin link (section "Links"). A tap opens the link in the admin app, which does the work: the device has no login and calls no API. |
 
 Longer text is cut to the limit with `…`; a missing or invalid required field (or a `link` that
-is not an admin link) is recorded as rejected with the reason, and nothing is sent. Nothing in
+is not an admin link), an invalid `group`, `sticky` or `silent`, or an invalid `actions` (more
+than two, or an entry without a valid `title` and `link`) is recorded as rejected with the
+reason, and nothing is sent. Nothing in
 `data` is a secret, but it is the owner's: senders put no more in it than the owner should read
 on a locked phone screen.
 
@@ -77,6 +83,21 @@ notification can lead outside the platform.
     "link": "/videos/01a2…", "urgency": "low", "requestedAt": "2026-12-14T07:02:11.120Z" }
   ```
 
+  A notification asked for with `group`, `sticky`, `silent` or `actions` carries them too;
+  `group` is prefixed with the source (`<source>:<group>`), so two senders' groups never meet:
+
+  ```json
+  { "id": "01a3…", "title": "Lunch", "link": "/automations/reminders/01a1…",
+    "urgency": "normal", "requestedAt": "2026-12-22T11:00:00.000Z",
+    "group": "automations:reminder:01a1…", "sticky": true,
+    "actions": [
+      { "title": "Done", "link": "/automations/reminders/01a1…/done?occurrence=2026-12-22%403" },
+      { "title": "Snooze 1h", "link": "/automations/reminders/01a1…/snooze?occurrence=2026-12-22%403&for=1h" }
+    ] }
+  ```
+
+  `group` is left out when not asked for, `sticky` and `silent` when false, `actions` when empty.
+
   `TTL` = the seconds until `expiresAt`.
 - **Every device** gets every notification. A push service's 404 or 410 means the subscription
   is gone: the device is removed. Other failures are retried (three times, backing off) and then
@@ -104,7 +125,9 @@ The channels are settled when the request arrives and kept with the notification
 connection granted to the notifier (provider `gmail`, scope `gmail.send` only: the notifier never
 reads the mailbox). The address is the owner's setting (`setNotificationEmail`): `gmail.send`
 cannot read the account's address. The subject is the title; the body is plain text: the text,
-the link as a full address in the admin app (`https://admin.<domain>/…`), and the sender. Being
+the link as a full address in the admin app (`https://admin.<domain>/…`), each action as its
+title and full address under it, and the sender. `group`, `sticky` and `silent` do not apply to
+email. Being
 sent mail of the owner's (Gmail's `SENT` label), it is never announced as new mail
 (`mail.message.received`).
 
@@ -191,6 +214,9 @@ type Notification @key(fields: "id") {
   text: String
   link: String
   urgency: NotificationUrgency!
+  "The sender's group, as it asked (without the source prefix)."
+  group: String
+  sticky: Boolean!
   status: NotificationStatus!
   requestedAt: DateTime!
   sentAt: DateTime
@@ -238,11 +264,20 @@ owns everything on the device:
    a name the owner can change.
 2. **Showing:** on `push`, the service worker shows the notification (`title`, `text` as the
    body, `tag` = `id`, the link in `data`) for every message, as `userVisibleOnly` requires.
+   `silent` is the Notification API's `silent`; `actions` are its actions. A message with a
+   `group` first closes what is still shown of the group (closing from code fires no
+   `notificationclose`), then shows the new one under a tag of its own, `<group>#<count>`, the
+   count one more than the highest among the group's shown notifications (worked out from what
+   is shown, never kept in the worker's memory, which restarts; a reused tag would lose the
+   `notificationclose` Chrome on Android reports).
 3. **Opening:** on `notificationclick`, it focuses an open admin window and navigates it to the
-   link, or opens a new one; without a link, the notifications screen.
-4. **Keeping it current:** a service worker cannot call the admin API (no login there). On every
+   chosen action's link, or for a tap on the body to the notification's link, or opens a new
+   one; without a link, the notifications screen.
+4. **Sticky:** on `notificationclose` of a sticky notification (dismissed by the owner), it
+   shows it again at once, silently, under a new tag, from the data it was shown with.
+5. **Keeping it current:** a service worker cannot call the admin API (no login there). On every
    start the app compares the browser's subscription with what it registered and calls
    `registerPushDevice` again when the endpoint changed (`pushsubscriptionchange`, a reinstall).
    Turning notifications off calls `unregisterPushDevice` and unsubscribes.
-5. **The screens:** the devices (rename, remove, send a test), the settings (quiet hours) and the
-   history (delete one, clear it).
+6. **The screens:** the devices (rename, remove, send a test), the settings (quiet hours) and the
+   history (delete one, clear it); a notification's details show its `group` and `sticky`.
