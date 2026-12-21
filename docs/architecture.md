@@ -262,7 +262,7 @@ public MCP server (section 6).
 - **The schema registry** (the `schemas` platform service) decides what goes live. Before
   `bin/compose-schema` writes anything it sends the composition there as a candidate: each
   variant's API schema and subgraphs, and the known operations (the services' MCP tool files,
-  the registered public operations). The registry compares it with the live version of each API
+  the registered public operations, and any Admin MCP operation manifest). The registry compares it with the live version of each API
   (graphql-php's breaking-change finder) and validates the known operations against it. A
   breaking change, or a known operation it would break, refuses the candidate in production, and
   then nothing is written, as when composition fails; what passes is published there as the APIs'
@@ -284,6 +284,10 @@ public MCP server (section 6).
   is refused and introspection is off. Locally gateway-public also accepts query text and
   introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
   client against `api.localhost` before they are saved as files.
+- The [Admin MCP gateway prototype](admin-mcp-gateway.md) uses the admin supergraph through
+  an internal path with its own bearer credential and a manifest of reviewed operations.
+  The default Compose stack does not enable this path. Traefik routes only the existing
+  browser `/graphql` path to gateway-admin.
 - **The public MCP server** is gateway-public's MCP plugin at `api.<domain>/mcp`: no login,
   for anyone's assistant. Its tools are the services' public tool files
   (`/mcp-tools/public.graphql`, collected into `var/mcp-tools/public/`), marked `@mcpTool` as

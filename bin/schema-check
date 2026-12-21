@@ -3,7 +3,7 @@
 # section 6): its new subgraphs composed with the live ones of the other services (from the schema
 # registry), then checked by the registry with the known operations (the tool files collected
 # from the running services, the service's own replaced by its new ones, and the registered
-# public operations). Nothing is written or published; the check is kept in the registry.
+# public and Admin MCP operations). Nothing is written or published; the check is kept in the registry.
 # Exits 1 when the registry refuses (a breaking change, a known operation broken), so a deploy
 # that runs it first stops before anything starts.
 #
@@ -30,6 +30,6 @@ if [ ! -f "$candidate/schema/admin.graphql" ]; then
 fi
 
 export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
-docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" -v "$candidate:/candidate:ro" \
+docker compose run --rm --no-deps --no-TTY -e ADMIN_MCP_REGISTRY_MANIFEST -v "$PWD/var:/work" -v "$candidate:/candidate:ro" \
   -v "$PWD/platform/gateways/public/operations:/operations/public:ro" \
   contract-tools check --service "$service" "$@"

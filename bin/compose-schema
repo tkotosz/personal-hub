@@ -16,7 +16,7 @@
 # If composition fails, nothing is written and the gateways keep the last working schema.
 # Before anything is written, the schema registry (the schemas service) checks the composition
 # against the live APIs: a breaking change, or a known operation (an MCP tool, a registered public
-# operation) it would break, is refused there in production, and then nothing is written either
+# operation, an Admin MCP operation) it would break, is refused there in production, and then nothing is written either
 # (locally breaking changes are accepted and printed: compose.yaml, SCHEMA_BREAKING_CHANGES). What
 # passes is published there as the APIs' next version.
 #   bin/compose-schema --accept-breaking    publish breaking changes on purpose (a field removed
@@ -95,8 +95,8 @@ if [ "$command" = verify ]; then
   # The contract checks of the GraphQL side; the temporary-files check below runs either way.
   docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" contract-tools verify || verify_status=1
 else
-  # The registered public operations go along: the registry checks them against the new API.
-  docker compose run --rm --no-deps --no-TTY -v "$PWD/var:/work" \
+  # The registered public and Admin MCP operations go along for the registry's check.
+  docker compose run --rm --no-deps --no-TTY -e ADMIN_MCP_REGISTRY_MANIFEST -v "$PWD/var:/work" \
     -v "$PWD/platform/gateways/public/operations:/operations/public:ro" contract-tools compose "$@"
 fi
 

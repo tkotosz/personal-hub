@@ -1,0 +1,38 @@
+services:
+  proxy:
+    image: traefik:v3.8.1
+    command:
+      - --entrypoints.web.address=:8080
+      - --providers.file.filename=/browser-route.yaml
+    volumes:
+      - ./browser-route.yaml:/browser-route.yaml:ro
+    ports:
+      - "127.0.0.1::8080"
+  fixture:
+    image: node:26.15.0-alpine
+    command: node /fixture.mjs
+    environment:
+      OWNER_TOKEN: fake-fixture-owner
+    volumes:
+      - ./fixture.mjs:/fixture.mjs:ro
+    ports:
+      - "127.0.0.1::8080"
+  gateway:
+    image: ghcr.io/graphql-hive/gateway:3.0.2
+    command: supergraph --disable-websockets
+    environment:
+      IDENTITY_ISSUER: http://fixture:8080/dex
+      IDENTITY_JWKS_URL: http://fixture:8080/dex/keys
+      ALLOWED_APPS: admin
+      ADMIN_EMAIL: fixture@example.test
+      OWNER_TOKEN: fake-fixture-owner
+      ADMIN_MCP_SERVICE_SECRETS: ${MCP_FIXTURE_SERVICE_SECRETS:?}
+      ADMIN_MCP_MANIFEST_PATH: /gateway/manifest.json
+    volumes:
+      - ../../platform/gateways/admin/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ./admin.graphql:/gateway/supergraph/admin.graphql:ro
+      - ${MCP_FIXTURE_MANIFEST:?}:/gateway/manifest.json:ro
+    ports:
+      - "127.0.0.1::4000"
+    depends_on:
+      - fixture

@@ -39,6 +39,11 @@ if ! grep -q '^SERVICE_TOKEN_SECRET=.' .env; then
 fi
 sed -i "s|^OWNER_TOKEN=.*|OWNER_TOKEN=$(bin/service-token owner)|" .env
 
+if ! grep -q '^ADMIN_MCP_SERVICE_SECRETS=.' .env; then
+  sed -i "s|^ADMIN_MCP_SERVICE_SECRETS=.*|ADMIN_MCP_SERVICE_SECRETS=$(openssl rand -hex 32)|" .env
+  echo "Generated ADMIN_MCP_SERVICE_SECRETS in .env"
+fi
+
 # The composed supergraphs and the access map (bin/compose-schema); created before the
 # gateways and services mount them, or Docker would create them owned by root.
 mkdir -p var/supergraph var/access var/mcp-tools var/connections

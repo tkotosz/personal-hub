@@ -1,0 +1,11 @@
+http:
+  routers:
+    admin:
+      rule: Host(`admin.localhost`) && Path(`/graphql`)
+      service: gateway
+      entryPoints: [web]
+  services:
+    gateway:
+      loadBalancer:
+        servers:
+          - url: http://gateway:4000

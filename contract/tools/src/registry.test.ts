@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { operationsIn, policyOf, Registry, RegistryUnavailable, report, type CheckAnswer } from './registry.ts';
+import { adminMcpOperationsIn, operationsIn, policyOf, Registry, RegistryUnavailable, report, type CheckAnswer } from './registry.ts';
 
 const refused: CheckAnswer = {
   id: '01a2',
@@ -52,6 +53,20 @@ test('the known operations of a folder are named by the prefix and the file; a m
     { variant: 'public', source: 'public-operations/B.graphql', document: 'query B { b }' },
   ]);
   assert.deepEqual(await operationsIn(join(folder, 'missing'), 'admin', 'mcp-tools'), []);
+});
+
+test('the registry checks each Admin MCP manifest document against the admin API', async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'admin-mcp-operations-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const path = join(folder, 'manifest.json');
+  assert.deepEqual(await adminMcpOperationsIn(path, false), []);
+  await assert.rejects(adminMcpOperationsIn(path, true), { code: 'ENOENT' });
+  const document = 'query Fixture { fixtureOther }\n';
+  const id = 'sha256:' + createHash('sha256').update(document).digest('hex');
+  await writeFile(path, JSON.stringify({ version: 1, operations: { [id]: document } }));
+  assert.deepEqual(await adminMcpOperationsIn(path, true), [{ variant: 'admin', source: `admin-mcp/${id}`, document }]);
+  await writeFile(path, JSON.stringify({ version: 1, operations: { [id]: document.trim() } }));
+  await assert.rejects(adminMcpOperationsIn(path, true), /ID does not match/);
 });
 
 test('the registry is asked as the owner; a refusal is an error, an outage is unavailable', async (t) => {
