@@ -8,3 +8,14 @@ get_agenda
 set_reminder
 snooze_reminder
 complete_reminder
+get_context
+remember
+create_memory
+change_memory
+undo_memory_change
+review_pile
+answer_review
+filter_rules
+add_filter_rule
+remove_filter_rule
+dry_run_proposal
