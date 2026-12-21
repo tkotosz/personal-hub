@@ -60,6 +60,9 @@ export const gatewayConfig = defineConfig({
       // The caller is the owner (the login was checked above): the platform's services that
       // check callers (files, shares) see it by this token (contract/files.md); others ignore it.
       authorization: `Bearer ${env('OWNER_TOKEN')}`,
+      // Which client is calling: fixed for this gateway, never taken from the request
+      // (contract/graphql-conventions.md, "Who is calling").
+      'x-hub-client': 'admin-app',
     }),
   },
   prometheus: {
