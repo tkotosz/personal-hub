@@ -1,11 +1,10 @@
 // The files service with the platform, when it runs on this machine (from the
 // personal-hub-files repository: `make up` there): the owner's path through the file route
-// (login-check, a real Dex login), GraphQL through gateway-admin, the admin app's Files screen,
-// and Claude's files tools through gateway-mcp. Skipped when files is not running.
+// (login-check, a real Dex login), GraphQL through gateway-admin and the admin app's Files
+// screen. Skipped when files is not running.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { env, eventually, logIn, openBrowser, tokenOf } from './helpers.mjs';
-import { connect } from './mcp-client.mjs';
 
 const ADMIN = `https://${env.ADMIN_HOST}`;
 // Made-up test files only, in a folder of their own.
@@ -103,69 +102,4 @@ test("files: the admin app's Files screen uploads, shows, downloads, deletes and
   await fromLink.getByRole('button', { name: 'Open' }).click();
   await fromLink.getByRole('img', { name }).waitFor();
   await context.request.delete(`${ADMIN}/files/${FOLDER}/${name}`, { headers: { authorization: `Bearer ${token}` } });
-});
-
-test("files: Claude's tools list a file and point to the admin app for its bytes", async (t) => {
-  const context = await openBrowser(t);
-  const page = await logIn(context);
-  const token = await tokenOf(page);
-  // A platform service: it always runs with the platform (docs/architecture.md).
-  assert.ok(await filesRuns(context, token), 'files runs with the platform');
-  const path = `${FOLDER}/tools-${Date.now()}.txt`;
-  const put = await context.request.put(`${ADMIN}/files/${path}`, { headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain' }, data: 'made-up\n' });
-  const file = await put.json();
-
-  // A browser without a Dex session, so the MCP login shows Dex's password page.
-  const client = await connect(await openBrowser(t), env.ADMIN_EMAIL);
-  t.after(() => client.close());
-  const { tools } = await client.listTools();
-  const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
-  for (const name of ['files_list', 'files_get', 'files_upload_link', 'files_delete', 'files_restore', 'files_check_drive']) assert.ok(byName[name], `${name} is offered`);
-  assert.match(byName.files_get.description, new RegExp(`${ADMIN}/browse\\?file=<id>`), 'the link names the admin app');
-  assert.equal(byName.files_list.annotations?.readOnlyHint, true);
-  assert.equal(byName.files_delete.annotations?.destructiveHint, true);
-  // On the local stand-in there is no Drive to check: the tool answers that nothing changed.
-  const checked = JSON.parse((await client.callTool({ name: 'files_check_drive', arguments: {} })).content[0].text);
-  assert.deepEqual(checked.scanDrive.userErrors, []);
-
-  const listed = JSON.parse((await client.callTool({ name: 'files_list', arguments: { folder: FOLDER, first: 50 } })).content[0].text);
-  assert.ok(listed.files.nodes.some((node) => node.id === file.id), 'files_list finds the file');
-  const got = JSON.parse((await client.callTool({ name: 'files_get', arguments: { id: file.id } })).content[0].text);
-  assert.equal(got.file.path, path);
-  const deleted = JSON.parse((await client.callTool({ name: 'files_delete', arguments: { id: file.id } })).content[0].text);
-  assert.ok(deleted.deleteFile.file.deletedAt, 'files_delete deletes');
-  const restored = JSON.parse((await client.callTool({ name: 'files_restore', arguments: { id: file.id } })).content[0].text);
-  assert.equal(restored.restoreFile.file.deletedAt, null);
-  await client.callTool({ name: 'files_delete', arguments: { id: file.id } });
-});
-
-test("files: a file from a chat goes into inbox/ through a one-use upload URL, and Claude's files_move files it away", async (t) => {
-  const context = await openBrowser(t);
-  const client = await connect(context, env.ADMIN_EMAIL);
-  t.after(() => client.close());
-  const call = async (name, args) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
-  const name = `chat-${Date.now()}.png`;
-
-  const made = await call('files_upload_url', { name, mediaType: 'image/png' });
-  assert.deepEqual(made.createUploadUrl.userErrors, []);
-  const { url, path } = made.createUploadUrl.upload;
-  assert.equal(path, `inbox/${name}`);
-  assert.ok(url.startsWith(`https://${env.API_HOST}/uploads/`), url);
-
-  // What Claude's sandbox does: a plain PUT, no login; the media type from the URL.
-  const put = await context.request.put(url, { data: PIXEL });
-  assert.equal(put.status(), 201, await put.text());
-  const file = await put.json();
-  assert.equal(file.path, path);
-  assert.equal(file.mediaType, 'image/png');
-  assert.equal(file.size, PIXEL.length);
-  // One use.
-  assert.equal((await context.request.put(url, { data: PIXEL })).status(), 401);
-  // The upload route is PUT on /uploads/ only: nothing else of files is on the API address.
-  assert.equal((await context.request.get(url)).status(), 404);
-  assert.equal((await context.request.put(`https://${env.API_HOST}/files/inbox/${name}`, { data: PIXEL })).status(), 404);
-
-  const moved = await call('files_move', { id: file.id, to: `${FOLDER}/from-chat/${name}` });
-  assert.deepEqual(moved.moveFile, { file: { id: file.id, path: `${FOLDER}/from-chat/${name}`, updatedAt: moved.moveFile.file.updatedAt }, userErrors: [] });
-  await call('files_delete', { id: file.id });
 });

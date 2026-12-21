@@ -189,9 +189,14 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       # Put on its requests to the subgraphs: the platform's services (files, shares) see the owner.
       OWNER_TOKEN: ${OWNER_TOKEN}
+      # Admin MCP's private entry (docs/admin-mcp-gateway.md): its credential, with the previous
+      # one beside it while rotating, and the operations it may run (bin/compose-schema).
+      ADMIN_MCP_SERVICE_SECRETS: ${ADMIN_MCP_SECRET:?}${ADMIN_MCP_PREVIOUS_SECRET:+,${ADMIN_MCP_PREVIOUS_SECRET}}
+      ADMIN_MCP_MANIFEST_PATH: /gateway/admin-mcp/manifest.json
     volumes:
       - ./platform/gateways/admin/gateway.config.ts:/gateway/gateway.config.ts:ro
       - ./var/supergraph:/gateway/supergraph:ro
+      - ./var/admin-mcp:/gateway/admin-mcp:ro
       - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
     healthcheck: &gateway-healthcheck
       test: wget -q -O /dev/null http://127.0.0.1:4000/readiness
@@ -246,38 +251,38 @@ services:
   # files, collected into var/mcp-tools/admin), over the same admin supergraph. Checks the login token like
   # gateway-admin, but only tokens issued to the `claude` client. Only /mcp and the protected
   # resource metadata on the admin app's address are routed here.
-  gateway-mcp:
+  # Admin MCP (repository personal-hub-admin-mcp): Claude's door, an MCP server at
+  # admin.<domain>/mcp with curated tools. It checks the login token itself (tokens of the
+  # identity provider's `claude` client, for the owner) and runs only the reviewed operations of
+  # its manifest, through gateway-admin's private entry, which has no proxy route.
+  admin-mcp:
     restart: unless-stopped
-    image: ghcr.io/graphql-hive/gateway:3.0.2
-    command: supergraph --opentelemetry http://telemetry-collector:4318/v1/traces
+    image: tkotosz/personal-hub-admin-mcp:0.2.0
     environment:
-      OTEL_SERVICE_NAME: gateway-mcp
-      LOG_JSON: "1"
-      ADMIN_HOST: ${ADMIN_HOST}
+      MCP_RESOURCE: https://${ADMIN_HOST}/mcp
       IDENTITY_ISSUER: https://${AUTH_HOST}/dex
       IDENTITY_JWKS_URL: http://identity:5556/dex/keys
-      ALLOWED_APPS: claude
+      MCP_CLIENTS: claude
       ADMIN_EMAIL: ${ADMIN_EMAIL}
-      OWNER_TOKEN: ${OWNER_TOKEN}
+      OWNER_ZONE: Europe/Budapest
+      GATEWAY_URL: http://gateway-admin:4000/internal/admin-mcp/graphql
+      GATEWAY_SECRET: ${ADMIN_MCP_SECRET:?}
+      # Written by bin/compose-schema; read again on each request.
+      MCP_MANIFEST: /manifest/manifest.json
     volumes:
-      - ./platform/gateways/mcp/gateway.config.ts:/gateway/gateway.config.ts:ro
-      - ./platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
-      # The services' MCP tool files, collected by bin/compose-schema.
-      - ./var/mcp-tools:/gateway/mcp-tools:ro
-      - ./var/supergraph:/gateway/supergraph:ro
-      - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
-    healthcheck: *gateway-healthcheck
+      - ./var/admin-mcp:/manifest:ro
     depends_on:
       identity: { condition: service_healthy }
+      gateway-admin: { condition: service_healthy }
     labels:
       personal-hub.zone: "gateway"
-      personal-hub.description: "Claude: the admin API as MCP tools"
-      personal-hub.metrics: "4000"
+      personal-hub.description: "Claude: curated MCP tools over the admin API"
+      personal-hub.metrics: "8080"
       traefik.enable: "true"
       # On the admin app's address, as /graphql is for gateway-admin; ahead of the app's own rule.
       traefik.http.routers.mcp.rule: Host(`${ADMIN_HOST}`) && (Path(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
       traefik.http.routers.mcp.priority: "100"
-      traefik.http.services.mcp.loadbalancer.server.port: "4000"
+      traefik.http.services.mcp.loadbalancer.server.port: "8080"
     logging: *logging
 
   # The door for requests that need the login but are not GraphQL (the file route,
@@ -758,7 +763,7 @@ services:
 
   # --- The admin app ---
   # nginx with the admin app's built files, nothing else. The proxy routes /graphql on the
-  # same address to gateway-admin, /mcp to gateway-mcp, /files/ and /ids/ to files.
+  # same address to gateway-admin, /mcp to admin-mcp, /files/ and /ids/ to files.
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.

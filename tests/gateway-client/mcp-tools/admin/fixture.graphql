@@ -1,3 +1,0 @@
-query FixtureClient @mcpTool(name: "fixture_client", description: "The client header and credential the fixture subgraph received.") {
-  fixtureClient
-}

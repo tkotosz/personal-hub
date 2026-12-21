@@ -2,6 +2,7 @@
 // composition is checked there before anything is written, and published when the check allows
 // it; a service's new subgraph is checked there before it is deployed. Its HTTP API is on the
 // platform's network, for the owner's token only.
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Variant } from './subgraphs.ts';
@@ -9,7 +10,7 @@ import type { Variant } from './subgraphs.ts';
 export type Subgraph = { service: string; sdl: string };
 /** A variant's composed API: its API schema and every service's subgraph; null when no service offers it. */
 export type CandidateApi = { apiSchema: string; subgraphs: Subgraph[] } | null;
-/** A document a client is known to send: a service's MCP tool file, or a registered public operation. */
+/** A document a client is known to send: a service's MCP tool file or a registered operation. */
 export type KnownOperation = { variant: Variant; source: string; document: string };
 
 export type CheckRequest = {
@@ -93,6 +94,26 @@ export async function operationsIn(folder: string, variant: Variant, prefix: str
       .sort()
       .map(async (file) => ({ variant, source: `${prefix}/${file}`, document: await readFile(join(folder, file), 'utf8') })),
   );
+}
+
+/** Uses the same manifest as the gateway. An explicitly configured artifact must exist. */
+export async function adminMcpOperationsIn(path: string, required: boolean): Promise<KnownOperation[]> {
+  const contents = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (!required && error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (contents === null) return [];
+  const manifest = JSON.parse(contents);
+  if (manifest?.version !== 1 || typeof manifest.operations !== 'object'
+    || manifest.operations === null || Array.isArray(manifest.operations)) {
+    throw new Error('Invalid Admin MCP operation manifest');
+  }
+  return Object.entries(manifest.operations).sort(([a], [b]) => a.localeCompare(b)).map(([id, document]) => {
+    if (typeof document !== 'string' || id !== `sha256:${createHash('sha256').update(document).digest('hex')}`) {
+      throw new Error('Admin MCP operation ID does not match its document');
+    }
+    return { variant: 'admin', source: `admin-mcp/${id}`, document };
+  });
 }
 
 /** The check in words, one line each, for the person running the composition or the deploy. */

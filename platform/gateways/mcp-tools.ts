@@ -1,5 +1,6 @@
-// MCP tools from GraphQL files, shared by the two MCP servers (gateway-mcp over the admin API,
-// gateway-public over the public API); mounted next to each one's gateway.config.ts.
+// MCP tools from GraphQL files, for the public MCP server (gateway-public over the public API);
+// mounted next to its gateway.config.ts. (The owner's MCP server, Admin MCP, has curated tools of
+// its own; the services' admin tool files feed the automations catalog.)
 //
 // Each service serves its own tool files (`GET /mcp-tools/admin.graphql`, `/mcp-tools/public.graphql`,
 // announced with the label `personal-hub.mcp-tools`); bin/compose-schema collects them into

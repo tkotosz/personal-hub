@@ -12,9 +12,9 @@ Every request to files says who calls in `Authorization: Bearer <token>`:
 - **A service:** its `SERVICE_TOKEN`, written into its env file by `bin/add-service`
   (`bin/service-token <name>` prints it again at any time).
 - **The owner:** `OWNER_TOKEN`. The platform adds it, never a browser: login-check puts it on
-  requests through the file route after checking the login token; gateway-admin and
-  gateway-mcp put it on their requests to the subgraphs of the platform's services (files,
-  shares).
+  requests through the file route after checking the login token; gateway-admin puts it on
+  its requests to the subgraphs of the platform's services (files, shares), Admin MCP's
+  through its private entry included.
 
 A token is `<caller>.<signature>`, where `<caller>` is a service name (`[a-z][a-z0-9_]*`, the
 name given to `bin/add-service`) or `owner`, and `<signature>` is the base64url encoding (no padding) of

@@ -49,11 +49,12 @@ gateway-public).
 
 ## Who is calling
 
-gateway-admin and gateway-mcp tell the services which client a request comes from, in the
+gateway-admin tells the services which client a request comes from, in the
 header `x-hub-client`, beside the owner's `Authorization: Bearer <OWNER_TOKEN>`. Each gateway
 sets it itself on every subgraph request; a value sent by a client is dropped, never passed on.
 
-- Values: `admin-app` (the admin app, through gateway-admin), `claude` (gateway-mcp),
+- Values: `admin-app` (the admin app, through gateway-admin's `/graphql`), `claude` (Admin MCP,
+  through gateway-admin's private entry),
   `automations` (the automations app, which sends it with its owner-token calls,
   `--acts-for-owner`). gateway-public sends none.
 - A service that checks callers' tokens (`--checks-tokens`) believes the header only on a request

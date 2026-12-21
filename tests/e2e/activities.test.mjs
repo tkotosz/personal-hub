@@ -2,7 +2,7 @@
 // personal-hub-activities repository: `make up` there, with files running too): a made-up Strava
 // export goes in through the hub's files, the imported activity points to its original file in
 // files, a rename in the admin app's Activities screen waits for Strava and Ride with GPS (not
-// connected locally), and Claude's activities tools. Skipped when activities is not running.
+// connected locally), and Claude's curated totals. Skipped when activities is not running.
 // Garmin is never called: no key is set here.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -40,7 +40,7 @@ async function importedRide(context, token) {
   }, 60_000);
 }
 
-test("activities: a made-up Strava export comes in through files; the activity points to its file; a rename waits for Strava and Ride with GPS; Claude's tools", async (t) => {
+test("activities: a made-up Strava export comes in through files; the activity points to its file; a rename waits for Strava and Ride with GPS; Claude's totals", async (t) => {
   const context = await openBrowser(t);
   const page = await logIn(context);
   const token = await tokenOf(page);
@@ -82,36 +82,16 @@ test("activities: a made-up Strava export comes in through files; the activity p
   await page.getByText('Name still to send to Strava').waitFor();
   await page.getByText('Name still to send to Ride with GPS').waitFor();
 
-  // Claude's tools, from a browser without a Dex session, so the MCP login shows Dex's password page.
+  // Claude's curated totals (Admin MCP), from a browser without a Dex session, so the MCP login
+  // shows Dex's password page.
   const client = await connect(await openBrowser(t), env.ADMIN_EMAIL);
   t.after(() => client.close());
-  const { tools } = await client.listTools();
-  const names = tools.map((tool) => tool.name).filter((n) => n.startsWith('activities_')).sort();
-  assert.deepEqual(names, [
-    'activities_get',
-    'activities_import_strava_export',
-    'activities_list',
-    'activities_rename',
-    'activities_status',
-    'activities_sync',
-    'activities_totals',
-    'activities_track',
-  ]);
-  assert.equal(tools.find((tool) => tool.name === 'activities_list').annotations?.readOnlyHint, true);
-  assert.equal(tools.find((tool) => tool.name === 'activities_rename').annotations?.readOnlyHint, false);
-  assert.ok(tools.find((tool) => tool.name === 'activities_list').description.includes(`${ADMIN}/activities?activity=`));
-
-  const got = JSON.parse((await client.callTool({ name: 'activities_get', arguments: { id: ride.id } })).content[0].text);
-  assert.equal(got.activity.name, name);
-  assert.equal(got.activity.file.id, ride.file.id);
-  const track = JSON.parse((await client.callTool({ name: 'activities_track', arguments: { id: ride.id, maxPoints: 10 } })).content[0].text);
-  assert.ok(track.activity.track.points.length > 0 && track.activity.track.points.length <= 10);
-  const totals = JSON.parse(
-    (await client.callTool({ name: 'activities_totals', arguments: { groupBy: 'ALL', from: '2025-06-01T00:00:00Z', to: '2025-06-02T00:00:00Z' } })).content[0].text,
-  );
-  assert.equal(totals.activityTotals[0].count, 1);
-  const status = JSON.parse((await client.callTool({ name: 'activities_status', arguments: {} })).content[0].text);
-  assert.deepEqual(status.titleTargets.map((target) => target.name).sort(), ['ridewithgps', 'strava']);
+  const totals = await client.callTool({
+    name: 'activity_statistics',
+    arguments: { groupBy: 'ALL', from: '2025-06-01T00:00:00Z', to: '2025-06-02T00:00:00Z' },
+  });
+  assert.equal(totals.isError, false, JSON.stringify(totals.content));
+  assert.equal(totals.structuredContent.activityTotals[0].count, 1);
 
   assert.equal((await context.request.delete(`${ADMIN}/files/${path}`, { headers: auth })).status(), 204);
 });

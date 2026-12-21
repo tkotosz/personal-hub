@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { defineConfig, type GatewayPlugin } from '@graphql-hive/gateway';
 import { useMCP } from '@graphql-hive/plugin-mcp';
 import { print } from 'graphql';
-// Shared with gateway-mcp: reading tool files, keeping the usable ones.
+// Reading tool files, keeping the usable ones.
 import { annotations, toolName, toolOperations, usableTools } from './mcp-tools.ts';
 
 /**
@@ -83,7 +83,7 @@ export const gatewayConfig = defineConfig({
         version: '1.0.0',
         path: MCP_PATH,
         operationsStr: tools.map((operation) => print(operation)).join('\n\n') || undefined,
-        // Annotations as in gateway-mcp (a query reads, a mutation writes). Output schemas off: the
+        // Annotations: a query reads, a mutation writes. Output schemas off: the
         // plugin describes custom scalars as objects there; results come back as JSON text.
         tools: tools.map((operation) => ({
           name: toolName(operation),

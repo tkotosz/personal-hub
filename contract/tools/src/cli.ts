@@ -12,6 +12,7 @@ import { page } from './diagram.ts';
 import type { Binding } from './labels.ts';
 import { fromComposeConfig, fromInspect, platformOf, type Container } from './platform.ts';
 import {
+  adminMcpOperationsIn,
   operationsIn,
   policyOf,
   Registry,
@@ -38,6 +39,7 @@ const { positionals, values } = parseArgs({
     // what to do with breaking changes this once
     registry: { type: 'string', default: process.env.SCHEMAS_URL ?? 'http://schemas:8080' },
     'public-operations': { type: 'string', default: '/operations/public' },
+    'admin-mcp-manifest': { type: 'string', default: process.env.ADMIN_MCP_REGISTRY_MANIFEST || undefined },
     'accept-breaking': { type: 'boolean', default: false },
     'without-registry': { type: 'boolean', default: false },
     // check: the service and its new files (schema/*.graphql, mcp-tools/*.graphql)
@@ -49,6 +51,10 @@ const command = positionals[0];
 const variants: Variant[] = ['admin', 'public'];
 const subgraphs = command === 'diagram' || command === 'check' ? [] : await readSubgraphs(values.subgraphs);
 const registry = new Registry(values.registry, process.env.OWNER_TOKEN ?? '');
+const knownAdminMcpOperations = () => adminMcpOperationsIn(
+  values['admin-mcp-manifest'] ?? '/work/admin-mcp/manifest.json',
+  values['admin-mcp-manifest'] !== undefined,
+);
 // Breaking changes go live only when accepted: this once (--accept-breaking), or always where
 // SCHEMA_BREAKING_CHANGES=accept (compose.yaml, locally, where services come and go).
 const acceptBreaking = values['accept-breaking'] || policyOf(process.env.SCHEMA_BREAKING_CHANGES) === 'accept';
@@ -138,6 +144,7 @@ if (command === 'diagram') {
         [...(tools.get(variant) ?? new Map<string, string>())].map(([service, document]) => ({ variant, source: `mcp-tools/${service}.graphql`, document })),
       ),
       ...(await operationsIn(values['public-operations'], 'public', 'public-operations')),
+      ...(await knownAdminMcpOperations()),
     ];
     const candidate = (variant: Variant): CandidateApi => {
       const result = results.get(variant) ?? null;
@@ -244,6 +251,7 @@ if (command === 'diagram') {
     if (myTools !== null) operations.push({ variant, source: `mcp-tools/${service}.graphql`, document: myTools });
   }
   operations.push(...(await operationsIn(values['public-operations'], 'public', 'public-operations')));
+  operations.push(...(await knownAdminMcpOperations()));
   if (live.admin === null && live.public === null) console.log('schemas: no live version yet, nothing to compare with');
   const allowed = await checked({ kind: 'deploy', service, publish: false, acceptBreaking, variants: apis, operations });
   process.exitCode = allowed ? 0 : 1;

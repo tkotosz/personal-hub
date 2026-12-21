@@ -39,9 +39,16 @@ if ! grep -q '^SERVICE_TOKEN_SECRET=.' .env; then
 fi
 sed -i "s|^OWNER_TOKEN=.*|OWNER_TOKEN=$(bin/service-token owner)|" .env
 
+# Admin MCP's credential at gateway-admin's private entry; added to an .env made before it existed.
+if ! grep -q '^ADMIN_MCP_SECRET=.' .env; then
+  sed -i '/^ADMIN_MCP_SECRET=/d' .env
+  echo "ADMIN_MCP_SECRET=$(openssl rand -hex 32)" >> .env
+  echo "Generated ADMIN_MCP_SECRET in .env"
+fi
+
 # The composed supergraphs and the access map (bin/compose-schema); created before the
 # gateways and services mount them, or Docker would create them owned by root.
-mkdir -p var/supergraph var/access var/mcp-tools var/connections
+mkdir -p var/supergraph var/access var/mcp-tools var/connections var/admin-mcp
 
 mkdir -p infra/proxy/certs
 . ./.env
