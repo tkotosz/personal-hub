@@ -89,12 +89,14 @@ notification can lead outside the platform.
   ```json
   { "id": "01a3…", "title": "Lunch", "link": "/automations/reminders/01a1…",
     "urgency": "normal", "requestedAt": "2026-12-22T11:00:00.000Z",
-    "group": "automations:reminder:01a1…", "sticky": true, "silent": false,
+    "group": "automations:reminder:01a1…", "sticky": true,
     "actions": [
-      { "title": "Done", "link": "/automations/reminders/01a1…/done?occurrence=2026-12-22" },
-      { "title": "Snooze 1h", "link": "/automations/reminders/01a1…/snooze?occurrence=2026-12-22&for=1h" }
+      { "title": "Done", "link": "/automations/reminders/01a1…/done?occurrence=2026-12-22%403" },
+      { "title": "Snooze 1h", "link": "/automations/reminders/01a1…/snooze?occurrence=2026-12-22%403&for=1h" }
     ] }
   ```
+
+  `group` is left out when not asked for, `sticky` and `silent` when false, `actions` when empty.
 
   `TTL` = the seconds until `expiresAt`.
 - **Every device** gets every notification. A push service's 404 or 410 means the subscription
