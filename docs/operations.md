@@ -96,8 +96,8 @@ replayed on. Run ids start with the time of the run, so they sort by time.
   on only through Support. The span query to use once it is on, tested on the local Grafana:
   `{ status = error && (span.turnout.run_id != nil || span.turnout.kind != nil) } |
   count_over_time() by (resource.service.name)`, as an instant query with a threshold above 0.
-- **A database restart:** a deploy can recreate the database (an outside image rebuilt under the
-  same tag). The workers that run use cases on a timer (automations, notifier) ask the database
+- **A database restart:** a deploy can recreate the database (its image rebuilt on a new
+  commit, or the outside image under it rebuilt under the same tag). The workers that run use cases on a timer (automations, notifier) ask the database
   before each round and skip the round with a warning, `Database unreachable, round skipped`,
   while it does not answer, so a restart keeps no failed run and pages nothing; after five such
   rounds a worker starts again with a new connection. A database down for longer pages as
@@ -176,6 +176,10 @@ docker compose exec database pg_restore -U postgres --clean --if-exists --no-own
 (cd /opt/services/hello && docker compose start hello hello-worker)
 ```
 
+A database with extensions (the brain's: `unaccent`, `pg_trgm`, `postgis`, `vector`) gets them
+first, as the superuser, with `bin/add-extensions <name> <extension>…`: restored with
+`--role=<name>`, the dump cannot make them itself.
+
 To fetch back only some rows, restore the dump into a throwaway local PostgreSQL instead and
 copy them over by hand.
 
@@ -189,10 +193,42 @@ copy them over by hand.
    restored `.env`.
 4. For each service: `bin/add-service <name> /opt/services/<name>/.env` on the server
    (creates its database role and broker user again, with new passwords written into its env
-   file), restore its dump as above, then `make deploy` in the service's repository.
+   file), its extensions with `bin/add-extensions` if it has any (the service's deploy names
+   them), restore its dump as above, then `make deploy` in the service's repository.
 5. Restore the identity provider's database (`identity.dump`, role `identity`) the same way,
    then `docker compose restart identity`: logins and sessions continue.
 6. Point the DNS records at the new server if its address changed.
+
+### The database switch (once, 2026-12)
+
+The platform's PostgreSQL moved from `postgres:18.7-alpine` (volume `database`) to its own image
+with PostGIS and pgvector (`infra/database`, volume `database-postgis`), by dump and restore:
+never the old data directory under the new image (Alpine and Debian sort text differently, so
+old text indexes would be silently wrong). `bin/database-switch` does it, run in the platform's
+folder after checking out the commit that brings the new image and before starting the rest:
+
+```sh
+# on the server, in /opt/personal-hub (in place of the usual bin/deploy):
+docker compose exec backup backup.sh now     # a backup first
+previous=$(git rev-parse HEAD)
+git fetch -q origin && git checkout -q --detach <the new commit>
+bin/database-switch                           # stops the writers, dumps, restores, compares, starts them
+bin/server-update "$previous"
+# locally, in the platform's checkout, after pulling: bin/database-switch, then make up
+```
+
+It stops every container on the platform network but the database and the message broker
+(services of other compose projects too), counts every table's rows and dumps with `pg_dumpall`,
+starts the new image on the new volume, restores, and compares the counts; the expected restore
+errors are only the roles `postgres` and `identity` and the database `identity`, which the new
+volume's first start already made. Anything else stops it, with nothing started again.
+Rehearsed on the server against a copy (21 databases, 132 tables, every count equal).
+
+**Rollback:** `docker compose stop database && docker compose rm -f database`, check out the
+previous commit, `docker compose up -d database` (the old image on the untouched old volume),
+then `bin/server-update` and start the services that `var/database-switch/stopped` lists. Once
+the new database has run for a while, the old volume can go: `docker volume rm
+personal-hub_database`.
 
 ## Keeping secrets out of git
 
