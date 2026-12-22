@@ -51,3 +51,5 @@ update_item
 mark_item_gone
 add_item_note
 remove_item_entry
+find_photos
+get_photo
