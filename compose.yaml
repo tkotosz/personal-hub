@@ -5,6 +5,15 @@ x-logging: &logging
   driver: json-file
   options: { max-size: 10m, max-file: "3" }
 
+# How often health is checked: every 5 s while a service starts, so that what waits for it goes on at
+# once, then every 30 s. Each check starts a process in the container, and with every service at 5 s
+# they took most of an idle server's CPU. Unhealthy after three failures in a row.
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
 services:
   # Traefik: routing and TLS only. Only containers with traefik labels are reachable.
   proxy:
@@ -68,10 +77,9 @@ services:
       - database-postgis:/var/lib/postgresql
       - ./infra/database/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
+      <<: *health
       # Over TCP: during first-time init the server only listens on its socket.
       test: pg_isready -h 127.0.0.1 -U postgres
-      interval: 5s
-      retries: 20
     labels:
       personal-hub.zone: "infrastructure"
       personal-hub.description: "One database and one role per service"
@@ -94,9 +102,8 @@ services:
       - message-broker:/var/lib/rabbitmq
       - ./infra/message-broker/rabbitmq.conf:/etc/rabbitmq/conf.d/20-platform.conf:ro
     healthcheck:
+      <<: *health
       test: rabbitmq-diagnostics -q check_port_connectivity
-      interval: 5s
-      retries: 30
     labels:
       personal-hub.zone: "infrastructure"
       personal-hub.description: "The events exchange"
@@ -125,9 +132,8 @@ services:
     depends_on:
       database: { condition: service_healthy }
     healthcheck:
+      <<: *health
       test: wget -q -O /dev/null http://localhost:5558/healthz/ready
-      interval: 5s
-      retries: 20
     labels:
       personal-hub.zone: "edge"
       personal-hub.description: "Login page; signs the login tokens"
@@ -169,9 +175,8 @@ services:
       - ./infra/grafana/provisioning/alerting.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/platform.yaml:ro
       - ./infra/grafana/dashboards:/platform/dashboards:ro
     healthcheck:
+      <<: *health
       test: curl -sf http://localhost:3000/api/health
-      interval: 5s
-      retries: 40
     labels:
       personal-hub.zone: "infrastructure"
       personal-hub.description: "Local stand-in for Grafana Cloud"
@@ -207,9 +212,8 @@ services:
       - ./var/admin-mcp:/gateway/admin-mcp:ro
       - ./platform/gateways/no-services.graphql:/gateway/no-services.graphql:ro
     healthcheck: &gateway-healthcheck
+      <<: *health
       test: wget -q -O /dev/null http://127.0.0.1:4000/readiness
-      interval: 5s
-      retries: 20
     depends_on:
       identity: { condition: service_healthy }
     labels:
@@ -263,7 +267,7 @@ services:
   # admin app's address are routed here.
   admin-mcp:
     restart: unless-stopped
-    image: tkotosz/personal-hub-admin-mcp:0.12.0
+    image: tkotosz/personal-hub-admin-mcp:0.12.1
     # Its message broker user (bin/platform-services): every tool call is told to the hub.
     env_file: [{ path: var/platform-services/admin-mcp.env, required: false }]
     environment:
@@ -284,6 +288,7 @@ services:
     depends_on:
       identity: { condition: service_healthy }
       gateway-admin: { condition: service_healthy }
+    healthcheck: *health
     labels:
       personal-hub.zone: "gateway"
       personal-hub.description: "Claude, ChatGPT and Gemini: curated MCP tools over the admin API"
@@ -314,9 +319,8 @@ services:
     volumes:
       - ./platform/login-check/server.mjs:/login-check/server.mjs:ro
     healthcheck:
+      <<: *health
       test: wget -q -O /dev/null http://127.0.0.1:8080/health
-      interval: 5s
-      retries: 20
     depends_on:
       identity: { condition: service_healthy }
     labels:
@@ -372,6 +376,7 @@ services:
       - files-cache:/cache
       # The folder grants, written by bin/compose-schema.
       - ./var/access:/access:ro
+    healthcheck: *health
     labels:
       personal-hub.description: "The platform's files: the bytes and the list"
       personal-hub.events.publishes: "files.file.*,files.searchDocument.*,files.searchReindex.completed"
@@ -449,6 +454,7 @@ services:
     env_file: [{ path: var/platform-services/shares.env, required: false }]
     environment: *shares-environment
     tmpfs: [/tmp]
+    healthcheck: *health
     labels:
       personal-hub.description: "Public links to private files"
       personal-hub.events.publishes: "shares.share.*"
@@ -524,6 +530,7 @@ services:
     environment: *notifier-environment
     tmpfs: [/tmp]
     volumes: *notifier-volumes
+    healthcheck: *health
     labels:
       personal-hub.subgraph: notifier
       personal-hub.subgraph.admin: http://notifier:8080/graphql/admin
@@ -604,6 +611,7 @@ services:
     volumes:
       - connections-traces:/app/var/traces
       - ./var/connections:/catalog:ro
+    healthcheck: *health
     labels:
       personal-hub.subgraph: connections
       personal-hub.subgraph.admin: http://connections:8080/graphql/admin
@@ -673,6 +681,7 @@ services:
     environment: *search-environment
     tmpfs: [/tmp]
     volumes: *search-volumes
+    healthcheck: *health
     labels:
       personal-hub.subgraph: search
       personal-hub.subgraph.admin: http://search:8080/graphql/admin
@@ -721,9 +730,8 @@ services:
     labels:
       personal-hub.description: The search engine behind search (Meilisearch)
     healthcheck:
+      <<: *health
       test: wget -q -O /dev/null http://127.0.0.1:7700/health
-      interval: 5s
-      retries: 30
     logging: *logging
 
   # journal (repository personal-hub-journal): every event of the platform, kept for 30 days without
@@ -762,6 +770,7 @@ services:
     environment: *journal-environment
     tmpfs: [/tmp]
     volumes: *journal-volumes
+    healthcheck: *health
     labels:
       personal-hub.subgraph: journal
       personal-hub.subgraph.admin: http://journal:8080/graphql/admin
@@ -826,6 +835,7 @@ services:
     environment: *schemas-environment
     tmpfs: [/tmp]
     volumes: [schemas-traces:/app/var/traces]
+    healthcheck: *health
     labels:
       personal-hub.subgraph: schemas
       personal-hub.subgraph.admin: http://schemas:8080/graphql/admin
@@ -846,6 +856,7 @@ services:
     image: tkotosz/personal-hub-admin:1.25.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
+    healthcheck: *health
     labels:
       personal-hub.zone: "client"
       personal-hub.description: "The admin app, also the phone app"
