@@ -72,10 +72,13 @@ file itself. A file's JSON:
   "mediaType": "video/mp4", "sha256": "…", "createdAt": "…", "updatedAt": "…" }
 ```
 
+`sha256` is empty for a file Google Drive knows only an MD5 checksum of: one a Google Takeout put
+there. Its `ETag` is that MD5, and it is read from Drive each time, not from files' cache.
+
 | Request | Does | Answers |
 |---|---|---|
 | `PUT /files/<path>` | Creates or replaces the file with the request body (streamed). `Content-Type` is the media type (`application/octet-stream` if missing). `If-None-Match: *` refuses to replace. | 201 created / 200 replaced, the file's JSON; 409 if the path is a directory; 412 with `If-None-Match: *` and an existing file; 413 over the size limit (`FILES_MAX_SIZE`, default 5 GB) |
-| `GET /files/<path>` | The bytes, streamed; `Range` (one range) gives 206. Headers: `Content-Type`, `Content-Length`, `Last-Modified`, `ETag` (`"<sha256>"`), `X-File-Id`, `X-File-Path` (the path, each segment percent-encoded as UTF-8, so any name fits a header), `Accept-Ranges: bytes`. | 200 / 206 / 404 / 416 |
+| `GET /files/<path>` | The bytes, streamed; `Range` (one range) gives 206. Headers: `Content-Type`, `Content-Length`, `Last-Modified`, `ETag` (`"<sha256>"`, or the MD5 when there is none), `X-File-Id`, `X-File-Path` (the path, each segment percent-encoded as UTF-8, so any name fits a header), `Accept-Ranges: bytes`. | 200 / 206 / 404 / 416 |
 | `HEAD /files/<path>` | The same headers, no body. | 200 / 404 |
 | `DELETE /files/<path>` | Soft delete (restorable for 30 days, then purged). | 204 / 404 |
 | `GET /ids/<id>`, `HEAD /ids/<id>` | As `/files/<path>`, by id. | as above |
