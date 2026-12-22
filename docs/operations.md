@@ -124,7 +124,10 @@ must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for th
 
 - The admin app's Journal page: on top, which services have a problem now and since when, and what
   went wrong in the last days.
-- Grafana Cloud: logs of every container, metrics, traces, the Platform dashboards, alerts.
+- Grafana Cloud: logs of every container, metrics, traces, the Platform dashboards, alerts. It is the
+  free tier; how much of it is used is in its data source `grafanacloud-usage`:
+  `grafanacloud_org_traces_usage` and `grafanacloud_org_logs_usage` (GB this month, of 50 each) and
+  `grafanacloud_org_metrics_billable_series` (of 10,000).
 - On the server: `docker compose ps`, `docker compose logs -f <container>`, `free -m`,
   `docker stats --no-stream`.
 - The message broker's management UI is not published in production. Use its command line

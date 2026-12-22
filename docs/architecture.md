@@ -329,7 +329,8 @@ What every service provides (checked by `make contract-verify` where marked ✓)
 4. ✓ `GET /health`: liveness and dependency status.
 5. ✓ `GET /metrics`: Prometheus text, metric names `<service>_…`.
 6. **Logs:** JSON to stdout with `service`, `level`, `correlationId`, `traceId`.
-7. **Tracing:** OpenTelemetry context passed on through HTTP and message headers.
+7. **Tracing:** OpenTelemetry context passed on through HTTP and message headers. `/health` and
+   `/metrics` are not traced (a PHP service: `OTEL_PHP_EXCLUDED_URLS`).
 8. **Migrations:** a one-off `<service>-migrate` container runs them before the service
    starts.
 9. **No login code** (section 5).
@@ -432,6 +433,12 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 - One trace covers a request from the browser (the admin app starts it with a
   `traceparent`) through gateway-admin and the service to the worker's publish to the
   broker.
+- **What is not sent,** to stay within Grafana Cloud's free tier (10,000 series with one data point a
+  minute each, 50 GB of traces a month, everything kept for 14 days): traces of health checks and
+  scrapes (each service's settings), database queries that belong to no run and no request, unless
+  they failed, and the gateways' and the message broker's measurements nobody looks at (both in
+  `infra/telemetry-collector/config.alloy`). A dashboard or alert that needs one of those has to
+  take it off that list first.
 - Dashboards (platform overview, one service dashboard with a service picker) and alert
   rules (container not answering, service gone, nothing measured, outbox not draining for a
   service that has one, failed messages, something broke, backup missing, a failing connection,

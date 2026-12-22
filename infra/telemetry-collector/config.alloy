@@ -6,10 +6,22 @@ otelcol.receiver.otlp "apps" {
   grpc { endpoint = "0.0.0.0:4317" }
   http { endpoint = "0.0.0.0:4318" }
   output {
-    traces  = [otelcol.processor.batch.default.input]
+    traces  = [otelcol.processor.filter.idle_queries.input]
     metrics = [otelcol.processor.batch.default.input]
     logs    = [otelcol.processor.batch.default.input]
   }
+}
+
+// A worker looks into its outbox every 2 seconds, and each of those queries is a trace of its own.
+// Queries that belong to no run and no request are dropped, unless they failed.
+otelcol.processor.filter "idle_queries" {
+  error_mode = "ignore"
+  traces {
+    span = [
+      `IsRootSpan() and IsMatch(name, "^PDO(Statement)?::") and status.code != STATUS_CODE_ERROR`,
+    ]
+  }
+  output { traces = [otelcol.processor.batch.default.input] }
 }
 
 // --- Container logs (stdout/stderr of every container in this project) ---
@@ -81,10 +93,24 @@ discovery.relabel "metrics" {
   }
 }
 
+// Every 30 s: Grafana Cloud's free tier has 10,000 series with one data point a minute each, and a
+// series with more points counts as that many series.
 prometheus.scrape "platform" {
   targets         = discovery.relabel.metrics.output
-  scrape_interval = "15s"
-  forward_to      = [otelcol.receiver.prometheus.platform.receiver]
+  scrape_interval = "30s"
+  forward_to      = [prometheus.relabel.platform.receiver]
+}
+
+// Left out, because no dashboard or alert uses them and they alone went over that limit: the
+// gateways' histograms, summaries and phases (a series for every operation seen since the start;
+// their counts and sums stay) and the message broker's memory allocators and scheduler times.
+prometheus.relabel "platform" {
+  rule {
+    source_labels = ["__name__"]
+    regex         = "graphql_.+_bucket|graphql_envelop_phase_.+|graphql_envelop_request_time_summary.*|erlang_vm_(allocators|msacc_.+)"
+    action        = "drop"
+  }
+  forward_to = [otelcol.receiver.prometheus.platform.receiver]
 }
 
 otelcol.receiver.prometheus "platform" {

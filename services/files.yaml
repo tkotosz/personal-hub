@@ -33,6 +33,8 @@ services:
       OTEL_EXPORTER_OTLP_PROTOCOL: http/json
       OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
       OTEL_PROPAGATORS: tracecontext
+      # Health checks and scrapes are not traced: every few seconds, they were half of all spans.
+      OTEL_PHP_EXCLUDED_URLS: "^/health,^/metrics"
     tmpfs: [/tmp]
     healthcheck: { disable: true }
     depends_on:
