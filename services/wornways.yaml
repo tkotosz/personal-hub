@@ -1,0 +1,79 @@
+# wornways (repository personal-hub-wornways): replay videos of activities, rendered on
+# the server.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=wornways).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares the events exchange and the queue, then exits.
+  wornways-migrate:
+    profiles: [apps, wornways]
+    image: tkotosz/personal-hub-wornways:${WORNWAYS_VERSION:?}
+    command: node src/migrate.ts
+    env_file: [{ path: var/services/wornways.env, required: false }]
+    environment: &wornways-environment
+      # files (activities in, videos out), shares (a public link to a video), activities (which file
+      # each of the hub's activities has).
+      FILES_URL: http://files:8080
+      SHARES_GRAPHQL_URL: http://shares:8080/graphql/admin
+      ACTIVITIES_GRAPHQL_URL: http://activities:8080/graphql/admin
+      CACHE_DIR: /cache
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  wornways:
+    profiles: [apps, wornways]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-wornways:${WORNWAYS_VERSION:?}
+    env_file: [{ path: var/services/wornways.env, required: false }]
+    environment: *wornways-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: wornways
+      personal-hub.subgraph.admin: http://wornways:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      personal-hub.description: "Replay videos of activities, rendered on the server"
+      personal-hub.events.publishes: "wornways.video.*,wornways.render.*,wornways.searchDocument.*,wornways.searchReindex.completed"
+      personal-hub.events.consumes: "activities.activity.imported,search.reindex.requested"
+      personal-hub.files.read: activities
+    tmpfs: [/tmp]
+    depends_on:
+      wornways-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends events, keeps the CLI's library in sync, renders (one at a time), purges.
+  wornways-worker:
+    profiles: [apps, wornways]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-wornways:${WORNWAYS_VERSION:?}
+    command: node src/worker.ts
+    env_file: [{ path: var/services/wornways.env, required: false }]
+    environment: *wornways-environment
+    # A render uses several cores while it draws; leave the platform some room.
+    cpus: 4
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes:
+      # The CLI's library, map tiles, renders in progress: may be emptied at any time (the library is
+      # imported again from files).
+      - wornways-cache:/cache
+    depends_on:
+      wornways-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  wornways-cache:

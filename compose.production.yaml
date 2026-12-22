@@ -122,6 +122,10 @@ services:
     environment:
       SCHEMA_BREAKING_CHANGES: refuse
 
+  # The server has fewer cores to spare for a render.
+  wornways-worker:
+    cpus: 2
+
   # Nightly backup of every database and the settings files, encrypted, to the R2 bucket
   # (platform/backup/backup.sh; restoring: docs/operations.md). Production only.
   backup:
