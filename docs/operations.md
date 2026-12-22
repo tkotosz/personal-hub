@@ -335,7 +335,9 @@ ran it fails and the gateways stay on the live API.
 Every service is
 part of the platform's deploy, from its published image (`versions.env`, `services/<name>.yaml`); the settings are in `/opt/personal-hub/var/services/`
 (backed up nightly with the rest). The notifier's file holds the platform's VAPID key pair: lost,
-every device has to allow notifications again. Search's index (the `search-cache` volume) is not
+every device has to allow notifications again. Mail's holds two settings put there by hand, which switch
+on Gmail's push: `MAIL_PUBSUB_TOPIC` and `MAIL_PUSH_SENDER` (what they are: the mail repository's README;
+private, a copy is in `~/.config/personal-hub/mail-push.env` on the development machine). Search's index (the `search-cache` volume) is not
 backed up: emptied, it is rebuilt by search asking every service for its documents again (also by
 hand: `reindexSearch` in the admin API).
 

@@ -85,7 +85,13 @@ for name in $(grep -l '^ *profiles: \[apps, ' services/*.yaml | sed 's|.*/||; s|
   set_value "$file" SERVICE_TOKEN "$(bin/service-token "$name")"
 
   case $name in
-    hello)
+    automations)
+      # It runs the owner's rules, so it calls the services as the owner (docs/architecture.md, section 5).
+      set_value "$file" OWNER_TOKEN "$(value .env OWNER_TOKEN)" ;;
+    brain)
+      # Only the superuser can make them; they stay once made.
+      bin/add-extensions "$name" unaccent pg_trgm postgis vector ;;
+    activities | hello)
       # Symfony's messenger reads the broker as a DSN naming the events exchange.
       set_value "$file" MESSAGE_BROKER_DSN "$(value "$file" MESSAGE_BROKER_URL)/events"
       add_once "$file" APP_SECRET "$(openssl rand -hex 24)" ;;

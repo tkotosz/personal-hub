@@ -27,19 +27,23 @@ for folder in /opt/services/*/; do
       mv "$target.tmp" "$target" ;;
     containers)
       project=personal-hub-$name
-      old=$(docker ps -aq --filter "label=com.docker.compose.project=$project" | head -n 1)
-      [ -n "$old" ] || continue
+      # Done once; again only if the old containers are back. The mark is made at the end, so a move that was
+      # interrupted goes on with the next deploy.
+      if [ -e "var/moved/$name" ] && [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")" ]; then continue; fi
       echo "== $name: moving its containers and volumes here"
-      image=$(docker inspect --format '{{.Config.Image}}' "$old")
+      # First, because a new container can have the very name of an old one (brain's embedder).
+      (cd "$folder" && docker compose down --remove-orphans)
       # Created, not started: this makes the new volumes.
       # shellcheck disable=SC2046 # one name per word
       docker compose up --no-start --no-build --no-deps $(docker compose config --services | grep -x -e "$name" -e "$name-.*")
-      (cd "$folder" && docker compose down --remove-orphans)
+      version=$(sed -n "s/^$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')_VERSION=//p" versions.env)
       for volume in $(docker volume ls -q --filter "label=com.docker.compose.project=$project"); do
         new=personal-hub_${volume#"${project}_"}
         if ! docker volume inspect "$new" >/dev/null 2>&1; then echo "$volume has no place here: left where it is" >&2; continue; fi
-        docker run --rm --network none --user 0 --entrypoint sh -v "$volume:/from:ro" -v "$new:/to" "$image" -c 'cp -a /from/. /to/'
-      done ;;
+        docker run --rm --network none --user 0 --entrypoint sh -v "$volume:/from:ro" -v "$new:/to" "tkotosz/personal-hub-$name:$version" -c 'cp -a /from/. /to/'
+      done
+      mkdir -p var/moved
+      : > "var/moved/$name" ;;
     *) echo "usage: bin/move-apps settings | containers" >&2; exit 2 ;;
   esac
 done

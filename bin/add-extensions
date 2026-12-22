@@ -3,7 +3,7 @@
 # not one, so it cannot make them itself (its migrations' `CREATE EXTENSION IF NOT EXISTS` then
 # skip). Safe to run again. Only the extensions the platform's image is meant to offer:
 #   bin/add-extensions <database> <extension>...    e.g. bin/add-extensions brain unaccent pg_trgm postgis vector
-# A service's deploy runs it after bin/add-service; a restored database gets them the same way
+# bin/services runs it for a service that needs them; a restored database gets them the same way
 # before its dump is restored (docs/operations.md).
 set -eu
 cd "$(dirname "$0")/.."

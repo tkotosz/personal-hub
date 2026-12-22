@@ -1,0 +1,67 @@
+# preferences (repository personal-hub-preferences): the owner's settings documents by key, such
+# as Home's layouts. It publishes and consumes no events and has no tools for agents.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=preferences).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations, then exits; the service starts after it.
+  preferences-migrate:
+    profiles: [apps, preferences]
+    image: tkotosz/personal-hub-preferences:${PREFERENCES_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/preferences.env, required: false }]
+    environment: &preferences-environment
+      APP_ENV: prod
+      SERVICE_NAME: preferences
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: preferences
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &preferences-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of preferences writes them to this volume, which lasts across deploys.
+      - preferences-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  preferences:
+    profiles: [apps, preferences]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-preferences:${PREFERENCES_VERSION:?}
+    env_file: [{ path: var/services/preferences.env, required: false }]
+    environment: *preferences-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: preferences
+      personal-hub.subgraph.admin: http://preferences:8080/graphql/admin
+      personal-hub.metrics: "8080"
+      personal-hub.description: The owner's settings documents by key, such as Home's layouts
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: preferences-traces
+    tmpfs: [/tmp]
+    volumes: *preferences-volumes
+    depends_on:
+      preferences-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  preferences-traces:
