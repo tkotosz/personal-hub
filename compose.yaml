@@ -22,6 +22,7 @@ include:
       - services/schemas.yaml
       - services/search.yaml
       - services/shares.yaml
+      - services/wornways.yaml
     project_directory: .
     env_file: [.env, versions.env]
 
