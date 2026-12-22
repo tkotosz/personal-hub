@@ -127,7 +127,7 @@ one-off containers that never start with `make up`.
 | schemas, schemas-migrate | image of `personal-hub-schemas`, pinned | A platform service: the schema registry (section 6). Checks every composition before it goes live and keeps every published version of the APIs; its HTTP API takes the owner's token only, its admin subgraph is the history. |
 | connections, connections-migrate, connections-worker | image of `personal-hub-connections`, pinned | A platform service: the outside credentials services need (`contract/connections.md`); the owner connects accounts and grants them to services, a service asks for its current token with its `SERVICE_TOKEN`; reads the catalog of the services' `connections.yaml` files. |
 | search, search-migrate, search-worker, search-engine | image of `personal-hub-search`, pinned; the engine's image pinned | A platform service: one search across every service's things, fed by search documents sent as events (`contract/search.md`); the engine on the platform network only, its index in a cache volume. |
-| journal, journal-migrate, journal-worker | image of `personal-hub-journal`, pinned | A platform service: every event of the platform, kept for 30 days (routine ones for a day) without its content, with the services that received it (from `var/catalog/services.json`). Announces nothing; its worker sends no traces, as it handles every event. |
+| journal, journal-migrate, journal-worker | image of `personal-hub-journal`, pinned | A platform service: every event of the platform, kept for 30 days (routine ones for a day) without its content, with the services that received it (from `var/catalog/services.json`); how each service is, from Grafana's alerts (section 11). Announces nothing; its worker sends no traces, as it handles every event. |
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
 | grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
 | contract-tools (`tools`) | Node | Composes the supergraphs and checks services against the contract. |
@@ -430,9 +430,15 @@ contract, and its checks into the end-to-end checks here.
   `traceparent`) through gateway-admin and the service to the worker's publish to the
   broker.
 - Dashboards (platform overview, one service dashboard with a service picker) and alert
-  rules (container not answering, outbox not draining for a service that has one, failed
-  messages, backup missing) are code in `infra/grafana/`; the local Grafana loads them at
-  start.
+  rules (container not answering, service gone, nothing measured, outbox not draining for a
+  service that has one, failed messages, something broke, backup missing, a failing connection,
+  and activities' own) are code in `infra/grafana/`; the local Grafana loads them at start.
+- **How each service is** follows from those alerts and nothing else: each rule's labels say which
+  `service` it is about and how bad it is (`severity`: `page`, it fails; `attention`, it works and
+  something needs the owner), and `blinds: all` marks the one that leaves everything unknown. The
+  journal reads them from Grafana once a minute, keeps each problem from start to end, and answers
+  `serviceStates` for the admin app. No answer from Grafana for 10 minutes means unknown, never
+  all right. A new kind of problem is a new rule.
 
 ## 12. Security
 
