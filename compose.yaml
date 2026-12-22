@@ -6,8 +6,8 @@ x-logging: &logging
   options: { max-size: 10m, max-file: "3" }
 
 # How often health is checked: every 5 s while a service starts, so that what waits for it goes on at
-# once, then every 30 s. Each check starts a process in the container, and with every service at 5 s
-# they took most of an idle server's CPU. Unhealthy after three failures in a row.
+# once, then every 30 s. Each check starts a process in the container, which adds up over all the
+# services; the message broker's is the dearest. Unhealthy after three failures in a row.
 x-health: &health
   interval: 30s
   retries: 3
