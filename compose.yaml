@@ -259,7 +259,7 @@ services:
   # its manifest, through gateway-admin's private entry, which has no proxy route.
   admin-mcp:
     restart: unless-stopped
-    image: tkotosz/personal-hub-admin-mcp:0.7.0
+    image: tkotosz/personal-hub-admin-mcp:0.8.0
     environment:
       MCP_RESOURCE: https://${ADMIN_HOST}/mcp
       IDENTITY_ISSUER: https://${AUTH_HOST}/dex
@@ -771,7 +771,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:1.18.0
+    image: tkotosz/personal-hub-admin:1.19.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:

@@ -14,6 +14,7 @@ complete_reminder
 search_memories
 list_memories
 read_memory
+vote_on_memories
 remember
 create_memory
 change_memory
