@@ -1,0 +1,90 @@
+# media (repository personal-hub-media): what the owner watched, read and played, from
+# exports in its folder of files (media/).
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=media).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  media-migrate:
+    profiles: [apps, media]
+    image: tkotosz/personal-hub-media:${MEDIA_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/media.env, required: false }]
+    environment: &media-environment
+      APP_ENV: prod
+      SERVICE_NAME: media
+      FILES_URL: http://files:8080
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: media
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &media-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of media writes them to this volume, which lasts across deploys.
+      - media-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  media:
+    profiles: [apps, media]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-media:${MEDIA_VERSION:?}
+    env_file: [{ path: var/services/media.env, required: false }]
+    environment: *media-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: media
+      personal-hub.subgraph.admin: http://media:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # Its entries' events, its search documents (contract/search.md); search's reindex requests.
+      personal-hub.events.publishes: media.entry.*, media.searchDocument.*, media.searchReindex.completed
+      personal-hub.events.consumes: search.reindex.requested
+      personal-hub.description: What the owner watched, read and played
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: media-traces
+    tmpfs: [/tmp]
+    volumes: *media-volumes
+    depends_on:
+      media-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, consumes the events it listens to, runs scheduled jobs.
+  media-worker:
+    profiles: [apps, media]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-media:${MEDIA_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/media.env, required: false }]
+    environment:
+      <<: *media-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: *media-volumes
+    depends_on:
+      media-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  media-traces:
