@@ -13,6 +13,7 @@ include:
       - services/admin-mcp.yaml
       - services/automations.yaml
       - services/bills.yaml
+      - services/brain.yaml
       - services/connections.yaml
       - services/files.yaml
       - services/hello.yaml
