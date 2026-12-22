@@ -105,6 +105,8 @@ test('label checks: own event types, patterns and ids', () => {
   assert.equal(labelProblems('files', { 'personal-hub.events.consumes': 'not a pattern' }).length, 1);
   assert.equal(labelProblems('files', { 'personal-hub.external': 'Google Drive' }).length, 1);
   assert.ok(isPattern('*.*.published'));
+  assert.deepEqual(labelProblems('files', { 'personal-hub.events.consumes': '#' }), []);
+  assert.equal(labelProblems('files', { 'personal-hub.events.publishes': '#' }).length, 1);
   assert.ok(!isPattern('files'));
 });
 

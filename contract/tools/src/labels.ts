@@ -8,8 +8,9 @@ export type Binding = { source_name: string; destination_name: string; destinati
 const WORD = /^([A-Za-z0-9_-]+|\*|#)$/;
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
-/** An event type or binding pattern: words, `*` or `#`, separated by dots. */
+/** An event type or binding pattern: words, `*` or `#`, separated by dots; `#` alone is every event. */
 export function isPattern(value: string): boolean {
+  if (value === '#') return true;
   const words = value.split('.');
   return words.length >= 2 && words.every((word) => WORD.test(word));
 }

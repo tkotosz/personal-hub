@@ -77,4 +77,11 @@ fi
 set_value "$file" SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | cut -d= -f2-)"
 chmod 600 "$file"
 
+# journal (a Turnout service): its database and broker user. Made once, kept after.
+file=var/platform-services/journal.env
+if ! grep -q '^DATABASE_URL=' "$file" 2>/dev/null; then
+  bin/add-service journal "$file"
+fi
+chmod 600 "$file"
+
 echo "platform services' settings: $(ls var/platform-services | tr '\n' ' ')"

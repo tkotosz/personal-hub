@@ -35,7 +35,7 @@ cd /opt/personal-hub
 1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-contract-tools` and
    `…-backup` and pushes them to Docker Hub tagged with the commit.
 2. `make deploy` on the development machine. It waits for those images, checks that every
-   platform service image pinned in `compose.yaml` (files, shares, notifier, search, the admin app) is published,
+   platform service image pinned in `compose.yaml` (files, shares, notifier, search, journal, the admin app) is published,
    checks the commit out on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`,
    pulls, starts the database and the broker, gives the platform services their settings
    (`bin/platform-services`: made once in `var/platform-services/<name>.env`, kept after),
@@ -77,7 +77,7 @@ migrations do not run backwards by themselves.
 
 ## Failed runs
 
-The services built with Turnout (the platform services connections, notifier and search; the
+The services built with Turnout (the platform services connections, journal, notifier and search; the
 apps automations, bills, inventory, mail, matters, media and preferences) keep every run where a
 step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
 volume `<service>-traces`, mounted on all of its containers (listed in the label
@@ -264,7 +264,7 @@ ran it fails and the gateways stay on the live API.
 
 ## Services
 
-The platform services (files, shares, notifier, search, connections, schemas, the admin app) are
+The platform services (files, shares, notifier, search, connections, journal, schemas, the admin app) are
 part of the platform's deploy, from their pinned images; their settings are in `/opt/personal-hub/var/platform-services/`
 (backed up nightly with the rest). The notifier's file holds the platform's VAPID key pair: lost,
 every device has to allow notifications again. Search's index (the `search-cache` volume) is not

@@ -20,7 +20,7 @@ case $run in *[!0-9a-f-]*) echo "A run id looks like 20261216-031500-123456-ab12
 
 # The platform services run in the platform's Compose project, each app in its own folder.
 case $service in
-  connections | notifier | search) folder=/opt/personal-hub ;;
+  connections | journal | notifier | search) folder=/opt/personal-hub ;;
   *) folder=/opt/services/$service ;;
 esac
 # Inside the service's main container; every container of the service shares the volume.
