@@ -62,8 +62,27 @@ To go back to an earlier commit: on the server, `git checkout --detach <commit>`
 `IMAGE_TAG=<commit>` in `.env`, `docker compose pull && docker compose up -d --wait`. Database
 migrations do not run backwards by themselves.
 
+## Alerts
+
+The rules are in `infra/grafana/provisioning/alerting.yaml`; its first lines say which labels a rule
+must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for the admin app.
+
+- **A new rule** goes there, then `make grafana-push`. A rule on a new metric goes up after the
+  service that gives it is deployed.
+- **The journal's access** is a connection of the kind "Grafana (read only)", granted to journal: the
+  address of the hosted Grafana and the token of a service account with the role Viewer (Grafana:
+  Administration → Users and access → Service accounts). Without it, or with a token Grafana refuses,
+  every service is "not known" after 10 minutes.
+- **"Service gone"** compares what runs with what should: the services in `var/catalog/services.json`
+  (the last `bin/compose-schema`) and the parts of the platform measured in the last 7 days. Retiring a
+  service ends with `bin/compose-schema`, or it alerts.
+- **Try rules without production:** start `grafana/otel-lgtm` with the file mounted as `compose.yaml`
+  does, send it made-up measurements over OTLP, and read `/api/prometheus/grafana/api/v1/rules`.
+
 ## Looking at it
 
+- The admin app's Journal page: on top, which services have a problem now and since when, and what
+  went wrong in the last days.
 - Grafana Cloud: logs of every container, metrics, traces, the Platform dashboards, alerts.
 - On the server: `docker compose ps`, `docker compose logs -f <container>`, `free -m`,
   `docker stats --no-stream`.

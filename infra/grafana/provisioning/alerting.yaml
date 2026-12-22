@@ -1,5 +1,12 @@
 # Alert rules, loaded at start. Local Grafana shows them under Alerting; notifications
 # (contact points) come with deployment.
+#
+# The journal reads them once a minute to tell how each service is, so every rule says in its labels:
+#   service   which service it is about, by its name on the platform (or a part: proxy, backup)
+#   severity  page: the service fails; attention: it works, and something needs the owner
+#   blinds    all: while it fires nothing can be known about the other services
+# Its title and description are what the admin app shows: write them for the owner.
+# In a label write {{ .Labels.x }}, not {{ $labels.x }}: Grafana takes $… out of labels it loads from a file.
 apiVersion: 1
 groups:
   - orgId: 1
@@ -21,10 +28,52 @@ groups:
         for: 2m
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: page, service: "{{ .Labels.service_name }}" }
         annotations:
           summary: A container stopped answering on /metrics
           description: "{{ $labels.service_name }} has not answered on /metrics for 2 minutes."
+          dashboardUId: platform-overview
+      # A stopped container takes its measurements with it, so "Container not answering" never sees it.
+      # What should be there: the running services as the journal knows them (its catalog), and the
+      # parts of the platform measured in the last 7 days. Quiet while nothing at all is measured:
+      # that is the rule below.
+      - uid: service-gone
+        title: Service gone
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model: {"refId": "A", "expr": "(max by (service) (journal_expected_service or label_replace(max by (service_name) (max_over_time(up{job=\"prometheus.scrape.platform\", service_name=~\"proxy|identity|gateway-admin|gateway-public|admin-mcp|message-broker|journal\"}[7d])), \"service\", \"$1\", \"service_name\", \"(.+)\")) unless on (service) label_replace(up{job=\"prometheus.scrape.platform\"}, \"service\", \"$1\", \"service_name\", \"(.+)\")) and on () (count(up{job=\"prometheus.scrape.platform\"}) > 0)", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 3m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page, service: "{{ .Labels.service }}" }
+        annotations:
+          summary: A service is not running
+          description: "{{ $labels.service }} has not been running for 3 minutes: `docker compose ps -a` on the server tells how it ended."
+          dashboardUId: platform-overview
+      - uid: no-measurements
+        title: No measurements
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 600, to: 0 }
+            model: {"refId": "A", "expr": "absent(up{job=\"prometheus.scrape.platform\"})", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+          - refId: B
+            datasourceUid: __expr__
+            model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: page, service: telemetry-collector, blinds: all }
+        annotations:
+          summary: Nothing is measured
+          description: "No service has been measured for 5 minutes, so nobody knows how they are: is telemetry-collector running, and does Grafana Cloud take what it sends?"
           dashboardUId: platform-overview
       - uid: outbox-not-draining
         title: Outbox not draining
@@ -40,7 +89,7 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: page, service: "{{ .Labels.service_name }}" }
         annotations:
           summary: Events are waiting to be sent to the broker
           description: "{{ $labels.service_name }} has had unsent events for 10 minutes: is its worker running?"
@@ -59,7 +108,7 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: attention, service: "{{ .Labels.service_name }}" }
         annotations:
           summary: Messages ended up in a failed transport
           description: "{{ $labels.service_name }} has failed messages; inspect and retry with messenger:failed:show / messenger:failed:retry."
@@ -80,7 +129,7 @@ groups:
         # no backup container, so the local Grafana shows it firing.
         noDataState: Alerting
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: page, service: backup }
         annotations:
           summary: No database backup in the last 26 hours
           description: "The backup container has not logged a successful upload for 26 hours: check `docker compose logs backup` on the server (docs/operations.md)."
@@ -103,7 +152,7 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: page, service: "{{ .Labels.service }}" }
         annotations:
           summary: "Something broke in {{ $labels.service }}"
           description: "A step threw in {{ $labels.service }} (run {{ $labels.run_id }}): the Platform overview's \"Something broke\" panel shows the stage and its trace; replay the run with `bin/run-fetch {{ $labels.service }} {{ $labels.run_id }}` (docs/operations.md, \"Failed runs\")."
@@ -128,7 +177,7 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: page, service: activities }
         annotations:
           summary: No Garmin sync for a day
           description: "The activities service has not synced with Garmin for {{ $values.A }} hours (it runs every hour): is activities-worker running?"
@@ -147,7 +196,7 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: attention, service: activities }
         annotations:
           summary: Every Garmin sync failed for a day
           description: "Every sync with Garmin in the last 24 hours stopped with an error: see Activities → Garmin in the admin app (an expired or deleted key, Garmin down)."
@@ -168,7 +217,7 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: attention, service: activities }
         annotations:
           summary: Name changes are piling up for Strava or Ride with GPS
           description: "The oldest name change owed to Strava or Ride with GPS has waited {{ $values.A }} hours: check the activities worker's log for failed pushes and the Connections screen."
@@ -191,7 +240,7 @@ groups:
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: attention, service: activities }
         annotations:
           summary: Activities over a day old have no link on {{ $labels.target }}
           description: "{{ $values.A }} more activities over a day old than at the day's lowest have no {{ $labels.target }} link: is Garmin still uploading there, and does the activities worker's log show the links job failing (Connections screen)?"
@@ -208,15 +257,15 @@ groups:
           - refId: A
             datasourceUid: prometheus
             relativeTimeRange: { from: 3600, to: 0 }
-            model: {"refId": "A", "expr": "max(connections_credentials{status=\"failing\"})", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
+            model: {"refId": "A", "expr": "max by (service, provider) (connections_grant_failing)", "instant": true, "range": false, "datasource": {"type": "prometheus", "uid": "prometheus"}}
           - refId: B
             datasourceUid: __expr__
             model: {"refId":"B","type":"threshold","expression":"A","conditions":[{"evaluator":{"type":"gt","params":[0]}}],"datasource":{"type":"__expr__","uid":"__expr__"}}
         for: 0s
         noDataState: OK
         execErrState: Error
-        labels: { severity: page }
+        labels: { severity: attention, service: "{{ .Labels.service }}" }
         annotations:
-          summary: A connection's provider refused it
-          description: "{{ $values.A }} connection(s) failing: a provider refused a refresh (a revoked app, an expired grant). Reconnect it on the admin app's Connections screen; the services using it wait until then."
+          summary: "{{ $labels.provider }} refused the connection {{ $labels.service }} uses"
+          description: "{{ $labels.service }} cannot use {{ $labels.provider }}: it refused the connection (a revoked app, an expired grant). Reconnect it on the admin app's Connections screen; {{ $labels.service }} waits until then."
           dashboardUId: platform-service

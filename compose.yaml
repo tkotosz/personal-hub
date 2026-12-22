@@ -572,7 +572,7 @@ services:
   # grants them to services; a service asks for its credential with its SERVICE_TOKEN. Reads the
   # catalog bin/compose-schema collects from the services' connections.yaml files.
   connections-migrate:
-    image: tkotosz/personal-hub-connections:0.4.0
+    image: tkotosz/personal-hub-connections:0.4.1
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: &connections-environment
@@ -604,7 +604,7 @@ services:
 
   connections:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.4.0
+    image: tkotosz/personal-hub-connections:0.4.1
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: *connections-environment
     tmpfs: [/tmp]
@@ -630,7 +630,7 @@ services:
   # Sends outbox events to the broker; once an hour, the expiry reminders.
   connections-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.4.0
+    image: tkotosz/personal-hub-connections:0.4.1
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment:
@@ -735,10 +735,11 @@ services:
     logging: *logging
 
   # journal (repository personal-hub-journal): every event of the platform, kept for 30 days without
-  # its content, for the admin app. It announces nothing. Who received an event comes from the list
+  # its content, and how each service is (Grafana's alerts, read once a minute), for the admin app. It
+  # announces nothing. Who received an event comes from the list
   # of running services bin/compose-schema writes (var/catalog/services.json).
   journal-migrate:
-    image: tkotosz/personal-hub-journal:0.3.0
+    image: tkotosz/personal-hub-journal:0.4.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: &journal-environment
@@ -765,7 +766,7 @@ services:
 
   journal:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.3.0
+    image: tkotosz/personal-hub-journal:0.4.0
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: *journal-environment
     tmpfs: [/tmp]
@@ -776,17 +777,20 @@ services:
       personal-hub.subgraph.admin: http://journal:8080/graphql/admin
       personal-hub.metrics: "8080"
       personal-hub.events.consumes: "#"
-      personal-hub.description: Remembers every event of the platform for 30 days
+      # Grafana, whose alerts tell how each service is; its read-only token is a connection of the owner's.
+      personal-hub.connections: "true"
+      personal-hub.external: grafana-cloud
+      personal-hub.description: Remembers every event of the platform for 30 days, and tells how each service is
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: journal-traces
     depends_on:
       journal-migrate: { condition: service_completed_successfully }
     logging: *logging
 
-  # Records the events waiting on its queue; once a day, removes those older than 30 days.
+  # Records the events waiting on its queue and reads the alerts; once a day, removes those older than 30 days.
   journal-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.3.0
+    image: tkotosz/personal-hub-journal:0.4.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment:
@@ -853,7 +857,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:1.25.0
+    image: tkotosz/personal-hub-admin:1.26.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     healthcheck: *health
