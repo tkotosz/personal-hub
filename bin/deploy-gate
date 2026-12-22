@@ -53,9 +53,12 @@ status=0
 wait "$update" || status=$?
 find var/deploys -name '*.log' | sort -r | tail -n +51 | xargs -r rm -f
 if [ "$status" -ne 0 ]; then
-  echo "The deploy failed. Containers that are not well:"
+  echo "The deploy failed."
+  # What Compose says of the container it gave up on, then every container not well right now (one that
+  # keeps restarting can look fine for a moment, so neither is enough alone).
+  grep -oE '(container|service) "?[a-z0-9-]+"? (is unhealthy|exited \([0-9]+\)|didn.t complete successfully: exit [0-9]+|has no healthcheck configured)' "$log" | sort -u | sed 's/^/  /' || true
   docker compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' \
-    | awk -F'|' '($2 == "running" && $3 != "" && $3 != "healthy") || ($2 != "running" && $4 != "0") { print "  " $1 ": " $2 ($3 == "" ? "" : ", " $3) ($2 == "running" ? "" : ", exit code " $4) }'
+    | awk -F'|' '($2 == "running" && $3 != "" && $3 != "healthy") || ($2 != "running" && ($2 != "exited" || $4 != "0")) { print "  " $1 ": " $2 ($3 == "" ? "" : ", " $3) ($4 == "0" ? "" : ", exit code " $4) }'
   echo "Nothing was rolled back. The whole output is on the server: /opt/personal-hub/$log"
 fi
 exit "$status"
