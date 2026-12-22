@@ -10,10 +10,11 @@ design decisions. If a change deviates from it, update it in the same change.
   or the platform starts with an empty database (docs/operations.md, "The database switch").
 - `make up` — create `.env` and local certificates if missing, give the platform services
   their settings (`bin/services`), start everything (platform services from their
-  published images, `versions.env`), compose the schemas; `make down` — stop (data volumes are kept). The
-  images of files, shares, notifier, search, connections, journal, schemas and the admin app come from Docker Hub;
-  until they are published, build them in their repositories with `make image`
-  (`../personal-hub-files`, `../personal-hub-connections`, …).
+  published images, `versions.env`), compose the schemas; `make down` — stop (data volumes are kept).
+  `make up service=<app>` switches an app on here too, `make down service=<app>` off again (`bin/app`;
+  `COMPOSE_PROFILES` in `.env` lists them).
+- `make dev service=<name> [checkout=<folder>]` — build a service's checkout (`../personal-hub-<name>`)
+  and run it in place of its published version; `make dev-stop service=<name>` goes back.
 - `make lint` — `tsc --noEmit` for the contract tools (services and the admin app are checked
   in their own repositories).
 - `make compose-schema` — compose the gateways' supergraphs from the running services into
@@ -35,15 +36,13 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make diagram` — draw the platform as it runs into `var/diagram/index.html` from the
   containers' labels (`contract/labels.md`); `bin/diagram --app <folder>` adds an app that is
   not running. `make test` — the contract tools' unit tests.
-- `bin/add-service <name> <env file>` — an app's database and broker user (passwords into its
-  env file); run where the platform runs. Platform services get theirs from
-  `bin/services`.
+- `bin/services` — the services' databases, broker users, tokens and secrets, into
+  `var/services/<name>.env` (`make up` and every deploy run it); `bin/add-service <name> <env file>`
+  makes one service's.
 - `make e2e` — the browser end-to-end check of the platform, with a tiny fixture subgraph,
   always including the platform services (files, shares, notifier, the admin app); the apps' checks
-  (hello, activities, wornways) run when the app runs locally (`make up` in its repository),
+  (hello, activities, wornways) run when the app runs locally (`make up service=<app>`),
   otherwise they skip.
-- Working on a platform service or the admin app: `make dev` in its repository swaps its
-  checkout's build into the running platform; `make dev-stop` goes back to the published image.
 
 Production (`docs/operations.md`): `make deploy` starts the Deploy action, which brings production to
 what `main` says, and follows it; to update a service, change its line in `versions.env` by pull request
@@ -62,14 +61,15 @@ server: `admin.localhost/mcp`).
   build lives in its own repository. Here: one folder per image built here (`contract/tools`,
   `tests/e2e`, `tests/fixture-subgraph`, `platform/backup`); configuration-only containers in
   `infra/<name>` and `platform/<name>`.
-- Platform services (files, shares, notifier, search, connections, journal, schemas) and the admin app: their own
+- Services, platform services and apps alike: their own
   repositories, run here from published images: the version in `versions.env`, the containers,
   settings and labels in `services/<name>.yaml`, the secrets in `var/services/<name>.env`.
-- Apps: their own repositories (`tkotosz/personal-hub-hello` is the template), joining through
-  labels and `bin/add-service` (docs/architecture.md, section 8). Their screens are in the admin
-  app's repository, their MCP tools in their own.
+- Apps (`tkotosz/personal-hub-hello` is the template) differ only by their profile, `apps`
+  (docs/architecture.md, sections 1 and 8). Their screens are in the admin
+  app's repository, their MCP tools in their own. The ones without a `services/<name>.yaml` still deploy
+  themselves from `/opt/services/<name>` and move here one at a time.
 - `compose.yaml` names containers after their job, not the tool. Profiles: `local` (local
-  stand-ins for external services) and `tools` (one-off containers).
+  stand-ins for external services), `tools` (one-off containers), `apps` and each app's name.
 
 ## Rules that are easy to break
 

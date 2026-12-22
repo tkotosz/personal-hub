@@ -8,10 +8,9 @@ How the production server is run. Design decisions are in [architecture.md](arch
   deployed commit checked out.
 - SSH only as `deploy`, with a key; root login and passwords are off. The `deploy` user is in
   the `docker` group and may use `sudo`.
-- The platform services run from there too. The apps still live in `/opt/services/<name>/` (their
-  `compose.yaml` and `.env`), one folder each;
-  `/opt/services` belongs to `deploy` (created once: `sudo install -d -o deploy -g deploy
-  /opt/services`).
+- Every service runs from there too. The apps that have not moved yet (no `services/<name>.yaml`) still
+  live in `/opt/services/<name>/` (their `compose.yaml` and `.env`), one folder each; wherever this
+  document says `/opt/personal-hub` for an app, it is that folder for them.
 - `/opt/personal-hub/.env` holds the production settings and secrets. It names both Compose
   files (`COMPOSE_FILE=compose.yaml:compose.production.yaml`), so plain `docker compose …`
   in that folder works. It is created once by `bin/server-env` and edited only on the server.
@@ -135,9 +134,9 @@ must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for th
 - The broker keeps its users, permissions and exchanges in the `message-broker` volume, in
   a folder named after its node, `rabbit@message-broker` (the fixed `hostname` in
   `compose.yaml`; a changed hostname starts an empty node). If they are ever lost, run
-  `bin/add-service <name> /opt/services/<name>/.env` for each service, then
-  `docker compose up -d` in `/opt/services/<name>` (it runs the service's migrations, which
-  declare its exchanges, and picks up the new password).
+  `bin/add-service <name> var/services/<name>.env` for each service, then `bin/services` and
+  `docker compose up -d` (it runs the services' migrations, which declare their exchanges, and picks up
+  the new passwords).
 
 ## Failed runs
 
@@ -170,13 +169,11 @@ replayed on. Run ids start with the time of the run, so they sort by time.
   "Container not answering": each service's `/metrics` reads it.
 - **Fetching a run:** `bin/run-fetch <service>` lists the service's newest kept runs (run id,
   pipeline); `bin/run-fetch <service> <run id>` copies that run and `_pipelines/` from the server
-  (through `docker compose exec` in `/opt/personal-hub` for a platform service, in
-  `/opt/services/<service>` for an app) into `var/runs/<service>/` here (git-ignored) and prints
+  (through `docker compose exec` there) into `var/runs/<service>/` here (git-ignored) and prints
   the lines that replay it from the service's checkout: `vendor/bin/turnout view --traces
   <that folder>` on boards in the browser, `vendor/bin/turnout run <run id> --traces <that
   folder>` as text. `DRY_RUN=1` prints the command it would run on the server.
-- On the server itself: `docker compose exec <service> vendor/bin/turnout runs --failed` in the
-  service's folder.
+- On the server itself: `docker compose exec <service> vendor/bin/turnout runs --failed`.
 
 ## Emergency access: when Google login fails
 
@@ -238,10 +235,10 @@ as `personal-hub-<date and time>.tar.age`.
 bin/backup-fetch latest                       # on the development machine
 scp -i ~/.ssh/personal-hub-deploy var/backups/<name>/hello.dump deploy@<server>:/tmp/
 # on the server, in /opt/personal-hub: stop the service, replace the database's contents, start it
-(cd /opt/services/hello && docker compose stop hello hello-worker)
+docker compose stop hello hello-worker
 docker compose cp /tmp/hello.dump database:/tmp/hello.dump
 docker compose exec database pg_restore -U postgres --clean --if-exists --no-owner --role=hello -d hello /tmp/hello.dump
-(cd /opt/services/hello && docker compose start hello hello-worker)
+docker compose start hello hello-worker
 ```
 
 A database with extensions (the brain's: `unaccent`, `pg_trgm`, `postgis`, `vector`) gets them
@@ -264,10 +261,10 @@ copy them over by hand.
 3. Deploy by hand ("Deploying without GitHub Actions"; `bin/server-update $(git rev-parse HEAD)`, as
    there is no registry to check with yet): the platform starts with empty volumes, created with the passwords from the
    restored `.env`.
-4. For each service: `bin/add-service <name> /opt/services/<name>/.env` on the server
-   (creates its database role and broker user again, with new passwords written into its env
-   file), its extensions with `bin/add-extensions` if it has any (the service's deploy names
-   them), restore its dump as above, then `make deploy` in the service's repository.
+4. For each service: `bin/add-service <name> var/services/<name>.env` on the server
+   (creates its database role and broker user again, with new passwords written into its settings),
+   then once `bin/services`; its extensions with `bin/add-extensions` if it has any (`bin/services`
+   names them), restore its dump as above, then `docker compose up -d`.
 5. Restore the identity provider's database (`identity.dump`, role `identity`) the same way,
    then `docker compose restart identity`: logins and sessions continue.
 6. Point the DNS records at the new server if its address changed.
@@ -335,18 +332,19 @@ ran it fails and the gateways stay on the live API.
 
 ## Services
 
-The platform services (files, shares, notifier, search, connections, journal, schemas, the admin app) are
-part of the platform's deploy, from their published images (`versions.env`, `services/<name>.yaml`); their settings are in `/opt/personal-hub/var/services/`
+Every service is
+part of the platform's deploy, from its published image (`versions.env`, `services/<name>.yaml`); the settings are in `/opt/personal-hub/var/services/`
 (backed up nightly with the rest). The notifier's file holds the platform's VAPID key pair: lost,
 every device has to allow notifications again. Search's index (the `search-cache` volume) is not
 backed up: emptied, it is rebuilt by search asking every service for its documents again (also by
 hand: `reindexSearch` in the admin API).
 
-An app is deployed from its own repository (`make deploy` there): its CI builds its image,
-the deploy copies its `compose.yaml` to `/opt/services/<name>/`, creates its database and
-broker user once (`bin/add-service`, settings in `/opt/services/<name>/.env`), starts it on
-the platform's network and runs `bin/compose-schema`. In that folder, `docker compose ps`,
-`logs` and `restart` work as for the platform.
+**An app that has not moved yet** is deployed from its own repository (`make deploy` there), from
+`/opt/services/<name>/`. The deploy that first finds its `services/<name>.yaml` takes it over
+(`bin/move-apps`): it copies the settings, stops the old containers, copies their volumes and starts
+the new ones; its old deploy is refused from then on. **Going back:** revert the pull request that moved it
+and deploy; the run ends red, because the app's API is gone. Then `docker compose up -d` in the old
+folder and `bin/compose-schema` here.
 
 **The production drawing:** `bin/diagram` draws whatever platform it runs beside, so on the
 server it draws production (the server's `.env` selects `compose.production.yaml`):
@@ -548,11 +546,10 @@ The platform's services that tell callers apart (files, shares) check tokens mad
   printf 'SERVICE_TOKEN_SECRET=%s\nOWNER_TOKEN=owner.%s\n' "$secret" "$owner" >> .env; unset secret owner
   ```
   (after that deploy, `bin/service-token owner` prints the same `OWNER_TOKEN`).
-- **A service's token:** `bin/add-service` writes it; `bin/service-token <name>` prints it.
+- **A service's token:** `bin/services` writes it; `bin/service-token <name>` prints it.
 - **A new secret** (if it leaked): a new `SERVICE_TOKEN_SECRET`, `OWNER_TOKEN` from
   `bin/service-token owner`, `bin/services` (the services' tokens and secret),
-  `docker compose up -d`; then every app's `SERVICE_TOKEN` again with `bin/add-service`, and
-  each app restarted.
+  `docker compose up -d`.
 
 ## Changing a secret
 

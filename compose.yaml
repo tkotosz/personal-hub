@@ -1,5 +1,6 @@
 # The platform's own containers. Containers are named after their job; the comment names the tool.
-# Profiles: `local` = local stand-ins for external services, `tools` = one-off containers.
+# Profiles: `local` = local stand-ins for external services, `tools` = one-off containers, `apps` = every
+# app (production), `<name>` = one app (bin/app).
 #
 # The services come from their own repositories as published images. Each is described in
 # services/<name>.yaml (containers, settings, labels, volumes), its version is in versions.env, and
@@ -371,6 +372,9 @@ services:
       API_HOST: ${API_HOST}
       SHARE_HOST: ${SHARE_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
+      # hello's check reads its events through the broker's management API.
+      MESSAGE_BROKER_USER: ${MESSAGE_BROKER_USER}
+      MESSAGE_BROKER_PASSWORD: ${MESSAGE_BROKER_PASSWORD}
       # The MCP client in the check is Node, not the browser: it trusts the local CA (mkcert).
       NODE_EXTRA_CA_CERTS: /certs/root-ca.pem
     volumes:

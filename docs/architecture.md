@@ -35,7 +35,10 @@ Three kinds of components:
      promises, they test.
    - **Apps** are optional and independent (`hello`, `tkotosz/personal-hub-hello`, the template;
      activities; wornways). They use platform services through the contract (files' API,
-     `tkotosz/personal-hub-flysystem` for PHP) and declare grants with labels.
+     `tkotosz/personal-hub-flysystem` for PHP) and declare grants with labels. In
+     `services/<name>.yaml` their containers have the profiles `apps` and `<name>`: production runs
+     them all (`COMPOSE_PROFILES=apps`), a local platform only the ones switched on
+     (`make up service=<name>`, `bin/app`).
 
 **This repository decides what runs.** `versions.env` has every service's version, one line each;
 `services/<name>.yaml` describes one service (containers, settings, labels, volumes);
@@ -45,12 +48,13 @@ a release in its repository, its line in `versions.env` here by pull request, th
 which brings production to what `main` says (docs/operations.md, "Deploying"). What an image has to
 offer: `contract/image.md`.
 
-`make dev` in a platform service's repository builds that checkout and swaps it in for the published
-image in the running platform (same network, same settings); the checks here then run against it.
-`make dev-stop` goes back.
+`make dev service=<name>` builds the checkout beside this repository (`checkout=<folder>`: another one)
+and runs it in place of the published version in the local platform (same network, same settings); the
+checks here then run against it. `make dev-stop service=<name>` goes back.
 
-**Not moved yet:** the apps. Each still has a `compose.yaml` and a deploy of its own, runs as its own
-Compose project, and gets its access from `bin/add-service`. They move here one at a time.
+**Not moved yet:** the apps without a `services/<name>.yaml`. Each still has a `compose.yaml` and a deploy
+of its own, runs as its own Compose project, and gets its access from `bin/add-service`. They move here
+one at a time (`bin/move-apps`).
 
 **Packages** (`tkotosz/personal-hub-sdk`, `graphql-federation`, `cloudevents-outbox`,
 `personal-hub-flysystem`) have their own repositories and are released to Packagist; services
@@ -189,13 +193,13 @@ everything. Callers say who they are with `Authorization: Bearer <caller>.<signa
 signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET`
 (`contract/files.md`):
 
-- **A service:** its `SERVICE_TOKEN`, which `bin/add-service` writes into its env file
+- **A service:** its `SERVICE_TOKEN`, which `bin/services` writes into its settings
   (`bin/service-token <name>` prints it again).
 - **The owner:** `OWNER_TOKEN` (in `.env`, made from the secret by `bin/setup`). No browser
   ever holds it: gateway-admin sends it on every subgraph request (Admin MCP's through its
   private entry too), after the login check; login-check puts it on requests through the file route in place of the login
   token.
-- A service that checks callers gets the secret with `bin/add-service … --checks-tokens`;
+- A service that checks callers gets the secret too (`bin/services`);
   nothing is stored, and a new secret replaces every token.
 - **Acting for the owner:** the automations app runs rules the owner wrote, calling the
   services' tool operations on their admin subgraphs as the owner. It gets
@@ -365,15 +369,15 @@ from an outbox table) is one.
 
 ## 8. Adding a service
 
-1. **A database and a message broker user:** `bin/add-service <name> <env file>`, run where
-   the platform runs, creates the service's database role and database and its RabbitMQ user
-   (allowed the `events` exchange and queues named `<name>` or `<name>.*`), with generated
-   passwords, and writes `DATABASE_URL`, `MESSAGE_BROKER_URL` and the service's
-   `SERVICE_TOKEN` (section 5) into the service's env file. Running it again keeps the data
-   and replaces the passwords.
-2. **A service meeting the contract** (section 7), with `-migrate` and `-worker` containers
-   (`-migrate` runs after the database and the message broker are up: it also declares the
-   service's exchange).
+1. **A service meeting the contract** (section 7) in its own repository, which publishes its image
+   (`contract/image.md`) and knows nothing of what follows.
+2. **Its description here:** `services/<name>.yaml` (copy `services/hello.yaml`), listed in
+   `compose.yaml`, with `-migrate` and `-worker` containers (`-migrate` runs after the database and
+   the message broker are up: it also declares the service's exchange); its version in
+   `versions.env`. `make up service=<name>` locally and the deploy in production then make its database
+   role and database, its RabbitMQ user (allowed the `events` exchange and queues named `<name>` or
+   `<name>.*`) and its `SERVICE_TOKEN` (section 5), once, into `var/services/<name>.env`
+   (`bin/services`; a secret only this service needs is a line of its own there).
 3. **Labels on its main container** (every label: `contract/labels.md`):
    `personal-hub.subgraph*` (section 6) for the gateways, `personal-hub.metrics=<port>` for
    the collector, `personal-hub.mcp-tools` when it serves tool files, and, when it uses
@@ -383,21 +387,18 @@ from an outbox table) is one.
    services it talks to, `personal-hub.description` for one line about it. `bin/diagram` draws
    the platform from these labels, and `make contract-verify` checks them. Logs and traces need
    nothing: the collector reads every container on the platform's network.
-4. `make compose-schema` locally; on the server the deploy composes. An app's deploy checks its
-   new schema first (`bin/schema-check`, section 6), so a breaking change stops it before it
-   starts.
+4. `make compose-schema` locally; on the server the deploy composes, after the new schema was
+   checked (`bin/check-deploy`, section 6), so a breaking change stops it before it starts.
 5. **Its tool operations** (automations steps, public tools) in its own repository
    (`contract/mcp-tools.md`), Claude's curated tools for it in Admin MCP, and **its screens
    in the admin app** (`personal-hub-admin`; services have no UI of their own) with a fresh
-   schema snapshot there, in the same change. Nothing changes in this repository. Another
+   schema snapshot there, in the same change. Another
    client, such as a separate frontend or a native app, is its own repository too: it gets its
    own client in Dex, added to `ALLOWED_APPS`, and for a browser app a route announced with
    labels sending `/graphql` on its address to gateway-admin.
 
-A **platform service** is added differently: its containers go into `services/<name>.yaml` (listed
-in `compose.yaml`), its version into `versions.env`, its name into `bin/services`, its guaranteed API
-into the contract, and its checks into the end-to-end checks here. Apps will be added the same way
-once they have moved (section 1).
+A **platform service** is added the same way, but without the profiles, with its name in the first list
+of `bin/services`, its guaranteed API in the contract, and its checks in the end-to-end checks here.
 
 ## 9. Public and private data
 
