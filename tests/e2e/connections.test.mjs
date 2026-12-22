@@ -1,6 +1,6 @@
 // connections, a platform service (contract/connections.md), with the platform and the fixture's
-// stand-in provider: the fixture's connections.yaml collected, the client entered (which
-// confirms the definition), a connection made, connected with the stand-in's code (the login
+// stand-in provider: the fixture's connections.yaml collected, a connection made with its own
+// client (the first one confirms the definition), connected with the stand-in's code (the login
 // page itself is the provider's, which a browser on this machine cannot reach: the callback's
 // state and code are sent as the admin app's callback page sends them), granted, and the
 // fixture getting its token from connections with its own SERVICE_TOKEN. No secret is ever in the
@@ -28,13 +28,13 @@ test('connections: a stand-in provider connected, granted, and its token handed 
   assert.ok(offered, 'the fixture\'s connections.yaml is collected');
   assert.deepEqual(offered.needs, [{ service: 'fixture', scopes: ['read'], credentialId: null }]);
 
-  const client = await graphql(context, token, 'mutation { setProviderClient(input: {provider: "fixture-provider", clientId: "fixture-client", clientSecret: "fixture-secret"}) { provider { state } userErrors { code } } }');
-  assert.deepEqual(client.setProviderClient, { provider: { state: 'READY' }, userErrors: [] });
-
-  const created = await graphql(context, token, 'mutation($n: String!) { createCredential(input: {provider: "fixture-provider", name: $n, scopes: ["read"]}) { credential { id status } userErrors { code } } }', { n: `e2e ${Date.now()}` });
-  const id = created.createCredential.credential.id;
-  assert.equal(created.createCredential.credential.status, 'NOT_CONNECTED');
+  const created = await graphql(context, token, 'mutation($n: String!) { createCredential(input: {provider: "fixture-provider", name: $n, scopes: ["read"], clientId: "fixture-client", clientSecret: "fixture-secret"}) { credential { id status clientId } userErrors { code } } }', { n: `e2e ${Date.now()}` });
+  assert.deepEqual(created.createCredential.userErrors, []);
+  const { id, ...made } = created.createCredential.credential;
   try {
+    assert.deepEqual(made, { status: 'NOT_CONNECTED', clientId: 'fixture-client' });
+    assert.equal((await provider()).state, 'READY', 'the first connection confirms the definition');
+
     const started = await graphql(context, token, 'mutation($id: ID!) { connectCredential(id: $id) { authorizeUrl userErrors { code } } }', { id });
     const address = new URL(started.connectCredential.authorizeUrl);
     assert.equal(address.origin + address.pathname, 'http://fixture-subgraph:4000/oauth/authorize');
@@ -58,7 +58,7 @@ test('connections: a stand-in provider connected, granted, and its token handed 
     assert.equal(issued.body.kind, 'oauth2');
     assert.match(issued.body.accessToken, /^fixture-access-\d+$/);
 
-    const status = JSON.stringify(await graphql(context, token, '{ connectionsStatus { providers { key definition clientId } credentials { id name status account } } }'));
+    const status = JSON.stringify(await graphql(context, token, '{ connectionsStatus { providers { key definition } credentials { id name status account clientId } } }'));
     for (const secret of ['fixture-secret', issued.body.accessToken, 'fixture-refresh']) {
       assert.ok(!status.includes(secret), `the status never shows ${secret}`);
     }
