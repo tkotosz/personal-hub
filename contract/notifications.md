@@ -284,7 +284,7 @@ as `DUPLICATE` per repeat, so the history shows that a sender is repeating itsel
 **Tools for Claude** (`mcp-tools/admin.graphql`): `notifier_list_notifications` (recent
 notifications and their status) and `notifier_send_test` (a test notification to every
 device). Claude does not notify the owner through the notifier: reminders belong to the
-service that owns the thing (the matters app, for example).
+service that owns the thing (the automations app, for example).
 
 ## The admin app's part
 

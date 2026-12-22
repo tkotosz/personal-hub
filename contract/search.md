@@ -9,7 +9,7 @@ changing.
 
 ## Search documents
 
-A service with something worth finding (an activity, a video, a file, a matter) publishes one
+A service with something worth finding (an activity, a video, a file, a memory) publishes one
 search document per thing. A document is identified by `(service, type, id)`; `service` is the
 event's `source`.
 
@@ -27,7 +27,7 @@ the earlier one; there are no partial updates.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `type` | `[a-z][a-zA-Z]*`, at most 50 characters | yes | The kind of thing, the service's own word (`activity`, `video`, `file`, `matter`). Shown with the service as a filter. |
+| `type` | `[a-z][a-zA-Z]*`, at most 50 characters | yes | The kind of thing, the service's own word (`activity`, `video`, `file`, `memory`). Shown with the service as a filter. |
 | `id` | string, at most 100 characters | yes | The thing's id in that service (usually its UUIDv7). |
 | `title` | string, 1–300 characters | yes | What a result shows first. |
 | `text` | string, at most 20 000 characters | no | Everything else worth finding, as plain text (description, notes, place names, other titles). Longer text is cut. |
