@@ -36,8 +36,10 @@ docker compose --profile tools pull -q contract-tools
 # The services' settings (database, broker user, tokens) need the database and the
 # broker running; made once, kept afterwards.
 step "Databases, broker users and secrets"
+bin/move-apps settings
 docker compose up -d --no-build --wait database message-broker
 bin/services
+bin/move-apps containers
 step "Starting what changed"
 docker compose up -d --no-build --wait --remove-orphans
 

@@ -11,6 +11,7 @@ include:
       - services/admin-mcp.yaml
       - services/connections.yaml
       - services/files.yaml
+      - services/hello.yaml
       - services/journal.yaml
       - services/notifier.yaml
       - services/schemas.yaml

@@ -5,7 +5,7 @@
 export type Labels = Record<string, string>;
 
 /** One container definition, whichever source it came from. */
-export type Container = { project: string; service: string; image: string; labels: Labels; core: boolean };
+export type Container = { project: string; service: string; image: string; labels: Labels; core: boolean; app?: boolean };
 
 export type Zone = 'edge' | 'gateway' | 'client' | 'infrastructure';
 
@@ -79,11 +79,11 @@ function labelsOf(labels: Labels | string[] | undefined): Labels {
   return Object.fromEntries(labels.map((entry) => [entry.slice(0, entry.indexOf('=')), entry.slice(entry.indexOf('=') + 1)]));
 }
 
-/** The containers of a composition; one-off containers (profile `tools`) are left out. */
+/** The containers of a composition, apps by their profile `apps`; one-off containers (profile `tools`) are left out. */
 export function fromComposeConfig(config: ComposeConfig, core: boolean): Container[] {
   return Object.entries(config.services ?? {})
     .filter(([, service]) => !(service.profiles ?? []).includes('tools'))
-    .map(([name, service]) => ({ project: config.name ?? '', service: name, image: service.image ?? '', labels: labelsOf(service.labels), core }));
+    .map(([name, service]) => ({ project: config.name ?? '', service: name, image: service.image ?? '', labels: labelsOf(service.labels), core, app: (service.profiles ?? []).includes('apps') }));
 }
 
 type Inspected = { Name?: string; Config?: { Image?: string; Labels?: Labels | null } };
@@ -163,7 +163,7 @@ export function platformOf(containers: Container[]): Platform {
       const sibling = (suffix: string) => all.some((c) => c.project === container.project && c.service === `${container.service}-${suffix}`);
       services.push({
         name,
-        platform: container.core,
+        platform: container.core && container.app !== true,
         description: labels['personal-hub.description'] ?? '',
         admin: labels['personal-hub.subgraph.admin'] !== undefined,
         public: labels['personal-hub.subgraph.public'] !== undefined,

@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+# Runs a service's checkout in place of its published version, on the local platform (make dev).
+#
+#   bin/dev <service> [<checkout>]    builds the checkout's production image (default: the folder
+#                                     personal-hub-<service> beside this one) and starts it
+#   bin/dev --stop <service>          back to the version in versions.env
+#
+# Run it again after a change. The image is tagged `dev`, on this machine only. `make up` also goes back.
+set -eu
+cd "$(dirname "$0")/.."
+usage() { echo "usage: bin/dev <service> [<checkout>] | bin/dev --stop <service>" >&2; exit 2; }
+stop=false
+if [ "${1:-}" = --stop ]; then stop=true; shift; fi
+[ $# -ge 1 ] && [ $# -le 2 ] || usage
+name=$1
+[ -f "services/$name.yaml" ] || { echo "There is no services/$name.yaml" >&2; exit 1; }
+# An app not switched on here (bin/app) has no settings yet.
+[ -f "var/services/$name.env" ] || grep -q "^ *profiles: \[apps, " "services/$name.yaml" || { echo "Start the platform first: make up" >&2; exit 1; }
+if grep -q "^ *profiles: \[apps, " "services/$name.yaml"; then bin/app on "$name"; bin/services; fi
+
+if [ "$stop" = false ]; then
+  checkout=${2:-../personal-hub-$name}
+  [ -f "$checkout/Dockerfile" ] || { echo "No Dockerfile in $checkout" >&2; exit 1; }
+  # The last stage is the production one (contract/image.md).
+  docker build -t "tkotosz/personal-hub-$name:dev" "$checkout"
+  export "$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')_VERSION=dev"
+fi
+# shellcheck disable=SC2046 # one name per word
+docker compose up -d --no-build --wait $(docker compose config --services | grep -x -e "$name" -e "$name-.*")
+bin/compose-schema
