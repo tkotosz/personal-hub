@@ -18,6 +18,9 @@ set -eu
 cd "$(dirname "$0")/.."
 service=${1:?usage: bin/schema-check <service> [--accept-breaking] < files.tar}
 shift
+if [ -f "services/$service.yaml" ]; then
+  echo "$service is deployed from personal-hub: put its version into versions.env there, then start the Deploy action." >&2; exit 2
+fi
 for option in "$@"; do
   case $option in --accept-breaking) ;; *) echo "Unknown option: $option" >&2; exit 2 ;; esac
 done

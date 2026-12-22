@@ -8,7 +8,9 @@
 # tokens up to date with .env. Run where the platform runs, with the database and the message
 # broker started (make up and bin/server-update do it).
 #
-# A new service: its name in the list below, and a line of its own for a secret only it needs.
+# A new platform service: its name in the first list. An app (profile `apps` in its file) needs no list:
+# it gets its settings where it is switched on (COMPOSE_PROFILES in .env: `apps` for all, or its name).
+# A secret only one service needs is a line of its own.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -70,6 +72,23 @@ for name in connections files journal notifier schemas search shares; do
       touch var/services/search-engine.env
       set_value var/services/search-engine.env MEILI_MASTER_KEY "$(value "$file" SEARCH_ENGINE_KEY)"
       chmod 600 var/services/search-engine.env ;;
+  esac
+  chmod 600 "$file"
+done
+
+# The apps switched on here: a database, a broker user and an identity token each.
+profiles=,$(value .env COMPOSE_PROFILES),
+for name in $(grep -l '^ *profiles: \[apps, ' services/*.yaml | sed 's|.*/||; s|\.yaml$||'); do
+  case $profiles in *,apps,* | *",$name,"*) ;; *) continue ;; esac
+  file=var/services/$name.env
+  grep -q '^DATABASE_URL=' "$file" 2>/dev/null || bin/add-service "$name" "$file"
+  set_value "$file" SERVICE_TOKEN "$(bin/service-token "$name")"
+
+  case $name in
+    hello)
+      # Symfony's messenger reads the broker as a DSN naming the events exchange.
+      set_value "$file" MESSAGE_BROKER_DSN "$(value "$file" MESSAGE_BROKER_URL)/events"
+      add_once "$file" APP_SECRET "$(openssl rand -hex 24)" ;;
   esac
   chmod 600 "$file"
 done

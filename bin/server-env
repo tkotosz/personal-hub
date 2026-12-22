@@ -19,7 +19,8 @@ cat <<ENV | ssh_ 'umask 077 && cat > /opt/personal-hub/.env'
 # Production settings for personal-hub. Created by bin/server-env; edit here on the server.
 COMPOSE_PROJECT_NAME=personal-hub
 COMPOSE_FILE=compose.yaml:compose.production.yaml
-COMPOSE_PROFILES=
+# apps = every app runs here.
+COMPOSE_PROFILES=apps
 
 # Images from Docker Hub; IMAGE_TAG is set by bin/deploy to the deployed commit.
 IMAGE_NAME_PREFIX=tkotosz/personal-hub-

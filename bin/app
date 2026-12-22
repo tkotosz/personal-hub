@@ -1,0 +1,25 @@
+#!/usr/bin/env sh
+# Switches an app on or off on this machine. Apps have a Compose profile of their own name;
+# COMPOSE_PROFILES in .env lists the ones that run here (production has `apps`: all of them).
+#
+#   bin/app on <name>       it runs from the next `docker compose up` on (make up service=<name>)
+#   bin/app off <name>      stops and removes its containers; its data stays (make down service=<name>)
+set -eu
+cd "$(dirname "$0")/.."
+usage() { echo "usage: bin/app on|off <name>" >&2; exit 2; }
+[ $# -eq 2 ] || usage
+action=$1 name=$2
+grep -q "^ *profiles: \[apps, $name\]" "services/$name.yaml" 2>/dev/null \
+  || { echo "$name is not an app; apps: $(grep -l '^ *profiles: \[apps, ' services/*.yaml | sed 's|.*/||; s|\.yaml$||' | tr '\n' ' ')" >&2; exit 1; }
+profiles=$(sed -n 's/^COMPOSE_PROFILES=//p' .env)
+others=$(printf '%s' "$profiles" | tr ',' '\n' | grep -v -x -e "$name" -e '' | paste -sd, - || true)
+case $action in
+  on) new=$others${others:+,}$name ;;
+  off)
+    new=$others
+    # shellcheck disable=SC2046 # one name per word
+    COMPOSE_PROFILES=$name docker compose rm -sf $(COMPOSE_PROFILES=$name docker compose config --services | grep -x -e "$name" -e "$name-.*") ;;
+  *) usage ;;
+esac
+grep -q '^COMPOSE_PROFILES=' .env || echo 'COMPOSE_PROFILES=' >> .env
+sed -i "s/^COMPOSE_PROFILES=.*/COMPOSE_PROFILES=$new/" .env

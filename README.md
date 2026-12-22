@@ -2,12 +2,12 @@
 
 A small personal platform: private apps behind one login, plus public data where an app
 wants it, on Docker Compose. This repository is the composition: configuration, the contract
-and the end-to-end checks. Everything with its own build lives in its own repository: the
+and the end-to-end checks. Everything with its own build lives in its own repository and runs here
+from published images (`versions.env` has the versions, `services/` how each runs): the
 platform services ([files](https://github.com/tkotosz/personal-hub-files),
-[shares](https://github.com/tkotosz/personal-hub-shares)) and the
-[admin app](https://github.com/tkotosz/personal-hub-admin), run here from published images
-(`versions.env` has the versions, `services/` how each runs); the apps (the example:
-[personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)), which join on their own.
+[shares](https://github.com/tkotosz/personal-hub-shares)), the
+[admin app](https://github.com/tkotosz/personal-hub-admin) and the apps (the example:
+[personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)).
 
 How it fits together, and the rules every service follows: [docs/architecture.md](docs/architecture.md).
 

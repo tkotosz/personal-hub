@@ -58,6 +58,12 @@ const running: Parameters<typeof fromInspect>[0] = [
 
 const platform = () => platformOf([...fromComposeConfig(core, true), ...fromInspect(running, 'hub')]);
 
+test('a service with the profile apps is an app, also in the core composition', () => {
+  const labels = { 'personal-hub.subgraph': 'notes' };
+  const { services } = platformOf(fromComposeConfig({ name: 'hub', services: { notes: { labels, profiles: ['apps', 'notes'] }, 'notes-worker': { profiles: ['apps', 'notes'] } } }, true));
+  assert.deepEqual(services.map(({ name, platform: isPlatform, worker }) => ({ name, isPlatform, worker })), [{ name: 'notes', isPlatform: false, worker: true }]);
+});
+
 test('lists ignore spaces and empty items', () => {
   assert.deepEqual(list(' a, b ,,c '), ['a', 'b', 'c']);
   assert.deepEqual(list(undefined), []);

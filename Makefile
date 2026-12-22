@@ -6,19 +6,26 @@ RUN := docker compose run --rm --no-TTY
 npm = docker run --rm -u $(HOST_UID):$(HOST_GID) -e npm_config_cache=/tmp/npm -v $(CURDIR)/$(1):/app -w /app node:26.15.0-alpine sh -c 'npm ci -s --no-audit --no-fund && npm run -s $(2)'
 NODE_PROJECTS := contract/tools
 
-.PHONY: setup up down logs ps lint test compose-schema contract-verify diagram e2e gateway-client-check server-env deploy grafana-push
+.PHONY: setup up down dev dev-stop logs ps lint test compose-schema contract-verify diagram e2e gateway-client-check server-env deploy grafana-push
 
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
 
-up: setup ## Start the whole platform (services from their published images, versions.env), then compose the schemas
+up: setup ## Start the platform (published images, versions.env) and the apps switched on; service=<app> switches one on
+	$(if $(service),bin/app on $(service))
 	docker compose up -d --build --wait database message-broker
 	bin/services
 	docker compose up -d --build --wait
 	$(MAKE) compose-schema
 
-down: ## Stop everything (data volumes are kept)
-	docker compose down
+down: ## Stop everything (data volumes are kept); service=<app> stops one app and switches it off
+	$(if $(service),bin/app off $(service) && bin/compose-schema,docker compose down)
+
+dev: ## Run a service's checkout in place of its published version: service=<name> [checkout=<folder>]
+	bin/dev $(service) $(checkout)
+
+dev-stop: ## Back to the published version: service=<name>
+	bin/dev --stop $(service)
 
 logs: ## Follow the logs of all containers
 	docker compose logs -f

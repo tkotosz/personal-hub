@@ -1,0 +1,45 @@
+#!/usr/bin/env sh
+# Temporary, until every app runs from here: takes over the apps that still run from their own folder,
+# /opt/services/<name>, and have a services/<name>.yaml by now. bin/server-update runs it, in two steps:
+#
+#   bin/move-apps settings      copies the app's settings to var/services/<name>.env, so that its
+#                               database and broker passwords stay the same (before bin/services)
+#   bin/move-apps containers    stops and removes the app's old containers and copies its volumes to
+#                               the new ones (right before the new containers start)
+#
+# The old and the new never run together: both would answer under the same name and read the same
+# queue. The old folder and the old volumes stay as they are. To go back: revert the app's pull
+# request and deploy, then `docker compose up -d` in the old folder.
+set -eu
+cd "$(dirname "$0")/.."
+step=${1:?usage: bin/move-apps settings | containers}
+
+for folder in /opt/services/*/; do
+  name=$(basename "$folder")
+  [ -f "$folder/.env" ] && [ -f "services/$name.yaml" ] || continue
+  case $step in
+    settings)
+      target=var/services/$name.env
+      [ ! -e "$target" ] || continue
+      echo "== $name: taking over its settings"
+      mkdir -p var/services
+      (umask 077; grep -E '^(APP_SECRET|DATABASE_URL|MESSAGE_BROKER_URL|SERVICE_TOKEN|OWNER_TOKEN|MAIL_PUBSUB_TOPIC|MAIL_PUSH_SENDER)=' "$folder/.env" > "$target.tmp")
+      mv "$target.tmp" "$target" ;;
+    containers)
+      project=personal-hub-$name
+      old=$(docker ps -aq --filter "label=com.docker.compose.project=$project" | head -n 1)
+      [ -n "$old" ] || continue
+      echo "== $name: moving its containers and volumes here"
+      image=$(docker inspect --format '{{.Config.Image}}' "$old")
+      # Created, not started: this makes the new volumes.
+      # shellcheck disable=SC2046 # one name per word
+      docker compose up --no-start --no-build --no-deps $(docker compose config --services | grep -x -e "$name" -e "$name-.*")
+      (cd "$folder" && docker compose down --remove-orphans)
+      for volume in $(docker volume ls -q --filter "label=com.docker.compose.project=$project"); do
+        new=personal-hub_${volume#"${project}_"}
+        if ! docker volume inspect "$new" >/dev/null 2>&1; then echo "$volume has no place here: left where it is" >&2; continue; fi
+        docker run --rm --network none --user 0 --entrypoint sh -v "$volume:/from:ro" -v "$new:/to" "$image" -c 'cp -a /from/. /to/'
+      done ;;
+    *) echo "usage: bin/move-apps settings | containers" >&2; exit 2 ;;
+  esac
+done
