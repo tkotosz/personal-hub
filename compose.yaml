@@ -10,6 +10,7 @@ include:
   - path:
       - services/admin.yaml
       - services/admin-mcp.yaml
+      - services/bills.yaml
       - services/connections.yaml
       - services/files.yaml
       - services/hello.yaml

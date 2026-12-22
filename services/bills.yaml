@@ -1,0 +1,91 @@
+# bills (repository personal-hub-bills): the owner's utility bills, read from their
+# PDFs in its folder of files (bills/), and the monthly statements to tenants.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=bills).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  bills-migrate:
+    profiles: [apps, bills]
+    image: tkotosz/personal-hub-bills:${BILLS_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/bills.env, required: false }]
+    environment: &bills-environment
+      APP_ENV: prod
+      SERVICE_NAME: bills
+      # Months of recurring bills are the owner's local ones.
+      BILLS_TIME_ZONE: Europe/Budapest
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: bills
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &bills-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of bills writes them to this volume, which lasts across deploys.
+      - bills-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  bills:
+    profiles: [apps, bills]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-bills:${BILLS_VERSION:?}
+    env_file: [{ path: var/services/bills.env, required: false }]
+    environment: *bills-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: bills
+      personal-hub.subgraph.admin: http://bills:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # A file put into bills/import/ is imported, hence files' events.
+      personal-hub.events.publishes: bills.bill.*, bills.statement.*, bills.notification.requested, bills.searchDocument.*, bills.searchReindex.completed
+      personal-hub.events.consumes: files.file.created, files.file.moved, search.reindex.requested
+      personal-hub.description: "The owner's utility bills per property, read from their PDFs, and the monthly statements to tenants"
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: bills-traces
+    tmpfs: [/tmp]
+    volumes: *bills-volumes
+    depends_on:
+      bills-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, consumes the events it listens to, runs scheduled jobs.
+  bills-worker:
+    profiles: [apps, bills]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-bills:${BILLS_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/bills.env, required: false }]
+    environment:
+      <<: *bills-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: *bills-volumes
+    depends_on:
+      bills-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  bills-traces:
