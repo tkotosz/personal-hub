@@ -2,8 +2,9 @@
 // The proxy asks it before passing such a request on (Traefik forward auth): it checks the login
 // token exactly as gateway-admin does (signature with the identity provider's keys, issuer,
 // expiry, audience among the allowed apps, the one allowed, verified email address) and answers
-//   200 with `Authorization: Bearer <OWNER_TOKEN>`, which the proxy puts on the request it passes
-//       on, so the service behind it sees the owner and never the login token;
+//   200 with `Authorization: Bearer <OWNER_TOKEN>` and `X-Hub-Client: admin-app`, which the proxy
+//       puts on the request it passes on, so the service behind it sees the owner and never the
+//       login token, and knows who acts (contract/graphql-conventions.md, "Who is calling");
 //   401 for a missing, malformed or invalid token; 403 for a valid token of another account.
 // No dependencies: Node's crypto verifies RS256 signatures with the provider's JSON Web Keys.
 import { createServer } from 'node:http';
@@ -78,7 +79,7 @@ createServer(async (request, response) => {
     console.log(JSON.stringify({ level: 'error', msg: 'login check failed', error: String(error) }));
     return response.writeHead(503).end();
   }
-  if (result === 'owner') return response.writeHead(200, { authorization: `Bearer ${OWNER_TOKEN}` }).end();
+  if (result === 'owner') return response.writeHead(200, { authorization: `Bearer ${OWNER_TOKEN}`, 'x-hub-client': 'admin-app' }).end();
   const status = result === 'other' ? 403 : 401;
   console.log(JSON.stringify({ level: 'info', msg: 'refused', status, path: request.headers['x-forwarded-uri'] }));
   response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ error: status === 403 ? 'forbidden' : 'unauthenticated' }));

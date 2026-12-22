@@ -196,9 +196,9 @@ signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET
   `OWNER_TOKEN` with `bin/add-service … --acts-for-owner` and sends it as gateway-admin does. It
   is the only app that does; any other gets its own `SERVICE_TOKEN` only.
 - **Which client:** gateway-admin adds `x-hub-client` (`admin-app` on `/graphql`, `claude` on Admin
-  MCP's private entry; `automations` from the
-  automations app) to requests carrying the owner's token; see "Who is calling" in
-  `contract/graphql-conventions.md`.
+  MCP's private entry; `automations` from the automations app) to requests carrying the owner's
+  token, login-check on the file route; the proxy removes it from every request from outside. See
+  "Who is calling" in `contract/graphql-conventions.md`. Services put it on their events as `actor`.
 
 ### login-check
 
@@ -206,8 +206,8 @@ The proxy asks login-check before passing on a request of a route that needs the
 is not GraphQL (Traefik's forward auth: the `login-check` middleware, defined on the admin
 container). It checks the token exactly as gateway-admin does (signature, issuer, expiry,
 audience in its `ALLOWED_APPS`, the allowed verified email) and answers 401, 403, or 200 with
-`Authorization: Bearer <OWNER_TOKEN>`, which the proxy puts on the request in place of the
-login token. Only routes behind it may be added on the admin address, and only by the
+`Authorization: Bearer <OWNER_TOKEN>` and `X-Hub-Client: admin-app`, which the proxy puts on the
+request, the first in place of the login token. Only routes behind it may be added on the admin address, and only by the
 platform's own services.
 
 ### Claude
@@ -345,7 +345,7 @@ What a PHP service needs and no maintained library offers comes from three packa
 `tkotosz/graphql-federation` (a schema-first Federation v2 subgraph with an explicit resolver
 map), `tkotosz/cloudevents-outbox` (CloudEvents through the transactional outbox, with a Symfony
 Messenger adapter and the trace context), and `tkotosz/personal-hub-sdk` (the platform's
-conventions: list paging, purging soft-deleted data, the correlation id, log fields). Each
+conventions: list paging, purging soft-deleted data, the correlation id, who did it, log fields). Each
 works without Symfony, so a service built with another framework (Turnout) uses them too;
 hello shows the Symfony wiring. A service in another language meets the contract with its own
 code: the wornways service (Node and TypeScript, its database as the job queue, CloudEvents

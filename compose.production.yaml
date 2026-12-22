@@ -9,9 +9,11 @@ services:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=personal-hub_default
+      - --providers.file.directory=/etc/traefik/dynamic
       - --entrypoints.web.address=:80
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.middlewares=no-client-name@file
       # One wildcard certificate for every address, from Let's Encrypt through the Cloudflare
       # DNS challenge (works before the addresses answer, and covers new apps' addresses).
       - --entrypoints.websecure.http.tls.certresolver=letsencrypt
@@ -34,6 +36,7 @@ services:
       - 443:443
     volumes: !override
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./infra/proxy/middlewares.yaml:/etc/traefik/dynamic/middlewares.yaml:ro
       - letsencrypt:/letsencrypt
     labels: !override
       # No dashboard router in production; metrics still collected.

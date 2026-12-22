@@ -28,7 +28,7 @@ log() {
 # not take it changes nothing about the backup.
 announce() { # <FINISHED or FAILED> [<bytes>]
   [ -n "${MESSAGE_BROKER_URL:-}" ] || return 0
-  event=$(printf '{"specversion":"1.0","id":"%s","source":"backup","type":"backup.run.finished","subject":"%s","time":"%s","datacontenttype":"application/json","data":{"status":"%s","bytes":%s}}' \
+  event=$(printf '{"specversion":"1.0","id":"%s","source":"backup","type":"backup.run.finished","subject":"%s","time":"%s","datacontenttype":"application/json","actor":"system","data":{"status":"%s","bytes":%s}}' \
     "$(cat /proc/sys/kernel/random/uuid)" "$name" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "${2:-null}")
   timeout 20 amqp-publish --url="$MESSAGE_BROKER_URL" --exchange=events --routing-key=backup.run.finished \
     --content-type=application/cloudevents+json --persistent --body="$event" \

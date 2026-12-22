@@ -19,11 +19,13 @@ services:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=personal-hub_default
-      - --providers.file.filename=/etc/traefik/tls.yaml
+      - --providers.file.directory=/etc/traefik/dynamic
       - --entrypoints.web.address=:80
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.websecure.address=:443
       - --entrypoints.websecure.http.tls=true
+      # on every route, before its own middlewares (infra/proxy/middlewares.yaml)
+      - --entrypoints.websecure.http.middlewares=no-client-name@file
       - --api.dashboard=true
       - --log.format=json
       - --accesslog=true
@@ -36,7 +38,8 @@ services:
       - ${PROXY_BIND}:443:443
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./infra/proxy/tls.yaml:/etc/traefik/tls.yaml:ro
+      - ./infra/proxy/tls.yaml:/etc/traefik/dynamic/tls.yaml:ro
+      - ./infra/proxy/middlewares.yaml:/etc/traefik/dynamic/middlewares.yaml:ro
       - ./infra/proxy/certs:/certs:ro
     labels:
       personal-hub.zone: "edge"
@@ -259,7 +262,7 @@ services:
   # its manifest, through gateway-admin's private entry, which has no proxy route.
   admin-mcp:
     restart: unless-stopped
-    image: tkotosz/personal-hub-admin-mcp:0.10.0
+    image: tkotosz/personal-hub-admin-mcp:0.11.0
     # Its message broker user (bin/platform-services): every tool call is told to the hub.
     env_file: [{ path: var/platform-services/admin-mcp.env, required: false }]
     environment:
@@ -329,7 +332,7 @@ services:
   # files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
   # Google Drive (production) or a local folder (the local stand-in).
   files-migrate:
-    image: tkotosz/personal-hub-files:0.4.1
+    image: tkotosz/personal-hub-files:0.5.0
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: &files-environment
@@ -357,7 +360,7 @@ services:
 
   files:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.4.1
+    image: tkotosz/personal-hub-files:0.5.0
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment: *files-environment
     tmpfs: [/tmp]
@@ -399,7 +402,7 @@ services:
   # and the hourly Drive scan.
   files-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-files:0.4.1
+    image: tkotosz/personal-hub-files:0.5.0
     command: bin/console messenger:consume outbox search scheduler_default scheduler_drive --no-interaction
     env_file: [{ path: var/platform-services/files.env, required: false }]
     environment:
@@ -416,7 +419,7 @@ services:
   # shares (repository personal-hub-shares; architecture: "Public links"): public links to private
   # files, the only public route to them (share.<domain>/<token>).
   shares-migrate:
-    image: tkotosz/personal-hub-shares:0.1.3
+    image: tkotosz/personal-hub-shares:0.2.0
     command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
     env_file: [{ path: var/platform-services/shares.env, required: false }]
     environment: &shares-environment
@@ -441,7 +444,7 @@ services:
 
   shares:
     restart: unless-stopped
-    image: tkotosz/personal-hub-shares:0.1.3
+    image: tkotosz/personal-hub-shares:0.2.0
     env_file: [{ path: var/platform-services/shares.env, required: false }]
     environment: *shares-environment
     tmpfs: [/tmp]
@@ -469,7 +472,7 @@ services:
   # Sends outbox events to the broker and runs the scheduled purge of old links.
   shares-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-shares:0.1.3
+    image: tkotosz/personal-hub-shares:0.2.0
     command: bin/console messenger:consume outbox scheduler_default --no-interaction
     env_file: [{ path: var/platform-services/shares.env, required: false }]
     environment:
@@ -485,7 +488,7 @@ services:
   # Web Push on the installed admin app. Services publish <service>.notification.requested; the
   # worker keeps each request, then sends what is due.
   notifier-migrate:
-    image: tkotosz/personal-hub-notifier:0.6.1
+    image: tkotosz/personal-hub-notifier:0.7.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: &notifier-environment
@@ -515,7 +518,7 @@ services:
 
   notifier:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.6.1
+    image: tkotosz/personal-hub-notifier:0.7.0
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: *notifier-environment
     tmpfs: [/tmp]
@@ -542,7 +545,7 @@ services:
   # removes the history older than 90 days.
   notifier-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.6.1
+    image: tkotosz/personal-hub-notifier:0.7.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment:
@@ -561,7 +564,7 @@ services:
   # grants them to services; a service asks for its credential with its SERVICE_TOKEN. Reads the
   # catalog bin/compose-schema collects from the services' connections.yaml files.
   connections-migrate:
-    image: tkotosz/personal-hub-connections:0.3.4
+    image: tkotosz/personal-hub-connections:0.4.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: &connections-environment
@@ -593,7 +596,7 @@ services:
 
   connections:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.3.4
+    image: tkotosz/personal-hub-connections:0.4.0
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: *connections-environment
     tmpfs: [/tmp]
@@ -618,7 +621,7 @@ services:
   # Sends outbox events to the broker; once an hour, the expiry reminders.
   connections-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.3.4
+    image: tkotosz/personal-hub-connections:0.4.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment:
@@ -636,7 +639,7 @@ services:
   # in a search engine, found through the admin API's `search` and Claude's search_find. The
   # engine (search-engine) is the search service's own: nothing else talks to it.
   search-migrate:
-    image: tkotosz/personal-hub-search:0.2.4
+    image: tkotosz/personal-hub-search:0.3.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment: &search-environment
@@ -664,7 +667,7 @@ services:
 
   search:
     restart: unless-stopped
-    image: tkotosz/personal-hub-search:0.2.4
+    image: tkotosz/personal-hub-search:0.3.0
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment: *search-environment
     tmpfs: [/tmp]
@@ -687,7 +690,7 @@ services:
   # when the index is empty, purges old tombstones once a day.
   search-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-search:0.2.4
+    image: tkotosz/personal-hub-search:0.3.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment:
@@ -726,7 +729,7 @@ services:
   # its content, for the admin app. It announces nothing. Who received an event comes from the list
   # of running services bin/compose-schema writes (var/catalog/services.json).
   journal-migrate:
-    image: tkotosz/personal-hub-journal:0.2.1
+    image: tkotosz/personal-hub-journal:0.3.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: &journal-environment
@@ -753,7 +756,7 @@ services:
 
   journal:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.2.1
+    image: tkotosz/personal-hub-journal:0.3.0
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: *journal-environment
     tmpfs: [/tmp]
@@ -773,7 +776,7 @@ services:
   # Records the events waiting on its queue; once a day, removes those older than 30 days.
   journal-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.2.1
+    image: tkotosz/personal-hub-journal:0.3.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment:
@@ -839,7 +842,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:1.23.1
+    image: tkotosz/personal-hub-admin:1.24.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:
@@ -851,9 +854,9 @@ services:
       # The `login-check` middleware for the routes on this address that need the login and
       # are not GraphQL (the file route): defined here, where the platform always runs, not on
       # login-check, which has no route. On success login-check replaces the request's
-      # Authorization with the owner's token.
+      # Authorization with the owner's token and names the admin app as the client.
       traefik.http.middlewares.login-check.forwardauth.address: http://login-check:8080/check
-      traefik.http.middlewares.login-check.forwardauth.authResponseHeaders: Authorization
+      traefik.http.middlewares.login-check.forwardauth.authResponseHeaders: Authorization,X-Hub-Client
     logging: *logging
 
   # One-off: schema composition and contract verification, run by bin/compose-schema and
@@ -890,7 +893,7 @@ services:
       # A connections.yaml with a stand-in provider (itself), for the connections check.
       personal-hub.connections: "true"
       # A route behind login-check, as files has one, for the end-to-end check: it answers
-      # with the Authorization header it received.
+      # with the Authorization and x-hub-client headers it received.
       traefik.enable: "true"
       traefik.http.routers.fixture-files.rule: Host(`${ADMIN_HOST}`) && PathPrefix(`/fixture-files/`)
       traefik.http.routers.fixture-files.priority: "100"

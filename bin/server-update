@@ -47,6 +47,7 @@ platform/gateways/admin/ gateway-admin
 platform/gateways/public/ gateway-public
 platform/gateways/mcp-tools.ts gateway-public
 platform/login-check/ login-check
+infra/proxy/ proxy
 infra/telemetry-collector/ telemetry-collector
 infra/message-broker/ message-broker
 MOUNTS
