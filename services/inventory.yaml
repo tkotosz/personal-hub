@@ -1,0 +1,91 @@
+# inventory (repository personal-hub-inventory): what the owner has: items, purchases,
+# warranties, receipts.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=inventory).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  inventory-migrate:
+    profiles: [apps, inventory]
+    image: tkotosz/personal-hub-inventory:${INVENTORY_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/inventory.env, required: false }]
+    environment: &inventory-environment
+      APP_ENV: prod
+      SERVICE_NAME: inventory
+      # Days and reminders are the owner's local ones; an amount without a currency is in the owner's.
+      INVENTORY_TIME_ZONE: Europe/Budapest
+      INVENTORY_CURRENCY: HUF
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: inventory
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &inventory-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of inventory writes them to this volume, which lasts across deploys.
+      - inventory-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  inventory:
+    profiles: [apps, inventory]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-inventory:${INVENTORY_VERSION:?}
+    env_file: [{ path: var/services/inventory.env, required: false }]
+    environment: *inventory-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: inventory
+      personal-hub.subgraph.admin: http://inventory:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      personal-hub.events.publishes: inventory.item.*, inventory.purchase.*, inventory.notification.requested, inventory.searchDocument.*, inventory.searchReindex.completed
+      personal-hub.events.consumes: search.reindex.requested
+      personal-hub.description: "What the owner has: items, purchases, warranties, receipts"
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: inventory-traces
+    tmpfs: [/tmp]
+    volumes: *inventory-volumes
+    depends_on:
+      inventory-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, consumes the events it listens to, runs scheduled jobs.
+  inventory-worker:
+    profiles: [apps, inventory]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-inventory:${INVENTORY_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/inventory.env, required: false }]
+    environment:
+      <<: *inventory-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: *inventory-volumes
+    depends_on:
+      inventory-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  inventory-traces:

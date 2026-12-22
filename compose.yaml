@@ -14,6 +14,7 @@ include:
       - services/connections.yaml
       - services/files.yaml
       - services/hello.yaml
+      - services/inventory.yaml
       - services/journal.yaml
       - services/media.yaml
       - services/notifier.yaml
