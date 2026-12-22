@@ -8,6 +8,19 @@ cd "$(dirname "$0")/.."
 previous=$1
 commit=$(git rev-parse HEAD)
 
+# However it ends, the hub is told (contract/events.md): a service down for a moment is then known
+# to be a deploy. Without a broker to take it, the deploy ends as it would have.
+finished() {
+  code=$?
+  status=FINISHED
+  [ "$code" -eq 0 ] || status=FAILED
+  bin/announce platform.deploy.finished "$commit" \
+    "{\"commit\":\"$commit\",\"previous\":\"$previous\",\"status\":\"$status\"}" \
+    || echo "The end of the deploy was not announced" >&2
+  exit "$code"
+}
+trap finished EXIT
+
 sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
 # The composed supergraphs, the access map and the catalog (bin/compose-schema); must exist before the
 # gateways and services mount them.

@@ -259,7 +259,9 @@ services:
   # its manifest, through gateway-admin's private entry, which has no proxy route.
   admin-mcp:
     restart: unless-stopped
-    image: tkotosz/personal-hub-admin-mcp:0.9.0
+    image: tkotosz/personal-hub-admin-mcp:0.10.0
+    # Its message broker user (bin/platform-services): every tool call is told to the hub.
+    env_file: [{ path: var/platform-services/admin-mcp.env, required: false }]
     environment:
       MCP_RESOURCE: https://${ADMIN_HOST}/mcp
       IDENTITY_ISSUER: https://${AUTH_HOST}/dex
@@ -483,7 +485,7 @@ services:
   # Web Push on the installed admin app. Services publish <service>.notification.requested; the
   # worker keeps each request, then sends what is due.
   notifier-migrate:
-    image: tkotosz/personal-hub-notifier:0.6.0
+    image: tkotosz/personal-hub-notifier:0.6.1
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: &notifier-environment
@@ -513,7 +515,7 @@ services:
 
   notifier:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.6.0
+    image: tkotosz/personal-hub-notifier:0.6.1
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment: *notifier-environment
     tmpfs: [/tmp]
@@ -540,7 +542,7 @@ services:
   # removes the history older than 90 days.
   notifier-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-notifier:0.6.0
+    image: tkotosz/personal-hub-notifier:0.6.1
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/notifier.env, required: false }]
     environment:
@@ -559,7 +561,7 @@ services:
   # grants them to services; a service asks for its credential with its SERVICE_TOKEN. Reads the
   # catalog bin/compose-schema collects from the services' connections.yaml files.
   connections-migrate:
-    image: tkotosz/personal-hub-connections:0.3.3
+    image: tkotosz/personal-hub-connections:0.3.4
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: &connections-environment
@@ -591,7 +593,7 @@ services:
 
   connections:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.3.3
+    image: tkotosz/personal-hub-connections:0.3.4
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment: *connections-environment
     tmpfs: [/tmp]
@@ -616,7 +618,7 @@ services:
   # Sends outbox events to the broker; once an hour, the expiry reminders.
   connections-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-connections:0.3.3
+    image: tkotosz/personal-hub-connections:0.3.4
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/connections.env, required: false }]
     environment:
@@ -634,7 +636,7 @@ services:
   # in a search engine, found through the admin API's `search` and Claude's search_find. The
   # engine (search-engine) is the search service's own: nothing else talks to it.
   search-migrate:
-    image: tkotosz/personal-hub-search:0.2.3
+    image: tkotosz/personal-hub-search:0.2.4
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment: &search-environment
@@ -662,7 +664,7 @@ services:
 
   search:
     restart: unless-stopped
-    image: tkotosz/personal-hub-search:0.2.3
+    image: tkotosz/personal-hub-search:0.2.4
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment: *search-environment
     tmpfs: [/tmp]
@@ -685,7 +687,7 @@ services:
   # when the index is empty, purges old tombstones once a day.
   search-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-search:0.2.3
+    image: tkotosz/personal-hub-search:0.2.4
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/search.env, required: false }]
     environment:
@@ -724,7 +726,7 @@ services:
   # its content, for the admin app. It announces nothing. Who received an event comes from the list
   # of running services bin/compose-schema writes (var/catalog/services.json).
   journal-migrate:
-    image: tkotosz/personal-hub-journal:0.1.0
+    image: tkotosz/personal-hub-journal:0.2.0
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: &journal-environment
@@ -751,7 +753,7 @@ services:
 
   journal:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.1.0
+    image: tkotosz/personal-hub-journal:0.2.0
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: *journal-environment
     tmpfs: [/tmp]
@@ -771,7 +773,7 @@ services:
   # Records the events waiting on its queue; once a day, removes those older than 30 days.
   journal-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.1.0
+    image: tkotosz/personal-hub-journal:0.2.0
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment:
@@ -791,7 +793,7 @@ services:
   # publish what passes; bin/schema-check asks it before a service is deployed. Its HTTP API takes
   # the owner's token only; its admin subgraph is the history, read only. No events, no worker.
   schemas-migrate:
-    image: tkotosz/personal-hub-schemas:0.1.1
+    image: tkotosz/personal-hub-schemas:0.1.2
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/schemas.env, required: false }]
     environment: &schemas-environment
@@ -815,7 +817,7 @@ services:
 
   schemas:
     restart: unless-stopped
-    image: tkotosz/personal-hub-schemas:0.1.1
+    image: tkotosz/personal-hub-schemas:0.1.2
     env_file: [{ path: var/platform-services/schemas.env, required: false }]
     environment: *schemas-environment
     tmpfs: [/tmp]

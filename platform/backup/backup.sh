@@ -10,6 +10,7 @@
 # Settings (environment): PGHOST, PGUSER, PGPASSWORD (the database superuser),
 # BACKUP_AGE_RECIPIENT, BACKUP_TARGET (an rclone destination, for example
 # r2:personal-hub-backups, or a folder), and rclone's own RCLONE_CONFIG_<REMOTE>_* variables.
+# MESSAGE_BROKER_URL (optional): each backup's end is told to the hub (backup.run.finished).
 set -eu
 
 log() {
@@ -23,8 +24,21 @@ log() {
   fi
 }
 
+# Tells the hub how the backup went: backup.run.finished (contract/events.md). A broker that does
+# not take it changes nothing about the backup.
+announce() { # <FINISHED or FAILED> [<bytes>]
+  [ -n "${MESSAGE_BROKER_URL:-}" ] || return 0
+  event=$(printf '{"specversion":"1.0","id":"%s","source":"backup","type":"backup.run.finished","subject":"%s","time":"%s","datacontenttype":"application/json","data":{"status":"%s","bytes":%s}}' \
+    "$(cat /proc/sys/kernel/random/uuid)" "$name" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "${2:-null}")
+  timeout 20 amqp-publish --url="$MESSAGE_BROKER_URL" --exchange=events --routing-key=backup.run.finished \
+    --content-type=application/cloudevents+json --persistent --body="$event" \
+    || log warning "the end of the backup was not announced"
+}
+
 backup_once() {
   name="personal-hub-$(date -u +%Y-%m-%dT%H%M%SZ)"
+  # A step that fails ends this process (set -e): the event is sent on the way out.
+  trap 'announce FAILED' EXIT
   work=$(mktemp -d)
   mkdir "$work/$name"
 
@@ -44,6 +58,8 @@ backup_once() {
   bytes=$(wc -c < "$work/$name.tar.age")
   rm -rf "$work"
   log info "backup uploaded" ",\"file\":\"$name.tar.age\",\"bytes\":$bytes,\"databases\":\"$(printf "%s" "$databases" | tr "\n" " ")\""
+  trap - EXIT
+  announce FINISHED "$bytes"
 }
 
 seconds_until_next_run() {

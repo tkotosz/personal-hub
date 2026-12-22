@@ -124,6 +124,8 @@ services:
   backup:
     restart: unless-stopped
     image: ${IMAGE_NAME_PREFIX}backup:${IMAGE_TAG}
+    # Its message broker user (bin/platform-services): the end of each backup is told to the hub.
+    env_file: [{ path: var/platform-services/backup.env, required: false }]
     environment:
       PGHOST: database
       PGUSER: postgres

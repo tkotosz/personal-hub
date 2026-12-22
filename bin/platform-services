@@ -84,4 +84,11 @@ if ! grep -q '^DATABASE_URL=' "$file" 2>/dev/null; then
 fi
 chmod 600 "$file"
 
+# admin-mcp and backup have no database; each has a broker user, for the events it sends. Made once,
+# kept after.
+for name in admin-mcp backup; do
+  file=var/platform-services/$name.env
+  grep -q '^MESSAGE_BROKER_URL=' "$file" 2>/dev/null || bin/add-broker-user "$name" "$file"
+done
+
 echo "platform services' settings: $(ls var/platform-services | tr '\n' ' ')"
