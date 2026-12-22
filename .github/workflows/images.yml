@@ -1,6 +1,10 @@
 # Builds the platform's own images (contract-tools, backup, database) on every push to main and pushes them to Docker Hub as
 # tkotosz/personal-hub-<image>:<commit> (and :latest). bin/deploy waits for them.
 #
+# The database runs from the fixed tag `18` (compose.yaml). `provenance: false` keeps an unchanged
+# image's digest the same from build to build (the attestation differs every time), so a deploy
+# leaves the running database alone.
+#
 # Setup: a Docker Hub access token with Read & Write permission, saved as the repository
 # secret DOCKERHUB_TOKEN.
 
@@ -51,9 +55,11 @@ jobs:
           target: ${{ matrix.target }}
           build-contexts: ${{ matrix.build-contexts }}
           platforms: linux/amd64
+          provenance: false
           push: true
           tags: |
             tkotosz/personal-hub-${{ matrix.image }}:${{ github.sha }}
             tkotosz/personal-hub-${{ matrix.image }}:latest
+            ${{ matrix.image == 'database' && 'tkotosz/personal-hub-database:18' || '' }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
