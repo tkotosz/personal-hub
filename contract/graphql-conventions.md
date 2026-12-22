@@ -51,7 +51,9 @@ gateway-public).
 
 gateway-admin tells the services which client a request comes from, in the
 header `x-hub-client`, beside the owner's `Authorization: Bearer <OWNER_TOKEN>`. Each gateway
-sets it itself on every subgraph request; a value sent by a client is dropped, never passed on.
+sets it itself on every subgraph request; a value sent by a client is dropped, never passed on. The
+proxy removes it from every request from outside, so the routes that go straight to a service can't
+carry a forged one; login-check then names `admin-app` on the routes behind it.
 
 - Values: `admin-app` (the admin app, through gateway-admin's `/graphql`), `claude` (Admin MCP,
   through gateway-admin's private entry),
@@ -61,7 +63,8 @@ sets it itself on every subgraph request; a value sent by a client is dropped, n
   carrying the owner's token; a service token means that service, whatever the header says. A
   service that trusts the platform network, as the apps do, believes it as it believes the rest of
   the request: only the gateways and the automations app call admin subgraphs as the owner.
-- A missing header means the owner, client unknown.
+- A missing header means the owner, client unknown; on an event nobody is named then.
+- A service puts who acted on the events it records (`events.md`, "Who did it").
 - A mutation never takes the actor as an argument: who acted comes from this header, not from the
   caller's input.
 

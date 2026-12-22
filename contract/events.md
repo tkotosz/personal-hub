@@ -16,7 +16,8 @@ on the RabbitMQ topic exchange `events`.
   "datacontenttype": "application/json",
   "data": { "id": "01a20e66-74dc-7c08-bbe1-507e47e85ecc" },
   "traceparent": "00-…-…-01",
-  "correlationid": "01a20e66-dfaf-73fc-aac0-1c356901dff6"
+  "correlationid": "01a20e66-dfaf-73fc-aac0-1c356901dff6",
+  "actor": "owner"
 }
 ```
 
@@ -27,8 +28,27 @@ on the RabbitMQ topic exchange `events`.
   knows no other service's API: a notification request carries the notification
   (`contract/notifications.md`), and a search document carries the document
   (`contract/search.md`).
+- `actor` is who did it; see below.
 - AMQP message: content type `application/cloudevents+json`, persistent, `message_id` = event id,
   header `traceparent` = the publishing span (consumers continue that trace).
+
+### Who did it
+
+`actor` names the one who did it, not the one who caused it: a render that Claude asked for is
+requested by `claude` and finished by `system`. Events that led to one another share the trace.
+
+| `actor` | When |
+|---|---|
+| `owner` | A request from the admin app |
+| `claude` | A request through the connector |
+| `automations` | A step of a rule, and what the automations app does itself |
+| `system` | Work with no request behind it: a worker, a schedule, a command, a backup, a deploy |
+| left out | A request that names no client: a webhook, a one-use upload link, a public link, another service |
+
+In a request it comes from `x-hub-client` (`graphql-conventions.md`, "Who is calling"): `admin-app`
+is `owner`, any other name is passed on as it is, so a new client needs no change in the services.
+A service never guesses one. In PHP, `Actor` and `ActorExtension` of `tkotosz/personal-hub-sdk` do
+this.
 
 A service lists what it publishes and consumes in its labels (`labels.md`):
 `personal-hub.events.publishes` and `personal-hub.events.consumes`.

@@ -2,7 +2,7 @@
 // (login, gateways, composition) is tested without any real service. One field on the admin
 // API and one on the public API; `_service { sdl }` for composition; its MCP tool files at
 // `/mcp-tools/<variant>.graphql`. Also an endpoint behind login-check (`/fixture-files/…`),
-// answering with the Authorization header it received; and for connections, a connections.yaml,
+// answering with the Authorization and x-hub-client headers it received; and for connections, a connections.yaml,
 // a stand-in provider's token address, and the credential connections gives the fixture.
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -67,7 +67,10 @@ createServer(async (request, response) => {
   }
   // Behind login-check (the fixture-files route): shows what the service behind it receives.
   if (request.url?.startsWith('/fixture-files/')) {
-    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ authorization: request.headers.authorization ?? null }));
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+      authorization: request.headers.authorization ?? null,
+      client: request.headers['x-hub-client'] ?? null,
+    }));
     return;
   }
   // Its MCP tool files (contract/mcp-tools.md).

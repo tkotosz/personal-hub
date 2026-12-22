@@ -12,7 +12,7 @@ type=${1:?usage: bin/announce <type> <subject> [<data>]}
 subject=${2:?usage: bin/announce <type> <subject> [<data>]}
 data=${3:-"{}"}
 id=$(cat /proc/sys/kernel/random/uuid)
-event=$(printf '{"specversion":"1.0","id":"%s","source":"%s","type":"%s","subject":"%s","time":"%s","datacontenttype":"application/json","data":%s}' \
+event=$(printf '{"specversion":"1.0","id":"%s","source":"%s","type":"%s","subject":"%s","time":"%s","datacontenttype":"application/json","actor":"system","data":%s}' \
   "$id" "${type%%.*}" "$type" "$subject" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$data")
 properties=$(printf '{"content_type":"application/cloudevents+json","delivery_mode":2,"message_id":"%s"}' "$id")
 timeout 20 docker compose exec -T message-broker sh -c '

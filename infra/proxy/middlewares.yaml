@@ -1,0 +1,9 @@
+# Runs on every route (compose.yaml, the websecure entry point).
+http:
+  middlewares:
+    # Who is calling is said by the platform's own doors (contract/graphql-conventions.md): a
+    # name sent from outside is removed, also on the routes that go straight to a service.
+    no-client-name:
+      headers:
+        customRequestHeaders:
+          X-Hub-Client: ""
