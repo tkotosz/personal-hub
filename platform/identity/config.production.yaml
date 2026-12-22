@@ -63,10 +63,11 @@ staticClients:
     public: true
     redirectURIs:
       - https://claude.ai/api/mcp/auth_callback
-  # The other agents through Admin MCP: one public client each, which all of an agent's programs
-  # use. Their callbacks are settings (docs/operations.md, "Agents"), as some programs make one
-  # when they are set up. An agent without any has no client here: Dex would send a public client
-  # that names none to any address on localhost.
+  # The other agents through Admin MCP: one public client each. Dex keeps one login per client, so
+  # only one of an agent's programs can log in by itself. Their callbacks are settings
+  # (docs/operations.md, "Agents"), as some programs make one when they are set up. An agent
+  # without any has no client here: Dex would send a public client that names none to any address
+  # on localhost.
 {{- with .Env.CHATGPT_CALLBACKS }}
   - id: chatgpt
     name: ChatGPT
