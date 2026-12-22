@@ -46,3 +46,12 @@ share_statement
 mark_statement_paid
 void_statement
 change_recurring_amount
+find_items
+get_item
+list_item_categories
+add_purchase
+add_item
+update_item
+mark_item_gone
+add_item_note
+remove_item_entry
