@@ -1,0 +1,49 @@
+#!/usr/bin/env sh
+# Checks a commit of this repository before it is deployed; changes nothing. Runs on the server
+# (bin/deploy-gate). For every service whose version in that commit is not the one running, the image
+# is pulled, its schema and tool files are read out of it (contract/image.md), and the schema registry
+# checks them all together against the live APIs. Exits 1 when an image is missing or the registry
+# refuses.
+#
+#   bin/check-deploy <commit> [--accept-breaking]
+set -eu
+cd "$(dirname "$0")/.."
+commit=${1:?usage: bin/check-deploy <commit> [--accept-breaking]}
+accept=${2:-}
+case $accept in '' | --accept-breaking) ;; *) echo "Unknown option: $accept" >&2; exit 2 ;; esac
+
+candidate=$(mktemp -d)
+trap 'rm -rf "$candidate"' EXIT
+git show "$commit:versions.env" > "$candidate/versions.env"
+
+changed=""
+while IFS='=' read -r setting version; do
+  case $setting in *_VERSION) ;; *) continue ;; esac
+  name=$(printf '%s' "${setting%_VERSION}" | tr 'A-Z_' 'a-z-')
+  image=tkotosz/personal-hub-$name:$version
+  running=$(bin/running-version "$name")
+  [ "$running" != "$version" ] || continue
+  echo "== $name: ${running:-not running} → $version"
+  if ! docker pull -q "$image" >/dev/null; then
+    echo "== Refused: $image is not on Docker Hub" >&2; exit 1
+  fi
+  # Only a service with an API has a schema to check; its label says so.
+  git show "$commit:services/$name.yaml" | grep -q '^ *personal-hub\.subgraph:' || continue
+  mkdir "$candidate/$name"
+  container=$(docker create "$image")
+  docker cp -q "$container:/app/schema" "$candidate/$name/schema" || { docker rm "$container" >/dev/null; echo "== Refused: $image has no /app/schema (contract/image.md)" >&2; exit 1; }
+  docker cp -q "$container:/app/mcp-tools" "$candidate/$name/mcp-tools" 2>/dev/null || true
+  docker rm "$container" >/dev/null
+  changed="$changed${changed:+,}$name"
+done < "$candidate/versions.env"
+
+if [ -z "$changed" ]; then echo "== No API changes to check"; exit 0; fi
+export HOST_UID="${HOST_UID:-$(id -u)}" HOST_GID="${HOST_GID:-$(id -g)}"
+# The operations Admin MCP runs now go along: a change that breaks one is refused.
+if [ -f var/admin-mcp/manifest.json ]; then
+  export ADMIN_MCP_REGISTRY_MANIFEST=/work/admin-mcp/manifest.json
+fi
+chmod -R a+rX "$candidate"
+docker compose run --rm --no-deps --no-TTY -e ADMIN_MCP_REGISTRY_MANIFEST -v "$PWD/var:/work" -v "$candidate:/candidate:ro" \
+  -v "$PWD/platform/gateways/public/operations:/operations/public:ro" \
+  contract-tools check --service "$changed" ${accept:+"$accept"}

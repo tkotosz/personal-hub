@@ -33,24 +33,40 @@ cd /opt/personal-hub
 
 ## Deploying
 
-1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-contract-tools` and
-   `…-backup` and pushes them to Docker Hub tagged with the commit.
-2. `make deploy` on the development machine. It waits for those images, checks that every
-   version in `versions.env` is published (`bin/check-versions`),
-   checks the commit out on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`,
-   pulls, starts the database and the broker, gives the services their settings
-   (`bin/services`: made once in `var/services/<name>.env`, kept after),
-   runs `docker compose up -d --wait`, and restarts the containers whose configuration files
-   (Dex, gateways, collector, broker) changed since the previous deploy, because Compose does
-   not notice a changed file that a container mounts.
+Production runs what this repository's `main` says. **To update a service:**
 
-One deploy runs at a time: `bin/server-update` and `bin/compose-schema` hold a lock
-(`bin/with-lock`, `var/deploy.lock`), and a second one waits for the first, up to 30 minutes.
+1. Release it in its own repository (`vX.Y.Z`; its workflow publishes the image). For the services that
+   still have `VERSION` in their Makefile, that is changed first.
+2. Change its line in `versions.env` here, by pull request; GitHub's own editor will do. The pull
+   request's checks say whether the image exists and the composition is valid. Merge it.
+3. Start the **Deploy** action: on GitHub, Actions → Deploy → Run workflow, or `make deploy`, which
+   starts it and follows it.
 
-**A platform service's new version** (files, shares, notifier, the admin app): released in its own
-repository (bump `VERSION`, tag `v<VERSION>`, push: its image workflow publishes
-`tkotosz/personal-hub-<name>:<VERSION>`), then its line in `versions.env` changed by pull
-request, merged and deployed as above.
+Several services, a new setting, or a change to the platform itself go the same way. A deploy takes
+everything on `main`, so what is merged is ready for production. The run:
+
+1. builds the platform's own images (contract-tools, backup, database) for the commit;
+2. **checks, changing nothing** (`bin/check-deploy`): pulls the images that change and has the schema
+   registry compare their APIs with the live ones. Refused, the run ends here and production is as it
+   was; correct `main` with another pull request, or, when the change is meant, start the action with
+   "Accept breaking API changes" (`ACCEPT_BREAKING=1 make deploy`);
+3. **deploys** (`bin/server-update`): sets `IMAGE_TAG`, pulls, starts the database and the broker, gives
+   the services their settings (`bin/services`: made once in `var/services/<name>.env`, kept after), runs
+   `docker compose up -d --wait`, and restarts the containers whose configuration files (Dex, gateways,
+   collector, broker) changed since the last deploy that succeeded (`var/deployed`), because Compose does
+   not notice a changed file that a container mounts;
+4. reports in its summary what should run, what runs, its health, and which services have a newer release.
+
+**When it fails in step 3,** the run is red and names the containers that are not well. Nothing is rolled
+back, because a migration may have run. The whole output is on the server, in `/opt/personal-hub/var/deploys/`;
+the action's log is public, so it shows the steps only.
+
+**To go back,** put the older version into `versions.env` by pull request (or revert the pull request) and
+deploy. Database migrations do not run backwards by themselves.
+
+One deploy runs at a time: GitHub keeps the runs in order, and on the server `bin/deploy-gate`,
+`bin/server-update` and `bin/compose-schema` hold a lock (`bin/with-lock`, `var/deploy.lock`), for which a
+second one waits up to 30 minutes.
 
 Every deploy ends with `bin/compose-schema`: the gateways' supergraphs are composed from the
 services running on the server and picked up within 10 seconds, and the services' MCP tool
@@ -62,9 +78,33 @@ schema. However it ends, the hub is told (`platform.deploy.finished`), so the jo
 deploy. Dashboard or alert changes in
 `infra/grafana/` need `make grafana-push`.
 
-To go back to an earlier commit: on the server, `git checkout --detach <commit>`, set
-`IMAGE_TAG=<commit>` in `.env`, `docker compose pull && docker compose up -d --wait`. Database
-migrations do not run backwards by themselves.
+### Deploying without GitHub Actions
+
+When GitHub Actions is down, with the owner's own key: build and push the three images of the commit
+(`docker build --platform linux/amd64 -t tkotosz/personal-hub-contract-tools:<commit> contract/tools`, the
+same for `backup` from `platform/backup`; `database:18` only when `infra/database` changed), then on the
+server, in `/opt/personal-hub`: `bin/deploy-gate check <commit>` and `bin/deploy-gate deploy <commit>`.
+
+### The deploy key
+
+The action has a key of its own. In the server's `~/.ssh/authorized_keys` it is tied to one script:
+
+```
+restrict,command="/opt/personal-hub/bin/deploy-gate" ssh-ed25519 AAAA… personal-hub deploy action
+```
+
+So it can ask for the status, a check or a deploy of a commit on `main` that is not older than the one
+running, and nothing else: no shell, no files, no forwarding. The private key, the server's address and its
+host key are secrets of the GitHub environment `production` (`DEPLOY_SSH_KEY`, `DEPLOY_HOST`,
+`DEPLOY_KNOWN_HOSTS`), which only `main` may use. The owner's key, which can do everything, is never given
+to GitHub.
+
+- **A new key:** `ssh-keygen -t ed25519 -N '' -C 'personal-hub deploy action' -f <file>`, its public half in
+  place of the old line on the server, its private half into the secret
+  (`gh secret set DEPLOY_SSH_KEY --env production < <file>`), then delete the files.
+- **A new server:** the line on it, `DEPLOY_HOST`, and `ssh-keyscan -t ed25519 <address>` compared with the
+  server's own `/etc/ssh/ssh_host_ed25519_key.pub` before it goes into `DEPLOY_KNOWN_HOSTS`.
+- **An approval before each deploy:** the environment's setting "Required reviewers" on GitHub.
 
 ## Alerts
 
@@ -221,7 +261,8 @@ copy them over by hand.
    `settings/platform-services/` and the second `settings/services/`.) Never start without
    `var/services/`: the deploy would make new secrets, and with a new encryption key every stored
    connection is lost.
-3. `make deploy`: the platform starts with empty volumes, created with the passwords from the
+3. Deploy by hand ("Deploying without GitHub Actions"; `bin/server-update $(git rev-parse HEAD)`, as
+   there is no registry to check with yet): the platform starts with empty volumes, created with the passwords from the
    restored `.env`.
 4. For each service: `bin/add-service <name> /opt/services/<name>/.env` on the server
    (creates its database role and broker user again, with new passwords written into its env

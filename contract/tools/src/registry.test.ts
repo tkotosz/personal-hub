@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { adminMcpOperationsIn, operationsIn, policyOf, Registry, RegistryUnavailable, report, type CheckAnswer } from './registry.ts';
+import { adminMcpOperationsIn, operationsIn, policyOf, Registry, RegistryUnavailable, replaced, report, type CheckAnswer } from './registry.ts';
 
 const refused: CheckAnswer = {
   id: '01a2',
@@ -93,4 +93,13 @@ test('the registry is asked as the owner; a refusal is an error, an outage is un
   await assert.rejects(registry.check(request), (error: Error) => !(error instanceof RegistryUnavailable) && /HTTP 401/.test(error.message));
   await assert.rejects(registry.check(request), RegistryUnavailable);
   await assert.rejects(new Registry('http://127.0.0.1:1', 'x').live(), RegistryUnavailable);
+});
+
+test('several services change at once: their live subgraphs give way to the new ones, a dropped one stays out', () => {
+  const live = [{ service: 'files', sdl: 'old' }, { service: 'journal', sdl: 'old' }, { service: 'shares', sdl: 'old' }];
+  assert.deepEqual(replaced(live, ['files', 'shares'], [{ service: 'files', sdl: 'new' }]), [
+    { service: 'journal', sdl: 'old' },
+    { service: 'files', sdl: 'new' },
+  ]);
+  assert.deepEqual(replaced([], ['media'], [{ service: 'media', sdl: 'new' }]), [{ service: 'media', sdl: 'new' }]);
 });

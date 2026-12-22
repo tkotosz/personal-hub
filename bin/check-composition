@@ -1,0 +1,35 @@
+#!/usr/bin/env sh
+# Checks the composition without starting anything: Compose accepts it, locally and with production's
+# overrides, and every service file is included, has its version in versions.env and names its containers
+# <service> or <service>-<job>. With made-up settings, in a copy, so it needs no .env.
+#
+#   bin/check-composition
+set -eu
+cd "$(dirname "$0")/.."
+copy=$(mktemp -d)
+trap 'rm -rf "$copy"' EXIT
+cp -R compose.yaml compose.production.yaml services versions.env "$copy/"
+cat compose.yaml compose.production.yaml services/*.yaml | grep -oE '\$\{[A-Z0-9_]+' | tr -d '${' | sort -u \
+  | grep -v -e '_VERSION$' -e '^IDENTITY_CONFIG$' | awk '{ print $1 "=" ($1 ~ /^PROXY_BIND$/ ? "127.0.0.1" : "example" NR) }' > "$copy/.env"
+echo "COMPOSE_PROJECT_NAME=check" >> "$copy/.env"
+
+status=0
+problem() { echo "$*" >&2; status=1; }
+compose() { docker compose --project-directory "$copy" -f "$copy/compose.yaml" "$@"; }
+compose --profile '*' config -q || problem "compose.yaml is not valid"
+compose -f "$copy/compose.production.yaml" --profile '*' config -q || problem "compose.yaml with compose.production.yaml is not valid"
+for file in services/*.yaml; do
+  name=$(basename "$file" .yaml)
+  setting=$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')_VERSION
+  grep -q "^ *- $file\$" compose.yaml || problem "$file is not included in compose.yaml"
+  grep -q "^$setting=[0-9a-zA-Z]" versions.env || problem "$setting is missing from versions.env"
+  for container in $(sed -n '/^services:/,/^[a-z]*:$/s/^  \([a-z0-9-]*\):$/\1/p' "$file"); do
+    case $container in "$name" | "$name"-*) ;; *) problem "$file: $container is not named $name or $name-<job>" ;; esac
+  done
+done
+for setting in $(sed -n 's/^\([A-Z0-9_]*\)_VERSION=.*/\1/p' versions.env); do
+  name=$(printf '%s' "$setting" | tr 'A-Z_' 'a-z-')
+  [ -f "services/$name.yaml" ] || problem "versions.env has ${setting}_VERSION, but there is no services/$name.yaml"
+done
+[ "$status" -ne 0 ] || echo "The composition is valid"
+exit "$status"

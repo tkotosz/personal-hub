@@ -24,8 +24,9 @@ done
 
 candidate=$(mktemp -d)
 trap 'rm -rf "$candidate"' EXIT
-tar -x -C "$candidate" -f -
-if [ ! -f "$candidate/schema/admin.graphql" ]; then
+mkdir "$candidate/$service"
+tar -x -C "$candidate/$service" -f -
+if [ ! -f "$candidate/$service/schema/admin.graphql" ]; then
   echo "$service: no schema/admin.graphql in the files given" >&2; exit 2
 fi
 

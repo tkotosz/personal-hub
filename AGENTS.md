@@ -26,6 +26,9 @@ design decisions. If a change deviates from it, update it in the same change.
 - `bin/schema-check <service> < files.tar` — check a service's new `schema/` and `mcp-tools/`
   files against the live APIs before it is deployed, without publishing (`git archive <commit>
   schema mcp-tools | ssh <server> /opt/personal-hub/bin/schema-check <service>`).
+- `bin/check-composition` — whether Compose accepts the composition, locally and in production, and every
+  service is included and has a version; starts nothing (a pull request's check, with
+  `bin/check-versions < versions.env`).
 - `make contract-verify` — contract checks for every running service (GraphQL conventions,
   health, metrics, MCP tool files, temporary files, event and outside-service labels, consumed
   events against the broker's bindings).
@@ -42,9 +45,9 @@ design decisions. If a change deviates from it, update it in the same change.
 - Working on a platform service or the admin app: `make dev` in its repository swaps its
   checkout's build into the running platform; `make dev-stop` goes back to the published image.
 
-Production (needs the git-ignored `.env.production` and the deploy key; see
-`docs/operations.md`): `make deploy` deploys the latest `main` commit once GitHub Actions has
-pushed its images; `make grafana-push` uploads `infra/grafana/` to Grafana Cloud;
+Production (`docs/operations.md`): `make deploy` starts the Deploy action, which brings production to
+what `main` says, and follows it; to update a service, change its line in `versions.env` by pull request
+first. The rest needs the git-ignored `.env.production` and the owner's key: `make grafana-push` uploads `infra/grafana/` to Grafana Cloud;
 `make server-env` creates the server's `.env` once; `bin/run-fetch <service> [<run id>]` lists a
 Turnout service's failed runs on the server or copies one into `var/runs/<service>/` to replay
 (`docs/operations.md`, "Failed runs").
@@ -96,6 +99,8 @@ server: `admin.localhost/mcp`).
   only; there is no public write yet (the first one gets its own plan).
 - A version in `versions.env` changes only to a published release (`bin/check-versions`; a deploy
   checks it).
+- What the Deploy action prints is public: on the server only lines starting with `== ` go there
+  (`bin/deploy-gate`), with no secrets in them.
 - What writes to the running platform holds the deploy lock (`bin/with-lock`).
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart

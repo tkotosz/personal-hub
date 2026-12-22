@@ -59,7 +59,7 @@ gateway-client-check: ## Isolated check that the gateways tell the services whic
 server-env: ## Create the server's .env once (never overwrites it)
 	bin/server-env
 
-deploy: ## Deploy the latest main commit once its images are on Docker Hub
+deploy: ## Bring production to what main says: start the Deploy action and follow it
 	bin/deploy
 
 grafana-push: ## Upload infra/grafana/ dashboards and alert rules to Grafana Cloud
