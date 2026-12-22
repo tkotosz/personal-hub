@@ -11,10 +11,14 @@ get_agenda
 set_reminder
 snooze_reminder
 complete_reminder
-get_context
+search_memories
+list_memories
+read_memory
 remember
 create_memory
 change_memory
+delete_memory
+list_memory_changes
 undo_memory_change
 review_pile
 answer_review
