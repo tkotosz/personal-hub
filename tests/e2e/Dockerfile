@@ -1,5 +1,7 @@
-# Browser end-to-end check (make e2e). The image ships the browsers for this Playwright version.
-FROM mcr.microsoft.com/playwright:v1.65.2-noble
+# Browser end-to-end check (make e2e). The image ships the browsers for one Playwright version: the one in
+# package.json, which the Makefile passes on (Dependabot raises it there).
+ARG PLAYWRIGHT_VERSION
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
 WORKDIR /e2e
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund

@@ -357,7 +357,9 @@ services:
 
   # One-off: browser end-to-end check (make e2e). Uses the host network to reach *.localhost.
   e2e:
-    build: tests/e2e
+    build:
+      context: tests/e2e
+      args: { PLAYWRIGHT_VERSION: "${PLAYWRIGHT_VERSION:-}" }
     image: personal-hub/e2e
     profiles: [tools]
     network_mode: host
