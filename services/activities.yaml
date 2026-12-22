@@ -1,0 +1,96 @@
+# activities (repository personal-hub-activities): the owner's activities, synced from
+# Garmin, with Strava and Ride with GPS.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=activities).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares the events exchange, then exits.
+  activities-migrate:
+    profiles: [apps, activities]
+    image: tkotosz/personal-hub-activities:${ACTIVITIES_VERSION:?}
+    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
+    env_file: [{ path: var/services/activities.env, required: false }]
+    environment: &activities-environment
+      MESSAGE_BROKER_HOST: message-broker
+      # The original files: the hub's files service (shared folder activities/). The local folder is
+      # what the service uses without one.
+      FILES_URL: http://files:8080
+      FILES_LOCAL_DIR: /data/files
+      # The Garmin key and the Strava and Ride with GPS tokens.
+      CONNECTIONS_URL: http://connections:8080
+      ACTIVITIES_CACHE_DIR: /cache
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: activities
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  activities:
+    profiles: [apps, activities]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-activities:${ACTIVITIES_VERSION:?}
+    env_file: [{ path: var/services/activities.env, required: false }]
+    environment: *activities-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: activities
+      personal-hub.subgraph.admin: http://activities:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      # Its connections.yaml: Strava, Ride with GPS, the Garmin key.
+      personal-hub.connections: "true"
+      personal-hub.metrics: "8080"
+      personal-hub.description: "The owner's activities, synced from Garmin"
+      personal-hub.events.publishes: "activities.activity.*,activities.searchDocument.*,activities.searchReindex.completed"
+      personal-hub.events.consumes: search.reindex.requested
+      personal-hub.external: "garmin,strava,ride-with-gps"
+      personal-hub.files.write: activities
+      # A writable volume that is not its cache (contract-verify): FILES_LOCAL_DIR, unused here.
+      personal-hub.writable-volumes: activities-files
+    tmpfs: [/tmp]
+    volumes: &activities-volumes
+      - activities-files:/data/files
+      - activities-cache:/cache
+    depends_on:
+      activities-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events, runs the jobs (sync, import) and the schedule (hourly sync, title pushes).
+  activities-worker:
+    profiles: [apps, activities]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-activities:${ACTIVITIES_VERSION:?}
+    command: bin/console messenger:consume outbox jobs search scheduler_activities --no-interaction
+    env_file: [{ path: var/services/activities.env, required: false }]
+    environment:
+      <<: *activities-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: *activities-volumes
+    depends_on:
+      activities-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  activities-files:
+  activities-cache:

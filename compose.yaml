@@ -8,6 +8,7 @@
 
 include:
   - path:
+      - services/activities.yaml
       - services/admin.yaml
       - services/admin-mcp.yaml
       - services/bills.yaml
