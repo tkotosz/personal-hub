@@ -22,6 +22,7 @@ include:
       - services/mail.yaml
       - services/media.yaml
       - services/notifier.yaml
+      - services/photos.yaml
       - services/preferences.yaml
       - services/schemas.yaml
       - services/search.yaml

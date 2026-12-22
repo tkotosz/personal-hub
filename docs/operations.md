@@ -142,7 +142,7 @@ must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for th
 ## Failed runs
 
 The services built with Turnout (the platform services connections, journal, notifier and search; the
-apps automations, bills, inventory, mail, media and preferences) keep every run where a
+apps automations, bills, inventory, mail, media, photos and preferences) keep every run where a
 step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
 volume `<service>-traces`, mounted on all of its containers (listed in the label
 `personal-hub.writable-volumes`). The volume lasts across deploys and is not backed up; a service
