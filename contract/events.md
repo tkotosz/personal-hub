@@ -78,4 +78,10 @@ changes of the service's own entities.
 |---|---|---|
 | `notifier.notification.sent` | At least one device accepted a notification | `{ id, source, dedupeKey }` |
 | `notifier.notification.failed` | No device accepted it | `{ id, source, dedupeKey, status }` |
+| `admin-mcp.tool.called` | Claude called a tool (the subject: the tool) | `{ tool, outcome, status }`, `status` one of `SUCCEEDED`, `REFUSED`, `FAILED`; never the arguments |
+| `backup.run.finished` | A backup ended (the subject: its name) | `{ status, bytes }`, `status` `FINISHED` or `FAILED` |
+| `platform.deploy.finished` | A deploy of the platform ended (`bin/server-update`; the subject: the commit) | `{ commit, previous, status }`, `status` `FINISHED` or `FAILED` |
 | `search.reindex.requested` | Services are asked to resend their search documents | `{ reindexId, services }` |
+
+`admin-mcp`, `backup` and `platform` send theirs as they happen, not through an outbox: they have no
+database, and an event the broker does not take is lost.

@@ -54,7 +54,8 @@ files are collected (gateway-public is restarted when its API or tools changed, 
 its tools at start), and Admin MCP's manifest is written anew (gateway-admin and admin-mcp read
 it again). If composition fails, or the schema registry
 refuses it ("The schema registry" below), the deploy fails and the gateways keep the previous
-schema. Dashboard or alert changes in
+schema. However it ends, the hub is told (`platform.deploy.finished`), so the journal shows every
+deploy. Dashboard or alert changes in
 `infra/grafana/` need `make grafana-push`.
 
 To go back to an earlier commit: on the server, `git checkout --detach <commit>`, set
@@ -157,6 +158,8 @@ as `personal-hub-<date and time>.tar.age`.
 - Each upload logs one line, `"msg":"backup uploaded"`, with the file name, size and the
   databases. The alert "Backup missing" fires when there has been none for 26 hours; alerts
   are emailed to `ADMIN_EMAIL` (`make grafana-push` sets the contact point).
+- Each backup's end is an event too (`backup.run.finished`, `contract/events.md`), so the journal
+  shows it, a failed one as a failure.
 - A backup now, for example before a risky change: `docker compose exec backup backup.sh now`
   (inside the running container, so its log line counts for the alert).
 - On the development machine, `bin/backup-fetch` lists the backups and

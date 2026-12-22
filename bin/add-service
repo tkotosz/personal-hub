@@ -31,7 +31,6 @@ case $option in ''|--checks-tokens|--acts-for-owner) ;; *) echo "Unknown option:
 service_token=$(bin/service-token "$name")
 
 database_password=$(openssl rand -hex 24)
-broker_password=$(openssl rand -hex 24)
 
 # Database: a role that owns its database and may connect only to it.
 docker compose exec -T database psql -v ON_ERROR_STOP=1 -U postgres -q <<SQL
@@ -48,17 +47,11 @@ GRANT CONNECT ON DATABASE "$name" TO "$name";
 SQL
 echo "database $name: ready"
 
-# Message broker: a user limited to the events exchange and the service's own queues.
-if docker compose exec -T message-broker rabbitmqctl -q list_users | cut -f1 | grep -qx "$name"; then
-  docker compose exec -T message-broker rabbitmqctl -q change_password "$name" "$broker_password" >/dev/null
-else
-  docker compose exec -T message-broker rabbitmqctl -q add_user "$name" "$broker_password" >/dev/null
-fi
-allowed="^(events|$name|$name\..*)\$"
-docker compose exec -T message-broker rabbitmqctl -q set_permissions -p / "$name" "$allowed" "$allowed" "$allowed" >/dev/null
-echo "message broker user $name: ready"
+# Message broker: a user limited to the events exchange and the service's own queues; it writes
+# MESSAGE_BROKER_URL.
+bin/add-broker-user "$name" "$env_file"
 
-# The service's env file: replace the two lines, or add them.
+# The service's env file: replace its lines, or add them.
 mkdir -p "$(dirname "$env_file")"
 touch "$env_file"
 set_value() {
@@ -69,7 +62,6 @@ set_value() {
   fi
 }
 set_value DATABASE_URL "postgresql://$name:$database_password@database:5432/$name"
-set_value MESSAGE_BROKER_URL "amqp://$name:$broker_password@message-broker:5672/%2f"
 set_value SERVICE_TOKEN "$service_token"
 if [ "$option" = --checks-tokens ]; then
   set_value SERVICE_TOKEN_SECRET "$(grep '^SERVICE_TOKEN_SECRET=' .env | cut -d= -f2-)"

@@ -1,0 +1,37 @@
+#!/usr/bin/env sh
+# Gives a sender or listener of events its own message broker user, and writes how to connect into
+# its env file. Run where the platform runs, with the message broker started. bin/add-service calls
+# it for a service; bin/platform-services for the platform's own containers that only send events
+# (admin-mcp, backup).
+#
+#   bin/add-broker-user <name> <env file>
+#
+# Safe to run again: the password is replaced by a new one. Writes or updates in the file:
+#   MESSAGE_BROKER_URL=amqp://<name>:<password>@message-broker:5672/%2f
+# The user may use the `events` exchange and queues named <name> or <name>.<anything>.
+set -eu
+cd "$(dirname "$0")/.."
+name=${1:?usage: bin/add-broker-user <name> <env file>}
+env_file=${2:?usage: bin/add-broker-user <name> <env file>}
+case $name in [a-z]*) ;; *) echo "The name starts with a-z." >&2; exit 1;; esac
+case $name in *[!a-z0-9_-]*) echo "The name may contain only a-z, 0-9, _ and -." >&2; exit 1;; esac
+password=$(openssl rand -hex 24)
+
+if docker compose exec -T message-broker rabbitmqctl -q list_users | cut -f1 | grep -qx "$name"; then
+  docker compose exec -T message-broker rabbitmqctl -q change_password "$name" "$password" >/dev/null
+else
+  docker compose exec -T message-broker rabbitmqctl -q add_user "$name" "$password" >/dev/null
+fi
+allowed="^(events|$name|$name\..*)\$"
+docker compose exec -T message-broker rabbitmqctl -q set_permissions -p / "$name" "$allowed" "$allowed" "$allowed" >/dev/null
+
+mkdir -p "$(dirname "$env_file")"
+touch "$env_file"
+chmod 600 "$env_file"
+line="MESSAGE_BROKER_URL=amqp://$name:$password@message-broker:5672/%2f"
+if grep -q '^MESSAGE_BROKER_URL=' "$env_file"; then
+  sed -i "s|^MESSAGE_BROKER_URL=.*|$line|" "$env_file"
+else
+  printf '%s\n' "$line" >> "$env_file"
+fi
+echo "message broker user $name: ready"

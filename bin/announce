@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+# Sends one event of the platform itself (contract/events.md), such as the end of a deploy. Run
+# where the platform runs; the message broker's own container sends it, so it needs no broker user.
+#
+#   bin/announce <type> <subject> [<data: a JSON object>]
+#   bin/announce platform.deploy.finished 3f2a… '{"status":"FINISHED"}'
+#
+# The source is the type's first word. Fails when the broker does not take the event.
+set -eu
+cd "$(dirname "$0")/.."
+type=${1:?usage: bin/announce <type> <subject> [<data>]}
+subject=${2:?usage: bin/announce <type> <subject> [<data>]}
+data=${3:-"{}"}
+id=$(cat /proc/sys/kernel/random/uuid)
+event=$(printf '{"specversion":"1.0","id":"%s","source":"%s","type":"%s","subject":"%s","time":"%s","datacontenttype":"application/json","data":%s}' \
+  "$id" "${type%%.*}" "$type" "$subject" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$data")
+properties=$(printf '{"content_type":"application/cloudevents+json","delivery_mode":2,"message_id":"%s"}' "$id")
+timeout 20 docker compose exec -T message-broker sh -c '
+  rabbitmqadmin --quiet --username "$RABBITMQ_DEFAULT_USER" --password "$RABBITMQ_DEFAULT_PASS" \
+    publish message --exchange events --routing-key "$1" --payload "$2" --properties "$3"' \
+  sh "$type" "$event" "$properties" </dev/null >/dev/null
