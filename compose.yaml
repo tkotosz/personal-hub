@@ -17,6 +17,7 @@ include:
       - services/hello.yaml
       - services/inventory.yaml
       - services/journal.yaml
+      - services/mail.yaml
       - services/media.yaml
       - services/notifier.yaml
       - services/preferences.yaml

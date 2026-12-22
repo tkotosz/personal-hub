@@ -1,0 +1,107 @@
+# mail (repository personal-hub-mail): the owner's Gmail: new mail as events,
+# attachments, sending. Google announces new mail to its one public address, /hooks/gmail.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=mail).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  mail-migrate:
+    profiles: [apps, mail]
+    image: tkotosz/personal-hub-mail:${MAIL_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/mail.env, required: false }]
+    environment: &mail-environment
+      APP_ENV: prod
+      SERVICE_NAME: mail
+      CONNECTIONS_URL: http://connections:8080
+      FILES_URL: http://files:8080
+      # Gmail's push: MAIL_PUBSUB_TOPIC (the topic the watch announces to) and MAIL_PUSH_SENDER (the
+      # service account that signs each push) are in var/services/mail.env, put there by hand. Without
+      # them the push is not set up: no watch, every push refused.
+      MAIL_PUSH_AUDIENCE: https://${API_HOST}/hooks/gmail
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: mail
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &mail-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of mail writes them to this volume, which lasts across deploys.
+      - mail-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  mail:
+    profiles: [apps, mail]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-mail:${MAIL_VERSION:?}
+    env_file: [{ path: var/services/mail.env, required: false }]
+    environment: *mail-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: mail
+      personal-hub.subgraph.admin: http://mail:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      # Its connections.yaml: Gmail, whose token connections keeps.
+      personal-hub.connections: "true"
+      personal-hub.metrics: "8080"
+      personal-hub.events.publishes: mail.message.received, mail.message.archived, mail.message.labeled, mail.message.sent
+      personal-hub.events.consumes: connections.grant.given, connections.connection.connected
+      personal-hub.external: gmail
+      personal-hub.description: "The owner's Gmail: new mail as events (Gmail's push), attachments, sending"
+      # Gmail's push from Google Pub/Sub, on the public API address, POST only: no login (Pub/Sub
+      # signs each push; mail checks the signature and answers 401 to anything else).
+      traefik.enable: "true"
+      traefik.http.routers.mail-push.rule: Host(`${API_HOST}`) && Path(`/hooks/gmail`) && Method(`POST`)
+      traefik.http.routers.mail-push.middlewares: mail-push-rate-limit
+      traefik.http.middlewares.mail-push-rate-limit.ratelimit.average: "10"
+      traefik.http.middlewares.mail-push-rate-limit.ratelimit.burst: "50"
+      traefik.http.routers.mail-push.service: mail
+      traefik.http.services.mail.loadbalancer.server.port: "8080"
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: mail-traces
+    tmpfs: [/tmp]
+    volumes: *mail-volumes
+    depends_on:
+      mail-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, takes connections' events (Gmail granted: watch at once),
+  # reads the history after each push, renews the watch daily, forgets old message ids.
+  mail-worker:
+    profiles: [apps, mail]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-mail:${MAIL_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/mail.env, required: false }]
+    environment:
+      <<: *mail-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: *mail-volumes
+    depends_on:
+      mail-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  mail-traces:
