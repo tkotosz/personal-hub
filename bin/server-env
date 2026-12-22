@@ -50,6 +50,11 @@ ADMIN_PASSWORD_HASH=
 SERVICE_TOKEN_SECRET=$service_token_secret
 OWNER_TOKEN=$(SERVICE_TOKEN_SECRET=$service_token_secret bin/service-token owner)
 
+# Where Dex may send the browser after an agent's login, separated by commas (docs/operations.md,
+# "Agents"); an agent with none can't log in.
+CHATGPT_CALLBACKS=
+GEMINI_CALLBACKS=
+
 # Encrypts Dex's login session cookie (32 characters).
 IDENTITY_SESSION_KEY=$(openssl rand -hex 16)
 

@@ -178,7 +178,7 @@ export function layout(platform: Platform): Layout {
   const callers: [string, string][] = [
     ['Browser', 'the admin app'],
     ['Phone', 'the admin app, installed'],
-    ['Claude', 'the MCP connector'],
+    ['Agents', 'Claude, ChatGPT, Gemini (MCP)'],
   ];
   callers.forEach(([name, description], i) => {
     const box = { x: CALLERS.x, y: CALLERS.y + i * CALLERS.step, w: CALLERS.w, h: CALLERS.h };

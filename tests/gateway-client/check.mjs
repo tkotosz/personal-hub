@@ -1,6 +1,6 @@
 // Which client is calling: gateway-admin puts `x-hub-client` (and the owner's token) on every
-// subgraph request, fixed per door that a client cannot change: `admin-app` on `/graphql`,
-// `claude` on Admin MCP's private entry.
+// subgraph request: always `admin-app` on `/graphql`, whatever the client sends; on Admin MCP's
+// private entry the agent that Admin MCP names (`claude`, `chatgpt`, `gemini`), and nothing else.
 // Runs the repository's real gateway configs against a fixture subgraph in a throwaway compose
 // project of its own; it never touches the local platform. Run: node tests/gateway-client/check.mjs
 import assert from 'node:assert/strict';
@@ -65,14 +65,15 @@ try {
   assert.deepEqual(await seen(await graphql(tokens.admin, { 'x-hub-client': 'claude' })), { client: 'admin-app', authorization: owner });
   assert.deepEqual(await seen(await graphql(tokens.admin, { 'x-hub-client': 'automations' })), { client: 'admin-app', authorization: owner });
 
-  // Admin MCP's private entry: its operations arrive as claude, whatever the caller sends.
+  // Admin MCP's private entry: its operations arrive as the agent it names.
   const entry = (credential, headers = {}) => fetch(admin + '/internal/admin-mcp/graphql', {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...(credential ? { authorization: `Bearer ${credential}` } : {}), ...headers },
     body: JSON.stringify({ id: operationId }),
   });
-  assert.deepEqual(await seen(await entry(secret)), { client: 'claude', authorization: owner });
-  assert.deepEqual(await seen(await entry(secret, { 'x-hub-client': 'admin-app' })), { client: 'claude', authorization: owner });
+  for (const agent of ['claude', 'chatgpt', 'gemini']) {
+    assert.deepEqual(await seen(await entry(secret, { 'x-hub-client': agent })), { client: agent, authorization: owner });
+  }
 
   // No valid token: refused before the subgraph is reached.
   const before = await calls();
@@ -84,9 +85,14 @@ try {
     const response = await entry(credential, { 'x-hub-client': 'claude' });
     assert.equal(response.status, 401, `the private entry let a wrong credential through (HTTP ${response.status})`);
   }
-  assert.equal(await calls(), before, 'a request without a valid token reached the subgraph');
+  // Nobody, or one that is no agent, is refused as well: the brain takes an unknown client for the owner.
+  for (const client of [undefined, '', 'admin-app', 'owner', 'Claude', 'claude, chatgpt', 'automations']) {
+    const response = await entry(secret, client === undefined ? {} : { 'x-hub-client': client });
+    assert.equal(response.status, 400, `the private entry let the client ${client} through (HTTP ${response.status})`);
+  }
+  assert.equal(await calls(), before, 'a request without a valid token or agent reached the subgraph');
 
-  console.log('Gateway client check passed: admin-app through gateway-admin, claude through its Admin MCP entry, a client-sent x-hub-client ignored, invalid tokens never reach the subgraph.');
+  console.log('Gateway client check passed: admin-app through gateway-admin, the agents through the Admin MCP entry, a client-sent x-hub-client ignored on the first and checked on the second, invalid tokens never reach the subgraph.');
 } catch (error) {
   try { console.error(compose('logs', '--no-color')); } catch { /* nothing to show */ }
   throw error;
