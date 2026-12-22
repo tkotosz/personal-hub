@@ -1,0 +1,87 @@
+# journal (repository personal-hub-journal): every event of the platform, kept for 30 days without
+# its content, and how each service is (Grafana's alerts, read once a minute), for the admin app. It
+# announces nothing. Who received an event comes from the list of running services bin/compose-schema
+# writes (var/catalog/services.json).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  journal-migrate:
+    image: tkotosz/personal-hub-journal:${JOURNAL_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/journal.env, required: false }]
+    environment: &journal-environment
+      APP_ENV: prod
+      SERVICE_NAME: journal
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: journal
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    volumes: &journal-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs").
+      - journal-traces:/app/var/traces
+      - ./var/catalog:/catalog:ro
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  journal:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-journal:${JOURNAL_VERSION:?}
+    env_file: [{ path: var/services/journal.env, required: false }]
+    environment: *journal-environment
+    tmpfs: [/tmp]
+    volumes: *journal-volumes
+    healthcheck: *health
+    labels:
+      personal-hub.subgraph: journal
+      personal-hub.subgraph.admin: http://journal:8080/graphql/admin
+      personal-hub.metrics: "8080"
+      personal-hub.events.consumes: "#"
+      # Grafana, whose alerts tell how each service is; its read-only token is a connection of the owner's.
+      personal-hub.connections: "true"
+      personal-hub.external: grafana-cloud
+      personal-hub.description: Remembers every event of the platform for 30 days, and tells how each service is
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: journal-traces
+    depends_on:
+      journal-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Records the events waiting on its queue and reads the alerts; once a day, removes those older than 30 days.
+  journal-worker:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-journal:${JOURNAL_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/journal.env, required: false }]
+    environment:
+      <<: *journal-environment
+      # No traces from the worker: it handles every event of the platform, and a span for each
+      # would double what the monitoring gets while telling nothing new.
+      OTEL_TRACES_EXPORTER: none
+    tmpfs: [/tmp]
+    volumes: *journal-volumes
+    healthcheck: { disable: true }
+    depends_on:
+      journal-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  # Its kept failed runs (docs/operations.md, "Failed runs"): never backed up, at most 200 a pipeline.
+  journal-traces:

@@ -1,0 +1,104 @@
+# files (repository personal-hub-files; contract/files.md): the platform's files, in the owner's
+# Google Drive (production) or a local folder (the local stand-in).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  files-migrate:
+    image: tkotosz/personal-hub-files:${FILES_VERSION:?}
+    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events && bin/console messenger:setup-transports search'
+    env_file: [{ path: var/services/files.env, required: false }]
+    environment: &files-environment
+      MESSAGE_BROKER_HOST: message-broker
+      # google-drive in production (compose.production.yaml), the local folder here.
+      FILES_STORAGE: local-disk
+      FILES_DRIVE_ROOT: personal-hub
+      FILES_DATA_DIR: /data/files
+      # The public base of one-use upload URLs into inbox/ (contract/files.md, "Uploads").
+      FILES_UPLOAD_URL: https://${API_HOST}/uploads
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: files
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  files:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-files:${FILES_VERSION:?}
+    env_file: [{ path: var/services/files.env, required: false }]
+    environment: *files-environment
+    tmpfs: [/tmp]
+    volumes: &files-volumes
+      # The local stand-in's bytes (unused with google-drive): data, not a cache.
+      - files-data:/data/files
+      # Upload spool and the read cache: anything here may be deleted at any time.
+      - files-cache:/cache
+      # The folder grants, written by bin/compose-schema.
+      - ./var/access:/access:ro
+    healthcheck: *health
+    labels:
+      personal-hub.description: "The platform's files: the bytes and the list"
+      personal-hub.events.publishes: "files.file.*,files.searchDocument.*,files.searchReindex.completed"
+      personal-hub.events.consumes: search.reindex.requested
+      personal-hub.subgraph: files
+      personal-hub.subgraph.admin: http://files:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      # Its connections.yaml: Google Drive, whose token connections keeps.
+      personal-hub.connections: "true"
+      personal-hub.metrics: "8080"
+      # A writable volume that is not its cache (contract-verify): the local stand-in's bytes.
+      personal-hub.writable-volumes: files-data
+      # The file route: the owner's requests from the admin app, after login-check.
+      traefik.enable: "true"
+      traefik.http.routers.files.rule: Host(`${ADMIN_HOST}`) && (PathPrefix(`/files/`) || PathPrefix(`/ids/`))
+      traefik.http.routers.files.priority: "100"
+      traefik.http.routers.files.middlewares: login-check@docker
+      traefik.http.routers.files.service: files
+      # One-use uploads into inbox/ on the public API address (contract/files.md, "Uploads"): no
+      # login, the token in the URL is the credential and files checks it.
+      traefik.http.routers.files-uploads.rule: Host(`${API_HOST}`) && PathPrefix(`/uploads/`) && Method(`PUT`)
+      traefik.http.routers.files-uploads.service: files
+      traefik.http.services.files.loadbalancer.server.port: "8080"
+    depends_on:
+      files-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, answers search's reindex requests, runs the scheduled purge
+  # and the hourly Drive scan.
+  files-worker:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-files:${FILES_VERSION:?}
+    command: bin/console messenger:consume outbox search scheduler_default scheduler_drive --no-interaction
+    env_file: [{ path: var/services/files.env, required: false }]
+    environment:
+      <<: *files-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    tmpfs: [/tmp]
+    volumes: *files-volumes
+    healthcheck: { disable: true }
+    depends_on:
+      files-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  files-data:
+  files-cache:

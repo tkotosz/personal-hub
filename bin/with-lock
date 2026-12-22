@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# Runs a command while holding the platform's deploy lock (var/deploy.lock), so that two deploys never
+# change the platform at the same time: the second waits for the first, up to 30 minutes.
+# bin/server-update and bin/compose-schema take it themselves; a command run under it sees
+# HUB_LOCK=held and does not wait for itself.
+#
+#   bin/with-lock <command> [<argument>…]      from the repository's root
+set -eu
+cd "$(dirname "$0")/.."
+[ $# -gt 0 ] || { echo "usage: bin/with-lock <command> [<argument>…]" >&2; exit 2; }
+mkdir -p var
+exec 9> var/deploy.lock
+if ! flock -n 9; then
+  echo "Another deploy is running: waiting for it…" >&2
+  flock -w 1800 9 || { echo "It is still running after 30 minutes: nothing was done" >&2; exit 1; }
+fi
+HUB_LOCK=held exec "$@"

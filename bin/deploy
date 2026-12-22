@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Deploys the latest commit on GitHub's main branch: waits until GitHub Actions has pushed its
-# images to Docker Hub, checks that the platform services' pinned images (compose.yaml) are
+# images to Docker Hub, checks that the services' images (versions.env) are
 # there too, then checks the commit out on the server and runs bin/server-update there (pull,
 # start, restart containers whose configuration files changed).
 set -eu
@@ -22,14 +22,9 @@ for image in contract-tools backup database; do
   done
 done
 
-# The platform services run from pinned images published by their own repositories
-# (docs/architecture.md): every one pinned in this commit's compose.yaml must be on Docker Hub.
-for pinned in $(git show "$commit:compose.yaml" | sed -n 's/^ *image: \(tkotosz\/personal-hub-[a-z-]*:[0-9][^ ]*\)$/\1/p' | sort -u); do
-  repository=${pinned%%:*} tag=${pinned#*:}
-  if ! curl -sf -o /dev/null "https://hub.docker.com/v2/repositories/$repository/tags/$tag"; then
-    echo "$pinned is not on Docker Hub: release it from its repository first" >&2; exit 1
-  fi
-done
+# The services run from images published by their own repositories (docs/architecture.md): every
+# version in this commit's versions.env must be on Docker Hub.
+git show "$commit:versions.env" | bin/check-versions
 
 # Check the commit out on the server, then let the checkout's own bin/server-update finish.
 ssh_ "set -e; cd /opt/personal-hub

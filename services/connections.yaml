@@ -1,0 +1,93 @@
+# connections (repository personal-hub-connections; contract/connections.md): the platform's
+# outside credentials. The owner connects accounts on the admin app's Connections screen and
+# grants them to services; a service asks for its credential with its SERVICE_TOKEN. Reads the
+# catalog bin/compose-schema collects from the services' connections.yaml files.
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  connections-migrate:
+    image: tkotosz/personal-hub-connections:${CONNECTIONS_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/connections.env, required: false }]
+    environment: &connections-environment
+      APP_ENV: prod
+      SERVICE_NAME: connections
+      # Where providers send the browser back: the admin app's callback page.
+      CONNECTIONS_CALLBACK_URL: https://${ADMIN_HOST}/connections/callback
+      CONNECTIONS_CATALOG: /catalog/catalog.json
+      # Locally, http:// provider addresses are allowed (the end-to-end check's stand-in
+      # provider); production sets false (compose.production.yaml).
+      CONNECTIONS_ALLOW_HTTP: "true"
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: connections
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+    # container of connections writes them to this volume, which lasts across deploys.
+    volumes: [connections-traces:/app/var/traces]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  connections:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-connections:${CONNECTIONS_VERSION:?}
+    env_file: [{ path: var/services/connections.env, required: false }]
+    environment: *connections-environment
+    tmpfs: [/tmp]
+    volumes:
+      - connections-traces:/app/var/traces
+      - ./var/connections:/catalog:ro
+    healthcheck: *health
+    labels:
+      personal-hub.subgraph: connections
+      personal-hub.subgraph.admin: http://connections:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # contract/labels.md: what it publishes. It reaches the token addresses of the providers
+      # the services define (the catalog), so there is no fixed list of outside services here.
+      personal-hub.events.publishes: connections.connection.*,connections.grant.*,connections.notification.requested
+      personal-hub.description: The platform's outside credentials (connections granted to services)
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: connections-traces
+    depends_on:
+      connections-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker; once an hour, the expiry reminders.
+  connections-worker:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-connections:${CONNECTIONS_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/connections.env, required: false }]
+    environment:
+      <<: *connections-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    tmpfs: [/tmp]
+    volumes: [connections-traces:/app/var/traces]
+    healthcheck: { disable: true }
+    depends_on:
+      connections-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  # Its kept failed runs (docs/operations.md, "Failed runs"): never backed up, at most 200 a pipeline.
+  connections-traces:

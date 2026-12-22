@@ -21,30 +21,35 @@ Three kinds of components:
 1. **Platform infrastructure**, no business logic: proxy, Dex, PostgreSQL, RabbitMQ, the
    telemetry collector, the gateways, login-check, backup. Configured here; third-party images
    pinned.
-2. **Platform services**: capabilities the contract guarantees to every service, and the
-   admin app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
-   (`tkotosz/personal-hub-shares`), notifier (`tkotosz/personal-hub-notifier`,
-   `contract/notifications.md`), search (`tkotosz/personal-hub-search`, with its engine,
-   Meilisearch, `contract/search.md`), connections (`tkotosz/personal-hub-connections`,
-   `contract/connections.md`), journal (`tkotosz/personal-hub-journal`), schemas
-   (`tkotosz/personal-hub-schemas`, the schema registry, section 6), the admin app (`tkotosz/personal-hub-admin`).
-   - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
-     (a `vX.Y.Z` tag). It has no deploy of its own.
-   - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
-     volumes are defined here (the platform decides how they run). `bin/platform-services`
-     (run by `make up` and every deploy) gives each its database, broker user, tokens and
-     secrets, in `var/platform-services/<name>.env`; no `add-service` for them.
-   - A release is the image tag there, then a pin bump here (Dependabot opens it). A deploy
-     refuses a pin that is not published.
-   - The end-to-end checks always run them: whatever the contract promises, they test.
-   - `make dev` in a platform service's repository builds that checkout and swaps it in for the
-     pinned image in the running platform (same network, same settings); the checks here then
-     run against it. `make dev-stop` goes back.
-3. **Apps**: optional and independent (`hello`, `tkotosz/personal-hub-hello`, the template;
-   activities; wornways). Each has its own repository, `compose.yaml` and deploy, and joins
-   through `bin/add-service` and labels without changes here (section 8). Apps use platform
-   services through the contract (files' API, `tkotosz/personal-hub-flysystem` for PHP) and
-   declare grants with labels.
+2. **Services**: headless microservices that meet the contract. Each has its own repository,
+   toolchain and tests, could run on its own, and knows nothing about where or how the hub runs it.
+   Its repository publishes **versioned images** (a `vX.Y.Z` release); this repository installs them.
+   - **Platform services** are capabilities the contract guarantees to every service, and the admin
+     app, the platform's one client. Now: files (`tkotosz/personal-hub-files`), shares
+     (`tkotosz/personal-hub-shares`), notifier (`tkotosz/personal-hub-notifier`,
+     `contract/notifications.md`), search (`tkotosz/personal-hub-search`, with its engine,
+     Meilisearch, `contract/search.md`), connections (`tkotosz/personal-hub-connections`,
+     `contract/connections.md`), journal (`tkotosz/personal-hub-journal`), schemas
+     (`tkotosz/personal-hub-schemas`, the schema registry, section 6), the admin app
+     (`tkotosz/personal-hub-admin`). The end-to-end checks always run them: whatever the contract
+     promises, they test.
+   - **Apps** are optional and independent (`hello`, `tkotosz/personal-hub-hello`, the template;
+     activities; wornways). They use platform services through the contract (files' API,
+     `tkotosz/personal-hub-flysystem` for PHP) and declare grants with labels.
+
+**This repository decides what runs.** `versions.env` has every service's version, one line each;
+`services/<name>.yaml` describes one service (containers, settings, labels, volumes);
+`bin/services` (run by `make up` and every deploy) makes its database, broker user, tokens and
+secrets, kept in `var/services/<name>.env`. Everything is one Compose project. Updating a service is
+a release in its repository, then its line in `versions.env` here by pull request. A deploy refuses a
+version that is not published.
+
+`make dev` in a platform service's repository builds that checkout and swaps it in for the published
+image in the running platform (same network, same settings); the checks here then run against it.
+`make dev-stop` goes back.
+
+**Not moved yet:** the apps. Each still has a `compose.yaml` and a deploy of its own, runs as its own
+Compose project, and gets its access from `bin/add-service`. They move here one at a time.
 
 **Packages** (`tkotosz/personal-hub-sdk`, `graphql-federation`, `cloudevents-outbox`,
 `personal-hub-flysystem`) have their own repositories and are released to Packagist; services
@@ -105,7 +110,7 @@ take them from Packagist, never from local folders.
 ## 4. Containers
 
 Containers are named after their job; the tool behind each is in the comment in
-`compose.yaml`. Profiles: `local` for local stand-ins of external services, `tools` for
+`compose.yaml` or `services/<name>.yaml`. Profiles: `local` for local stand-ins of external services, `tools` for
 one-off containers that never start with `make up`.
 
 | Container | Tool | Job |
@@ -388,9 +393,10 @@ from an outbox table) is one.
    own client in Dex, added to `ALLOWED_APPS`, and for a browser app a route announced with
    labels sending `/graphql` on its address to gateway-admin.
 
-A **platform service** is added differently: its pinned image, environment and labels go into
-the core `compose.yaml`, its name into `bin/platform-services`, its guaranteed API into the
-contract, and its checks into the end-to-end checks here.
+A **platform service** is added differently: its containers go into `services/<name>.yaml` (listed
+in `compose.yaml`), its version into `versions.env`, its name into `bin/services`, its guaranteed API
+into the contract, and its checks into the end-to-end checks here. Apps will be added the same way
+once they have moved (section 1).
 
 ## 9. Public and private data
 
@@ -474,7 +480,7 @@ contract, and its checks into the end-to-end checks here.
 | `<name>.<domain>` addresses, one wildcard certificate from Let's Encrypt (Cloudflare DNS challenge) | `*.localhost`, mkcert certificates (`bin/setup`) |
 | Google login through Dex; a password login only for emergencies (`docs/operations.md`) | Dex static login |
 | Grafana Cloud, reached through the OTLP gateway; dashboards and alerts uploaded from `infra/grafana/` | the `grafana` container |
-| The platform's own images (contract-tools, backup) built by GitHub Actions, tagged with the commit; platform services' images published by their repositories (`vX.Y.Z`), pinned in `compose.yaml`; all pulled from Docker Hub | contract-tools and the fixture built locally; the pinned platform service images built in their repositories (`make image`) until they are on Docker Hub |
+| The platform's own images (contract-tools, backup) built by GitHub Actions, tagged with the commit; platform services' images published by their repositories (`vX.Y.Z`), their versions in `versions.env`; all pulled from Docker Hub | contract-tools and the fixture built locally; the pinned platform service images built in their repositories (`make image`) until they are on Docker Hub |
 
 The proxy listens on every address of the server; dashboards and the broker's management UI
 are not published. Deploying and running the server: `docs/operations.md`. Database backups
@@ -483,7 +489,11 @@ are not built yet.
 ## 14. Repository layout
 
 ```
-compose.yaml, compose.production.yaml, Makefile, bin/, .env.example
+compose.yaml      the platform's own containers; includes services/*.yaml
+compose.production.yaml  what differs in production
+versions.env      every service's version
+services/         one file per service: containers, settings, labels, volumes
+Makefile, bin/, .env.example
 .github/workflows/ the images workflow
 infra/            proxy, database init, message broker, telemetry collector, Grafana
 platform/
@@ -501,7 +511,7 @@ var/supergraph/   the composed supergraphs (git-ignored, written by bin/compose-
 var/mcp-tools/    the services' MCP tool files (git-ignored, same)
 var/admin-mcp/    Admin MCP's operation manifest (git-ignored, same)
 var/access/       who may use which folders of files (git-ignored, same)
-var/platform-services/  the platform services' settings (git-ignored, bin/platform-services)
+var/services/     the services' secrets, one file each (git-ignored, bin/services)
 var/diagram/      the platform drawn from its labels (git-ignored, bin/diagram)
 docs/             this document; operations.md: running the production server
 ```

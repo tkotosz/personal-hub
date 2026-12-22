@@ -1,0 +1,53 @@
+# Admin MCP (repository personal-hub-admin-mcp): the agents' door, an MCP server at
+# admin.<domain>/mcp with curated tools. It checks the login token itself (tokens of the
+# identity provider's clients for agents, for the owner), tells gateway-admin which agent is
+# calling, and runs only the reviewed operations of its manifest, through gateway-admin's
+# private entry, which has no proxy route. Only /mcp and the protected resource metadata on the
+# admin app's address are routed here.
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  admin-mcp:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-admin-mcp:${ADMIN_MCP_VERSION:?}
+    # Its message broker user (bin/services): every tool call is told to the hub.
+    env_file: [{ path: var/services/admin-mcp.env, required: false }]
+    environment:
+      MCP_RESOURCE: https://${ADMIN_HOST}/mcp
+      IDENTITY_ISSUER: https://${AUTH_HOST}/dex
+      IDENTITY_JWKS_URL: http://identity:5556/dex/keys
+      MCP_CLIENTS: claude,chatgpt,gemini
+      # The agents' web apps send an Origin header; a request whose Origin is not listed is refused.
+      MCP_ORIGINS: https://claude.ai,https://claude.com,https://chatgpt.com,https://gemini.google.com
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      OWNER_ZONE: Europe/Budapest
+      GATEWAY_URL: http://gateway-admin:4000/internal/admin-mcp/graphql
+      GATEWAY_SECRET: ${ADMIN_MCP_SECRET:?}
+      # Written by bin/compose-schema; read again on each request.
+      MCP_MANIFEST: /manifest/manifest.json
+    volumes:
+      - ./var/admin-mcp:/manifest:ro
+    depends_on:
+      identity: { condition: service_healthy }
+      gateway-admin: { condition: service_healthy }
+    healthcheck: *health
+    labels:
+      personal-hub.zone: "gateway"
+      personal-hub.description: "Claude, ChatGPT and Gemini: curated MCP tools over the admin API"
+      personal-hub.metrics: "8080"
+      traefik.enable: "true"
+      # On the admin app's address, as /graphql is for gateway-admin; ahead of the app's own rule.
+      traefik.http.routers.mcp.rule: Host(`${ADMIN_HOST}`) && (Path(`/mcp`) || PathPrefix(`/.well-known/oauth-protected-resource`))
+      traefik.http.routers.mcp.priority: "100"
+      traefik.http.services.mcp.loadbalancer.server.port: "8080"
+    logging: *logging

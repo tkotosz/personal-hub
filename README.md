@@ -5,9 +5,9 @@ wants it, on Docker Compose. This repository is the composition: configuration, 
 and the end-to-end checks. Everything with its own build lives in its own repository: the
 platform services ([files](https://github.com/tkotosz/personal-hub-files),
 [shares](https://github.com/tkotosz/personal-hub-shares)) and the
-[admin app](https://github.com/tkotosz/personal-hub-admin), run here from pinned images; the
-apps (the example: [personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)), which
-join on their own.
+[admin app](https://github.com/tkotosz/personal-hub-admin), run here from published images
+(`versions.env` has the versions, `services/` how each runs); the apps (the example:
+[personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)), which join on their own.
 
 How it fits together, and the rules every service follows: [docs/architecture.md](docs/architecture.md).
 

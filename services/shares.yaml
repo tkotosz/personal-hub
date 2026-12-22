@@ -1,0 +1,81 @@
+# shares (repository personal-hub-shares; architecture: "Public links"): public links to private
+# files, the only public route to them (share.<domain>/<token>).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  shares-migrate:
+    image: tkotosz/personal-hub-shares:${SHARES_VERSION:?}
+    command: sh -c 'bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && bin/console messenger:setup-transports events'
+    env_file: [{ path: var/services/shares.env, required: false }]
+    environment: &shares-environment
+      MESSAGE_BROKER_HOST: message-broker
+      FILES_URL: http://files:8080
+      # The public links' address.
+      SHARE_BASE_URL: https://${SHARE_HOST}
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: shares
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  shares:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-shares:${SHARES_VERSION:?}
+    env_file: [{ path: var/services/shares.env, required: false }]
+    environment: *shares-environment
+    tmpfs: [/tmp]
+    healthcheck: *health
+    labels:
+      personal-hub.description: "Public links to private files"
+      personal-hub.events.publishes: "shares.share.*"
+      personal-hub.subgraph: shares
+      personal-hub.subgraph.admin: http://shares:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # It serves any shared file, so it may read every folder of the files service.
+      personal-hub.files.read: "*"
+      # The public route: share.<domain>/<token> only (22 characters); nothing else of the
+      # service (GraphQL, health, metrics) is reachable from outside.
+      traefik.enable: "true"
+      traefik.http.routers.shares.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/[A-Za-z0-9_-]{22}$$`)
+      traefik.http.routers.shares.middlewares: shares-rate-limit
+      traefik.http.middlewares.shares-rate-limit.ratelimit.average: "10"
+      traefik.http.middlewares.shares-rate-limit.ratelimit.burst: "30"
+      traefik.http.services.shares.loadbalancer.server.port: "8080"
+    depends_on:
+      shares-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker and runs the scheduled purge of old links.
+  shares-worker:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-shares:${SHARES_VERSION:?}
+    command: bin/console messenger:consume outbox scheduler_default --no-interaction
+    env_file: [{ path: var/services/shares.env, required: false }]
+    environment:
+      <<: *shares-environment
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    tmpfs: [/tmp]
+    healthcheck: { disable: true }
+    depends_on:
+      shares-migrate: { condition: service_completed_successfully }
+    logging: *logging

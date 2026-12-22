@@ -35,6 +35,8 @@ case ${1:-} in verify|compose) command=$1; shift ;; esac
 for option in "$@"; do
   case $option in --accept-breaking|--without-registry) ;; *) echo "Unknown option: $option" >&2; exit 2 ;; esac
 done
+# It writes what every deploy writes, an app's own too: one at a time (bin/with-lock).
+if [ "$command" = compose ] && [ "${HUB_LOCK:-}" != held ]; then exec bin/with-lock bin/compose-schema "$@"; fi
 mkdir -p var/supergraph var/mcp-tools var/connections
 
 # One JSON object per labelled container (identical containers, for example the old and the

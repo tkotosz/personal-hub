@@ -103,8 +103,8 @@ does not, and one swipe clears it.
   the API.
 - **Web Push:** messages are encrypted for each device (`aes128gcm`, RFC 8291) and signed with
   the platform's VAPID key (RFC 8292; subject `https://admin.<domain>`). The key pair is made
-  once by `bin/platform-services` into the notifier's settings
-  (`var/platform-services/notifier.env`: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`), which the
+  once by `bin/services` into the notifier's settings
+  (`var/services/notifier.env`: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`), which the
   backup keeps: a new key pair would cut off every device until it registers again.
 - **The message** (the encrypted payload, under the push services' 4 KB limit):
 
