@@ -63,6 +63,28 @@ staticClients:
     public: true
     redirectURIs:
       - https://claude.ai/api/mcp/auth_callback
+  # The other agents through Admin MCP: one public client each, which all of an agent's programs
+  # use. Their callbacks are settings (docs/operations.md, "Agents"), as some programs make one
+  # when they are set up. An agent without any has no client here: Dex would send a public client
+  # that names none to any address on localhost.
+{{- with .Env.CHATGPT_CALLBACKS }}
+  - id: chatgpt
+    name: ChatGPT
+    public: true
+    redirectURIs:
+{{- range strings.Split "," . }}
+      - {{ . | strings.TrimSpace | quote }}
+{{- end }}
+{{- end }}
+{{- with .Env.GEMINI_CALLBACKS }}
+  - id: gemini
+    name: Gemini
+    public: true
+    redirectURIs:
+{{- range strings.Split "," . }}
+      - {{ . | strings.TrimSpace | quote }}
+{{- end }}
+{{- end }}
 
 # Google is the only way to log in; with one connector Dex goes straight to it. Any Google
 # account can complete the login, and gateway-admin refuses every email but the allowed one.

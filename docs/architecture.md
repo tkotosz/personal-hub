@@ -59,7 +59,7 @@ take them from Packagist, never from local folders.
 3. **Each service owns its data.** No service reads another's database. Cross-service reads
    go through GraphQL federation; local copies are kept in sync by events.
 4. **Login is checked once, at the door.** The doors to private data (gateway-admin for
-   the apps, admin-mcp for Claude) and login-check (for the file route) check the login
+   the apps, admin-mcp for the agents) and login-check (for the file route) check the login
    token; services sit on the internal network with no route from outside and trust their
    callers. Where it matters which caller it is (files, shares), callers prove it with a
    token the platform made (section 5, "Callers of the platform's services").
@@ -74,7 +74,7 @@ take them from Packagist, never from local folders.
 
 ```
  browser ──► proxy (Traefik: HTTPS, routing)
- Claude  ──►   │
+ agents  ──►   │
                ├─ admin.<domain>            ──► admin (nginx: the admin app's files)
                ├─ admin.<domain>/graphql    ──► gateway-admin ── checks the login token
                ├─ admin.<domain>/mcp        ──► admin-mcp ── checks the login token; curated
@@ -115,7 +115,7 @@ one-off containers that never start with `make up`.
 | message-broker | RabbitMQ | The `events` topic exchange. Management UI on localhost only. |
 | identity | Dex | OpenID Connect provider: login page, signed tokens. |
 | gateway-admin | Hive Gateway | The one door to private data: checks the login token, then runs the query across the services' admin subgraphs. |
-| admin-mcp | Admin MCP (PHP, Turnout, the official MCP SDK; its own repository, pinned image) | Claude's door: an MCP server with curated tools, running reviewed operations through gateway-admin's private entry (section 5, "Claude"). |
+| admin-mcp | Admin MCP (PHP, Turnout, the official MCP SDK; its own repository, pinned image) | The agents' door: an MCP server with curated tools, running reviewed operations through gateway-admin's private entry (section 5, "Agents"). |
 | gateway-public | Hive Gateway with its MCP plugin | Public data without login: registered operations only, introspection off, depth and cost limits; also the public MCP server at `/mcp` (section 6); the proxy rate-limits both. |
 | login-check | Node (no dependencies) | The door for requests that need the login and are not GraphQL (the file route): the proxy asks it first; it checks the login token as gateway-admin does and passes the request on with the owner's token. No route of its own. |
 | admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files, nothing else. |
@@ -195,8 +195,8 @@ signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET
   services' tool operations on their admin subgraphs as the owner. It gets
   `OWNER_TOKEN` with `bin/add-service … --acts-for-owner` and sends it as gateway-admin does. It
   is the only app that does; any other gets its own `SERVICE_TOKEN` only.
-- **Which client:** gateway-admin adds `x-hub-client` (`admin-app` on `/graphql`, `claude` on Admin
-  MCP's private entry; `automations` from the automations app) to requests carrying the owner's
+- **Which client:** gateway-admin adds `x-hub-client` (`admin-app` on `/graphql`, the agent's name on
+  Admin MCP's private entry; `automations` from the automations app) to requests carrying the owner's
   token, login-check on the file route; the proxy removes it from every request from outside. See
   "Who is calling" in `contract/graphql-conventions.md`. Services put it on their events as `actor`.
 
@@ -210,9 +210,10 @@ audience in its `ALLOWED_APPS`, the allowed verified email) and answers 401, 403
 request, the first in place of the login token. Only routes behind it may be added on the admin address, and only by the
 platform's own services.
 
-### Claude
+### Agents
 
-Claude (its apps' custom connector, and Claude Code) reaches the private data as the owner,
+Three agents reach the private data as the owner: Claude (its apps' custom connector, and Claude
+Code), ChatGPT (its app, and Codex) and Gemini (its app, and Antigravity). They come
 through Admin MCP (`admin-mcp`, repository personal-hub-admin-mcp, run from a pinned image) at
 `admin.<domain>/mcp` (beside the admin app's `/graphql`), an MCP server following the MCP
 authorization specification:
@@ -221,21 +222,26 @@ authorization specification:
    resource_metadata=…`. The protected resource metadata
    (`/.well-known/oauth-protected-resource/mcp`) names Dex as the authorization server; the
    client reads Dex's OpenID discovery document.
-2. The client logs in through Dex as a public client, `claude` (no secret, PKCE), asking for
+2. The client logs in through Dex as its agent's public client, `claude`, `chatgpt` or `gemini` (no
+   secret, PKCE; one client for all of an agent's programs), asking for
    `offline_access`; Dex shows its "Grant access" screen once per connection, as MCP clients
    ask with `prompt=consent`. Dex has no dynamic client registration, so the connector is set
    up with the client id.
 3. admin-mcp checks the token itself (signature with Dex's keys, issuer, lifetime, the allowed
-   verified email) and accepts only the audiences in `MCP_CLIENTS` (`claude`): Dex names the
-   client there, not the MCP URL. It checks every request, the tool list included, so another
-   account never sees it. A `claude` token is refused at gateway-admin's `/graphql` (its
+   verified email) and accepts only the audiences in `MCP_CLIENTS`: Dex names the
+   client there, not the MCP URL, and so the audience says which agent is calling. It checks every request, the tool list included, so another
+   account never sees it. An agent's token is refused at gateway-admin's `/graphql` (its
    audiences are the apps'), and an app's token at admin-mcp.
 4. Its tools are curated in its repository: each is a use case over one or more reviewed
    GraphQL operations, with typed inputs and results. It runs them only through gateway-admin's
    **private entry** (`/internal/admin-mcp/graphql`, no proxy route, docs/admin-mcp-gateway.md):
    a request there carries Admin MCP's credential (`ADMIN_MCP_SECRET`) and the ID of an
-   operation in the manifest, never GraphQL text, and the gateway runs that operation as the
-   owner. The proxy routes only `/mcp` and the metadata to admin-mcp.
+   operation in the manifest, never GraphQL text, and the agent's name; the gateway runs that
+   operation as the owner and passes the name on as `x-hub-client`. The proxy routes only `/mcp` and the metadata to admin-mcp.
+
+Every agent gets the same tools and may do the same; each has a mind of its own in the brain,
+beside the owner's, and no agent can read or change another one's (the brain's README, "Who reaches
+which mind").
 
 **The manifest** (`var/admin-mcp/manifest.json`) lists the operations of the tools named in
 `platform/admin-mcp/tools`. `bin/compose-schema` writes it after each composition with the
@@ -244,8 +250,8 @@ service not running); gateway-admin and admin-mcp read it again when it changes.
 registry checks the manifest's operations with every composition, so a change that would break
 one is refused in production.
 
-The services' admin tool files (`contract/mcp-tools.md`) are not Claude's tools: they are the
-automations app's steps. A workflow Claude should do gets a curated tool in Admin MCP.
+The services' admin tool files (`contract/mcp-tools.md`) are not the agents' tools: they are the
+automations app's steps. A workflow an agent should do gets a curated tool in Admin MCP.
 
 ## 6. GraphQL and the gateways
 
@@ -433,10 +439,10 @@ contract, and its checks into the end-to-end checks here.
 - One allowed account; login checked by gateway-admin, admin-mcp and login-check (section 5).
 - The owner's token (`OWNER_TOKEN`) never reaches a browser; services prove who they are with
   their `SERVICE_TOKEN`; a new `SERVICE_TOKEN_SECRET` replaces every token.
-- Claude acts as the owner, with Admin MCP's curated tools only, which run only the manifest's
-  operations. Cutting it off: block tools or remove the connector in the Claude app; stop
-  admin-mcp; remove the `claude` client from Dex (its refresh tokens stop working); a new
-  `ADMIN_MCP_SECRET` shuts its gateway entry.
+- The agents act as the owner, with Admin MCP's curated tools only, which run only the manifest's
+  operations. Cutting one off: remove the connector in its app; take it out of `MCP_CLIENTS` (its
+  tokens are refused at once) and its client out of Dex (its refresh tokens stop working). All of
+  them: stop admin-mcp; a new `ADMIN_MCP_SECRET` shuts its gateway entry.
 - Services, database, broker and collector have no proxy route (except files' route behind
   login-check, and shares' public links); the broker's management UI
   and Traefik's dashboard are on localhost only.

@@ -40,7 +40,7 @@ requested by `claude` and finished by `system`. Events that led to one another s
 | `actor` | When |
 |---|---|
 | `owner` | A request from the admin app |
-| `claude` | A request through the connector |
+| `claude`, `chatgpt`, `gemini` | A request of that agent, through Admin MCP |
 | `automations` | A step of a rule, and what the automations app does itself |
 | `system` | Work with no request behind it: a worker, a schedule, a command, a backup, a deploy |
 | left out | A request that names no client: a webhook, a one-use upload link, a public link, another service |
@@ -98,7 +98,7 @@ changes of the service's own entities.
 |---|---|---|
 | `notifier.notification.sent` | At least one device accepted a notification | `{ id, source, dedupeKey }` |
 | `notifier.notification.failed` | No device accepted it | `{ id, source, dedupeKey, status }` |
-| `admin-mcp.tool.called` | Claude called a tool (the subject: the tool) | `{ tool, outcome, status }`, `status` one of `SUCCEEDED`, `REFUSED`, `FAILED`; never the arguments |
+| `admin-mcp.tool.called` | An agent called a tool (the subject: the tool; `actor` says which agent) | `{ tool, outcome, status }`, `status` one of `SUCCEEDED`, `REFUSED`, `FAILED`; never the arguments |
 | `backup.run.finished` | A backup ended (the subject: its name) | `{ status, bytes }`, `status` `FINISHED` or `FAILED` |
 | `platform.deploy.finished` | A deploy of the platform ended (`bin/server-update`; the subject: the commit) | `{ commit, previous, status }`, `status` `FINISHED` or `FAILED` |
 | `search.reindex.requested` | Services are asked to resend their search documents | `{ reindexId, services }` |

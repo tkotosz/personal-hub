@@ -1,4 +1,4 @@
-// gateway-admin: the apps' door to private data (Claude's is Admin MCP, through the private entry
+// gateway-admin: the apps' door to private data (the agents' is Admin MCP, through the private entry
 // below). Every request needs
 // a valid identity-provider token for the one allowed, verified email address, issued to one
 // of the listed apps.
@@ -46,19 +46,20 @@ const adminApi = {
   graphiql: false,
 };
 
+/** The agents that work through Admin MCP, as contract/graphql-conventions.md names them. */
+const AGENTS: ReadonlySet<string> = new Set(['claude', 'chatgpt', 'gemini']);
+
 /**
  * What every subgraph request carries: the correlation id, the owner's token (the login was
  * checked at the door; the platform's services that check callers, files and shares, see the
- * owner by it, contract/files.md) and which client is calling, fixed per door and never taken
- * from the request (contract/graphql-conventions.md, "Who is calling").
+ * owner by it, contract/files.md) and which client is calling
+ * (contract/graphql-conventions.md, "Who is calling").
  */
-function ownerHeaders(client: 'admin-app' | 'claude') {
+function ownerHeaders(request: Request, client: string | null) {
   return {
-    fromClientToSubgraphs: ({ request }: { request: Request }) => ({
-      'x-correlation-id': request.headers.get('x-correlation-id'),
-      authorization: `Bearer ${env('OWNER_TOKEN')}`,
-      'x-hub-client': client,
-    }),
+    'x-correlation-id': request.headers.get('x-correlation-id'),
+    authorization: `Bearer ${env('OWNER_TOKEN')}`,
+    'x-hub-client': client,
   };
 }
 
@@ -146,13 +147,13 @@ function adminMcpEntry(): GatewayPlugin[] {
     ...adminApi,
     graphqlEndpoint: '/graphql',
     disableIntrospection: true,
-    // Admin MCP is Claude's door.
     propagateHeaders: {
-      fromClientToSubgraphs: (payload) => ({
-        ...ownerHeaders('claude').fromClientToSubgraphs(payload),
+      fromClientToSubgraphs: ({ request }) => ({
+        // the agent Admin MCP named, checked by the private entry
+        ...ownerHeaders(request, request.headers.get('x-hub-client')),
         // The tool call's trace, so all its requests and the events they cause are one chain.
         // This runtime has no tracing of its own that would pass it on.
-        traceparent: payload.request.headers.get('traceparent'),
+        traceparent: request.headers.get('traceparent'),
       }),
     },
   });
@@ -177,6 +178,9 @@ function adminMcpEntry(): GatewayPlugin[] {
       if (url.search !== '' || AUTH_OVERRIDE_HEADERS.some((header) => request.headers.has(header))) {
         return reject(400, 'Invalid operation request');
       }
+      // Which agent is calling: Admin MCP knows it from the login. Only an agent can come through here.
+      const agent = request.headers.get('x-hub-client');
+      if (agent === null || !AGENTS.has(agent)) return reject(400, 'Unknown agent');
       if (request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
         return reject(415, 'Expected application/json');
       }
@@ -195,7 +199,7 @@ function adminMcpEntry(): GatewayPlugin[] {
       const operation = documents().get(payload.id);
       if (operation === undefined) return reject(404, 'Unknown operation');
 
-      const headers = new fetchAPI.Headers({ 'content-type': 'application/json', accept: 'application/json' });
+      const headers = new fetchAPI.Headers({ 'content-type': 'application/json', accept: 'application/json', 'x-hub-client': agent });
       for (const name of ['x-correlation-id', 'traceparent']) {
         const value = request.headers.get(name);
         if (value !== null) headers.set(name, value);
@@ -228,7 +232,8 @@ export const gatewayConfig = defineConfig({
     reject: { missingToken: true, invalidToken: true },
   },
   plugins: () => [allowedEmailOnly(env('ADMIN_EMAIL')), ...adminMcpEntry()],
-  propagateHeaders: ownerHeaders('admin-app'),
+  // Fixed at this door, never taken from the request.
+  propagateHeaders: { fromClientToSubgraphs: ({ request }) => ownerHeaders(request, 'admin-app') },
   prometheus: {
     // Its outgoing-fetch metric throws on supergraph loading (a request without a method);
     // subgraph timings are still in graphql_gateway_subgraph_execute_duration.

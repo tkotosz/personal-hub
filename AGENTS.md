@@ -50,7 +50,7 @@ Turnout service's failed runs on the server or copies one into `var/runs/<servic
 (`docs/operations.md`, "Failed runs").
 
 The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admin.localhost`,
-`auth.localhost`, `api.localhost`, `share.localhost`, `grafana.localhost`, `traefik.localhost` (Claude's MCP
+`auth.localhost`, `api.localhost`, `share.localhost`, `grafana.localhost`, `traefik.localhost` (the agents' MCP
 server: `admin.localhost/mcp`).
 
 ## Layout
@@ -88,7 +88,7 @@ server: `admin.localhost/mcp`).
 - Adding a service: follow "Adding a service" in the architecture document.
 - Tool files come from the services (`contract/mcp-tools.md`): each serves its own, for the
   automations app's steps (admin) and the public MCP server (public); nothing about a service's
-  tools lives here. Claude's tools are curated in Admin MCP (`personal-hub-admin-mcp`), which
+  tools lives here. The agents' tools are curated in Admin MCP (`personal-hub-admin-mcp`), which
   runs only the operations of its manifest (`platform/admin-mcp/tools`, `bin/compose-schema`). A service's admin screens (in the admin app) and
   its tools come in the same change; a tool is one named operation,
   `@mcpTool(name: "<service>_<what>")`. Public tools (anyone, no login) are over the public API

@@ -51,12 +51,15 @@ gateway-public).
 
 gateway-admin tells the services which client a request comes from, in the
 header `x-hub-client`, beside the owner's `Authorization: Bearer <OWNER_TOKEN>`. Each gateway
-sets it itself on every subgraph request; a value sent by a client is dropped, never passed on. The
+sets it itself on every subgraph request; a value sent by a client is dropped, never passed on. (On
+gateway-admin's private entry, which only Admin MCP can call, Admin MCP names the agent; one that is
+not listed here is refused.) The
 proxy removes it from every request from outside, so the routes that go straight to a service can't
 carry a forged one; login-check then names `admin-app` on the routes behind it.
 
-- Values: `admin-app` (the admin app, through gateway-admin's `/graphql`), `claude` (Admin MCP,
-  through gateway-admin's private entry),
+- Values: `admin-app` (the admin app, through gateway-admin's `/graphql`), `claude`,
+  `chatgpt` and `gemini` (the agents, through Admin MCP and gateway-admin's private entry: which one
+  follows from the client it logged in with, whatever program of the agent it is),
   `automations` (the automations app, which sends it with its owner-token calls,
   `--acts-for-owner`). gateway-public sends none.
 - A service that checks callers' tokens (`--checks-tokens`) believes the header only on a request

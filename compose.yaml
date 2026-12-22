@@ -117,6 +117,9 @@ services:
       # Login sessions (experimental in Dex 2.46): see the sessions block in the config.
       DEX_SESSIONS_ENABLED: "true"
       IDENTITY_SESSION_KEY: ${IDENTITY_SESSION_KEY}
+      # Where Dex may send the browser after an agent's login (docs/operations.md, "Agents").
+      CHATGPT_CALLBACKS: ${CHATGPT_CALLBACKS:-}
+      GEMINI_CALLBACKS: ${GEMINI_CALLBACKS:-}
     volumes:
       - ./platform/identity/config.yaml:/etc/dex/config.yaml:ro
     depends_on:
@@ -252,26 +255,24 @@ services:
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 
-  # Claude's door: an MCP server whose tools are listed GraphQL operations (the services' tool
-  # files, collected into var/mcp-tools/admin), over the same admin supergraph. Checks the login token like
-  # gateway-admin, but only tokens issued to the `claude` client. Only /mcp and the protected
-  # resource metadata on the admin app's address are routed here.
-  # Admin MCP (repository personal-hub-admin-mcp): Claude's door, an MCP server at
+  # Admin MCP (repository personal-hub-admin-mcp): the agents' door, an MCP server at
   # admin.<domain>/mcp with curated tools. It checks the login token itself (tokens of the
-  # identity provider's `claude` client, for the owner) and runs only the reviewed operations of
-  # its manifest, through gateway-admin's private entry, which has no proxy route.
+  # identity provider's clients for agents, for the owner), tells gateway-admin which agent is
+  # calling, and runs only the reviewed operations of its manifest, through gateway-admin's
+  # private entry, which has no proxy route. Only /mcp and the protected resource metadata on the
+  # admin app's address are routed here.
   admin-mcp:
     restart: unless-stopped
-    image: tkotosz/personal-hub-admin-mcp:0.11.0
+    image: tkotosz/personal-hub-admin-mcp:0.12.0
     # Its message broker user (bin/platform-services): every tool call is told to the hub.
     env_file: [{ path: var/platform-services/admin-mcp.env, required: false }]
     environment:
       MCP_RESOURCE: https://${ADMIN_HOST}/mcp
       IDENTITY_ISSUER: https://${AUTH_HOST}/dex
       IDENTITY_JWKS_URL: http://identity:5556/dex/keys
-      MCP_CLIENTS: claude
-      # claude.ai sends an Origin header; a request whose Origin is not listed here is refused.
-      MCP_ORIGINS: https://claude.ai,https://claude.com
+      MCP_CLIENTS: claude,chatgpt,gemini
+      # The agents' web apps send an Origin header; a request whose Origin is not listed is refused.
+      MCP_ORIGINS: https://claude.ai,https://claude.com,https://chatgpt.com,https://gemini.google.com
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       OWNER_ZONE: Europe/Budapest
       GATEWAY_URL: http://gateway-admin:4000/internal/admin-mcp/graphql
@@ -285,7 +286,7 @@ services:
       gateway-admin: { condition: service_healthy }
     labels:
       personal-hub.zone: "gateway"
-      personal-hub.description: "Claude: curated MCP tools over the admin API"
+      personal-hub.description: "Claude, ChatGPT and Gemini: curated MCP tools over the admin API"
       personal-hub.metrics: "8080"
       traefik.enable: "true"
       # On the admin app's address, as /graphql is for gateway-admin; ahead of the app's own rule.
@@ -842,7 +843,7 @@ services:
   admin:
     restart: unless-stopped
     # The admin app (repository personal-hub-admin): a platform service like files, pinned.
-    image: tkotosz/personal-hub-admin:1.24.0
+    image: tkotosz/personal-hub-admin:1.25.0
     environment:
       AUTH_HOST: ${AUTH_HOST}
     labels:

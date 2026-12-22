@@ -286,16 +286,35 @@ server it draws production (the server's `.env` selects `compose.production.yaml
 development machine (it runs the deployed contract-tools image, so it needs a deploy that
 includes `bin/diagram`).
 
-## Claude
+## Agents
 
-Claude reaches the private data through Admin MCP (admin-mcp) at
-`https://admin.<domain>/mcp`, beside the admin app's `/graphql` (architecture, section 5).
+Claude, ChatGPT and Gemini reach the private data through Admin MCP (admin-mcp) at
+`https://admin.<domain>/mcp`, beside the admin app's `/graphql` (architecture, section 5). Each
+logs in as its own client in Dex (`claude`, `chatgpt`, `gemini`), without a secret, and all the
+programs of an agent use the same one.
 
-Connecting it, once per Claude account: in the Claude app, Settings → Connectors → Add custom
+**Claude**, once per Claude account: in the Claude app, Settings → Connectors → Add custom
 connector. URL `https://admin.<domain>/mcp`; under Advanced settings, OAuth Client ID `claude`
 and no secret. Then Connect: Google login, then Dex's "Grant access". The connector works in
 the Claude apps and in Claude Code logged in with the same account. Each tool can then be set
 to always allowed, needs approval, or blocked.
+
+**ChatGPT and Gemini** need the callback of each of their programs in the server's `.env`, separated
+by commas; `docker compose up -d identity` then takes a change over. Dex compares them exactly.
+
+- Codex (ChatGPT's command line): `codex mcp add personal-hub --url https://admin.<domain>/mcp
+  --oauth-client-id chatgpt` prints `http://127.0.0.1/callback/<id>`; the `<id>` depends only on the
+  server's address. In `~/.codex/config.toml`, `callback_port = 33419` under
+  `[mcp_servers.personal-hub.oauth]` fixes the port, so the callback to add to `CHATGPT_CALLBACKS`
+  is `http://127.0.0.1:33419/callback/<id>`. Then `codex mcp login personal-hub`.
+- The ChatGPT app: the form for a custom MCP server shows the callback
+  (`https://chatgpt.com/connector/oauth/<id>`) and may make a new one each time it is opened. Leave
+  the form open, add the callback to `CHATGPT_CALLBACKS`, then finish it: authentication OAuth, client
+  ID `chatgpt`, no secret, token endpoint authentication `none`.
+- Antigravity (Gemini's command line): `https://antigravity.google/oauth-callback` in
+  `GEMINI_CALLBACKS`; in `~/.gemini/config/mcp_config.json` the server's `serverUrl` and
+  `oauth.clientId` `gemini`. Log in with `/mcp`.
+- The Gemini app: the same with the callback it shows, once it offers custom MCP servers.
 
 Which tools it offers: those named in `platform/admin-mcp/tools` whose operations are in
 `var/admin-mcp/manifest.json` (`bin/compose-schema` prints `Left out <tool>` for one whose
@@ -317,9 +336,10 @@ personal-hub-public https://api.<domain>/mcp`. Its tools: `docker compose logs g
 grep 'Public MCP tools'`; they come from the services' public tool files
 (`var/mcp-tools/public/`).
 
-Cutting Claude off, from fastest to most thorough: block its tools or remove the connector in
-the Claude app; `docker compose stop admin-mcp`; remove the `claude` client from
-`platform/identity/config.production.yaml` and deploy (its refresh tokens stop working).
+Cutting an agent off, from fastest to most thorough: remove the connector in its app (or block its
+tools there, in Claude's); take it out of admin-mcp's `MCP_CLIENTS` in `compose.yaml` and deploy (its
+tokens are refused at once); remove its client from Dex, for `chatgpt` and `gemini` by emptying its
+callbacks in `.env` (its refresh tokens stop working). All of them: `docker compose stop admin-mcp`.
 
 ## Files and Google Drive
 

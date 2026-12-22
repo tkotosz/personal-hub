@@ -54,6 +54,8 @@ try {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
+        // Admin MCP says which agent is calling; the browser's route takes no notice of it
+        'x-hub-client': 'claude',
         ...(credential ? { authorization: `Bearer ${credential}` } : {}),
         ...headers,
       },
