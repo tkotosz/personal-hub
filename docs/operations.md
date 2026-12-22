@@ -8,9 +8,7 @@ How the production server is run. Design decisions are in [architecture.md](arch
   deployed commit checked out.
 - SSH only as `deploy`, with a key; root login and passwords are off. The `deploy` user is in
   the `docker` group and may use `sudo`.
-- Every service runs from there too. The apps that have not moved yet (no `services/<name>.yaml`) still
-  live in `/opt/services/<name>/` (their `compose.yaml` and `.env`), one folder each; wherever this
-  document says `/opt/personal-hub` for an app, it is that folder for them.
+- Every service runs from there too, the apps included: one Compose project.
 - `/opt/personal-hub/.env` holds the production settings and secrets. It names both Compose
   files (`COMPOSE_FILE=compose.yaml:compose.production.yaml`), so plain `docker compose …`
   in that folder works. It is created once by `bin/server-env` and edited only on the server.
@@ -205,7 +203,7 @@ docker compose exec database psql -U postgres -d <service>
 
 Every night at 03:30 UTC the `backup` container (production only, `platform/backup/`)
 dumps every database on the database server, adds the settings files (`/opt/personal-hub/.env`,
-`/opt/personal-hub/var/services/` and `/opt/services/*/`), packs them into one archive, encrypts it with
+`/opt/personal-hub/var/services/`), packs them into one archive, encrypts it with
 [age](https://age-encryption.org) and uploads it to the R2 bucket `personal-hub-backups`
 as `personal-hub-<date and time>.tar.age`.
 
@@ -253,9 +251,10 @@ copy them over by hand.
 
 1. `bin/backup-fetch latest` on the development machine.
 2. Copy `settings/personal-hub.env` to the server as `/opt/personal-hub/.env` (mode 600),
-   `settings/services/` to `/opt/personal-hub/var/services/`, and each `settings/apps/<name>/` to
-   `/opt/services/<name>/`. (In backups made before 2026-12-23 the first is
-   `settings/platform-services/` and the second `settings/services/`.) Never start without
+   `settings/services/` to `/opt/personal-hub/var/services/`. (Backups made before 2026-12-24 also
+   have a folder for each app, `settings/apps/<name>/`: its `.env` becomes `var/services/<name>.env`.
+   Before 2026-12-23 those are in `settings/services/<name>/`, and the platform services' files in
+   `settings/platform-services/`.) Never start without
    `var/services/`: the deploy would make new secrets, and with a new encryption key every stored
    connection is lost.
 3. Deploy by hand ("Deploying without GitHub Actions"; `bin/server-update $(git rev-parse HEAD)`, as
@@ -320,10 +319,9 @@ ran it fails and the gateways stay on the live API.
   removed after its deprecation, a service taken away for good) is published on purpose, on the
   server: `cd /opt/personal-hub && bin/compose-schema --accept-breaking` (kept in the registry as
   accepted).
-- **Before an app's deploy:** `git archive <commit> schema mcp-tools | ssh <server>
-  /opt/personal-hub/bin/schema-check <service>` checks the app's new schema against the live APIs
-  without publishing; an app's `bin/deploy` runs it before it pulls the new image, and stops when it
-  refuses (`ACCEPT_BREAKING=1 bin/deploy` passes `--accept-breaking` to both steps).
+- **Before a deploy starts anything**, `bin/check-deploy` has the registry check the new versions' schemas
+  together; the action's "Accept breaking changes" (`ACCEPT_BREAKING=1 make deploy`) lets a meant change
+  through, here and at the composition.
 - **The history:** `schemaVersions(variant: ADMIN)` and `schemaChecks` on the admin API; locally,
   every composition is in it too (accepted there, since apps come and go).
 - **A registry that is broken:** the gateways do not need it (they read `var/supergraph/`); to
@@ -340,13 +338,6 @@ on Gmail's push: `MAIL_PUBSUB_TOPIC` and `MAIL_PUSH_SENDER` (what they are: the 
 private, a copy is in `~/.config/personal-hub/mail-push.env` on the development machine). Search's index (the `search-cache` volume) is not
 backed up: emptied, it is rebuilt by search asking every service for its documents again (also by
 hand: `reindexSearch` in the admin API).
-
-**An app that has not moved yet** is deployed from its own repository (`make deploy` there), from
-`/opt/services/<name>/`. The deploy that first finds its `services/<name>.yaml` takes it over
-(`bin/move-apps`): it copies the settings, stops the old containers, copies their volumes and starts
-the new ones; its old deploy is refused from then on. **Going back:** revert the pull request that moved it
-and deploy; the run ends red, because the app's API is gone. Then `docker compose up -d` in the old
-folder and `bin/compose-schema` here.
 
 **The production drawing:** `bin/diagram` draws whatever platform it runs beside, so on the
 server it draws production (the server's `.env` selects `compose.production.yaml`):

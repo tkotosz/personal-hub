@@ -54,7 +54,7 @@ changed gets its manifest from the next `bin/compose-schema` (every deploy runs 
 document gets a new ID, so between the image starting and the manifest being written, its
 changed tools answer "unavailable".
 
-`bin/compose-schema` and `bin/schema-check` send the live manifest's operations to the schema
+`bin/compose-schema` and `bin/check-deploy` send the live manifest's operations to the schema
 registry with the candidate (`ADMIN_MCP_REGISTRY_MANIFEST`), which validates them against the
 candidate admin API: a composition or a service deploy that would break one is refused in
 production.

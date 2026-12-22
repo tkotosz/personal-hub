@@ -52,10 +52,6 @@ offer: `contract/image.md`.
 and runs it in place of the published version in the local platform (same network, same settings); the
 checks here then run against it. `make dev-stop service=<name>` goes back.
 
-**Not moved yet:** the apps without a `services/<name>.yaml`. Each still has a `compose.yaml` and a deploy
-of its own, runs as its own Compose project, and gets its access from `bin/add-service`. They move here
-one at a time (`bin/move-apps`).
-
 **Packages** (`tkotosz/personal-hub-sdk`, `graphql-federation`, `cloudevents-outbox`,
 `personal-hub-flysystem`) have their own repositories and are released to Packagist; services
 take them from Packagist, never from local folders.
@@ -293,8 +289,7 @@ automations app's steps. A workflow an agent should do gets a curated tool in Ad
   API down (`--without-registry` composes without it).
 - **Before a deploy**, `bin/check-deploy <commit>` reads the schemas and tool files of the services
   whose version changes out of their images, composes them with the live subgraphs of the others and
-  has the registry check them all together, without publishing (an app with a deploy of its own does
-  the same for itself with `bin/schema-check`): a refusal stops the deploy before anything starts. Every check is kept in the
+  has the registry check them all together, without publishing: a refusal stops the deploy before anything starts. Every check is kept in the
   registry, refused ones too; the history is on its admin subgraph (`schemaVersions`,
   `schemaChecks`).
 - `make contract-verify` checks every running service against the contract.
