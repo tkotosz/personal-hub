@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# Turns bin/status's lines (standard input) into the Deploy action's summary, with each service's
+# newest version (its repository's tags) beside what runs. Needs `gh` (GH_TOKEN).
+set -eu
+echo "| Service | Should run | Runs | Health | Newer version |"
+echo "|---|---|---|---|---|"
+commit=""
+while read -r name wanted running health; do
+  if [ "$name" = commit ]; then commit=$wanted; continue; fi
+  newest=$(gh api "repos/tkotosz/personal-hub-$name/tags" --jq '.[].name' 2>/dev/null </dev/null | sed -n 's/^v\([0-9][0-9.]*\)$/\1/p' | sort -V | tail -n 1)
+  note=""
+  [ -z "$newest" ] || [ "$newest" = "$wanted" ] || note="**$newest**"
+  [ "$running" = "$wanted" ] || running="⚠️ $running"
+  [ "$health" = healthy ] || health="⚠️ $health"
+  echo "| $name | $wanted | $running | $health | $note |"
+done
+echo
+echo "Production is at [\`$(printf '%.9s' "$commit")\`](https://github.com/tkotosz/personal-hub/commit/$commit)."

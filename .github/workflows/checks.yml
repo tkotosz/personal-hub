@@ -1,0 +1,26 @@
+# What a pull request has to pass: the versions it names are published, the composition is valid
+# locally and in production, and the contract tools' own checks.
+
+name: Checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every version is published
+        run: bin/check-versions < versions.env
+      - name: The composition is valid
+        run: bin/check-composition
+      - name: Contract tools
+        run: make lint test

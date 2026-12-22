@@ -1,0 +1,82 @@
+# Deploys the whole of main to production: Actions → Deploy → Run workflow (or `make deploy`).
+#
+# A service is updated by a pull request that changes its line in versions.env; this then brings
+# production to what main says. One run at a time, the others wait in order. docs/operations.md,
+# "Deploying".
+#
+# The server is reached with a key that can only talk to bin/deploy-gate. It is a secret of the
+# `production` environment, which only main may use. The log is public: it shows steps, versions and
+# health; the whole output stays on the server, in var/deploys/.
+
+name: Deploy
+run-name: Deploy ${{ inputs.accept_breaking && '(accepting breaking changes)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      accept_breaking:
+        description: Accept breaking API changes
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  queue: max
+
+jobs:
+  images:
+    name: Platform images
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/images.yml
+    secrets: inherit
+
+  deploy:
+    name: Deploy
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: production
+    env:
+      ACCEPT: ${{ inputs.accept_breaking && '--accept-breaking' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Every version is published
+        run: bin/check-versions < versions.env
+
+      - name: The way to the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host production
+            HostName $DEPLOY_HOST
+            User deploy
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          CONFIG
+
+      - name: Check (changes nothing)
+        run: ssh production "check $GITHUB_SHA $ACCEPT"
+
+      - name: Deploy
+        run: ssh production "deploy $GITHUB_SHA $ACCEPT"
+
+      - name: Report
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ssh production status | bin/deploy-report >> "$GITHUB_STEP_SUMMARY"

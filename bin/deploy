@@ -1,33 +1,26 @@
 #!/usr/bin/env sh
-# Deploys the latest commit on GitHub's main branch: waits until GitHub Actions has pushed its
-# images to Docker Hub, checks that the services' images (versions.env) are
-# there too, then checks the commit out on the server and runs bin/server-update there (pull,
-# start, restart containers whose configuration files changed).
+# Deploys GitHub's main to production: starts the Deploy action (.github/workflows/deploy.yml) and
+# follows it to its end. The same as "Run workflow" on GitHub; needs `gh` logged in.
+#
+#   bin/deploy                      make deploy
+#   ACCEPT_BREAKING=1 bin/deploy    lets breaking API changes through on purpose
+#
+# When GitHub Actions is down: docs/operations.md, "Deploying without GitHub Actions".
 set -eu
-cd "$(dirname "$0")/.."
-. ./.env.production
-ssh_() { ssh -i "$HOME/.ssh/personal-hub-deploy" -o IdentitiesOnly=yes "deploy@$SERVER_IP" "$@"; }
+repository=tkotosz/personal-hub
+latest() { gh run list --repo "$repository" --workflow deploy.yml --limit 1 --json databaseId --jq '.[0].databaseId // 0'; }
+accept=false
+[ -z "${ACCEPT_BREAKING:-}" ] || accept=true
 
-git fetch -q origin main
-commit=$(git rev-parse origin/main)
-echo "Deploying $(git log -1 --format='%h %s' "$commit")"
-
-for image in contract-tools backup database; do
-  tries=0
-  until curl -sf -o /dev/null "https://hub.docker.com/v2/repositories/tkotosz/personal-hub-$image/tags/$commit"; do
-    tries=$((tries + 1))
-    if [ "$tries" -gt 60 ]; then echo "tkotosz/personal-hub-$image:$commit is not on Docker Hub after 20 minutes" >&2; exit 1; fi
-    [ "$tries" -eq 1 ] && echo "Waiting for tkotosz/personal-hub-$image:$commit on Docker Hub…"
-    sleep 20
-  done
+echo "Deploying $(gh api "repos/$repository/commits/main" --jq '.sha[0:9] + " " + (.commit.message | split("\n")[0])')"
+before=$(latest)
+gh workflow run deploy.yml --repo "$repository" --ref main -f "accept_breaking=$accept"
+run=$before tries=0
+while [ "$run" = "$before" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -le 30 ] || { echo "The run did not appear: look at https://github.com/$repository/actions" >&2; exit 1; }
+  sleep 2
+  run=$(latest)
 done
-
-# The services run from images published by their own repositories (docs/architecture.md): every
-# version in this commit's versions.env must be on Docker Hub.
-git show "$commit:versions.env" | bin/check-versions
-
-# Check the commit out on the server, then let the checkout's own bin/server-update finish.
-ssh_ "set -e; cd /opt/personal-hub
-  previous=\$(git rev-parse HEAD)
-  git fetch -q origin && git checkout -q --detach $commit
-  bin/server-update \$previous"
+echo "https://github.com/$repository/actions/runs/$run"
+gh run watch "$run" --repo "$repository" --exit-status --interval 10 --compact

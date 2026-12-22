@@ -1,6 +1,6 @@
 // contract-tools: `compose` composes the gateways' supergraphs from the running services, has the
-// schema registry check them and writes them when it may; `check` has the registry check a
-// service's new subgraph before it is deployed (bin/schema-check); `verify` checks every running
+// schema registry check them and writes them when it may; `check` has the registry check the new
+// subgraphs of services before they are deployed (bin/check-deploy); `verify` checks every running
 // service against the service contract; `diagram` draws the platform from its labels.
 // `compose` and `verify` read the services from a JSON file that bin/compose-schema writes from
 // Docker labels; `diagram` reads what bin/diagram collects with Docker.
@@ -17,10 +17,12 @@ import {
   policyOf,
   Registry,
   RegistryUnavailable,
+  replaced,
   report,
   type CandidateApi,
   type CheckRequest,
   type KnownOperation,
+  type Subgraph,
 } from './registry.ts';
 import { fetchConnectionsFile, fetchToolFile, readSubgraphs, type Variant } from './subgraphs.ts';
 import { verifyService } from './verify.ts';
@@ -42,7 +44,8 @@ const { positionals, values } = parseArgs({
     'admin-mcp-manifest': { type: 'string', default: process.env.ADMIN_MCP_REGISTRY_MANIFEST || undefined },
     'accept-breaking': { type: 'boolean', default: false },
     'without-registry': { type: 'boolean', default: false },
-    // check: the service and its new files (schema/*.graphql, mcp-tools/*.graphql)
+    // check: the services that change, separated by commas, and a folder with each one's new files
+    // (<name>/schema/*.graphql, <name>/mcp-tools/*.graphql)
     service: { type: 'string' },
     candidate: { type: 'string', default: '/candidate' },
   },
@@ -73,7 +76,7 @@ async function checked(request: CheckRequest): Promise<boolean> {
     console.error(
       request.kind === 'compose'
         ? 'Nothing was written; the gateways keep the live API. Fix the service, or publish the change on purpose: bin/compose-schema --accept-breaking'
-        : `The deploy of ${request.service} would break the live API. Fix it, or deploy the change on purpose (its bin/deploy with ACCEPT_BREAKING=1).`,
+        : `The deploy of ${request.service} would break the live API. Fix it, or deploy the change on purpose (accept breaking changes).`,
     );
     return false;
   } catch (error) {
@@ -207,16 +210,17 @@ if (command === 'diagram') {
   for (const problem of catalog.problems) console.error(`connections: ${problem}`);
   console.log(`connections: ${Object.keys(catalog.providers).join(', ') || '(no providers)'}; needs of ${Object.keys(catalog.needs).join(', ') || '(none)'}`);
 } else if (command === 'check') {
-  // Before a deploy (bin/schema-check): the service's new subgraphs composed with the live ones of
-  // the other services (from the registry), and checked with the tool files collected from the
-  // running services (the service's own replaced by its new ones) and the public operations.
-  // Nothing is written or published.
-  const service = values.service;
-  if (service === undefined || !/^[a-z][a-z0-9-]*$/.test(service)) {
-    console.error('usage: contract-tools check --service <name> (its files in --candidate: schema/*.graphql, mcp-tools/*.graphql)');
+  // Before a deploy (bin/check-deploy, bin/schema-check): the new subgraphs of the services that
+  // change, composed with the live ones of the others (from the registry), and checked with the tool
+  // files collected from the running services (theirs replaced by their new ones) and the registered
+  // operations. All at once: a change that spans two services is judged as a whole. Nothing is written
+  // or published.
+  const services = (values.service ?? '').split(',').filter((name) => name !== '');
+  if (services.length === 0 || services.some((name) => !/^[a-z][a-z0-9-]*$/.test(name))) {
+    console.error('usage: contract-tools check --service <name>[,<name>…] (their files in --candidate: <name>/schema/*.graphql, <name>/mcp-tools/*.graphql)');
     process.exit(2);
   }
-  const fileOf = (path: string) => readFile(`${values.candidate}/${path}`, 'utf8').catch(() => null);
+  const fileOf = (service: string, path: string) => readFile(`${values.candidate}/${service}/${path}`, 'utf8').catch(() => null);
   let live;
   try {
     live = await registry.live();
@@ -227,33 +231,35 @@ if (command === 'diagram') {
   const apis = {} as Record<Variant, CandidateApi>;
   const operations: KnownOperation[] = [];
   for (const variant of variants) {
-    const mine = await fileOf(`schema/${variant}.graphql`);
-    if (variant === 'admin' && mine === null) {
-      console.error(`${service}: no schema/admin.graphql in the files given`);
-      process.exit(2);
+    const changed: Subgraph[] = [];
+    for (const service of services) {
+      const sdl = await fileOf(service, `schema/${variant}.graphql`);
+      if (sdl !== null) changed.push({ service, sdl });
+      else if (variant === 'admin') {
+        console.error(`${service}: no schema/admin.graphql in the files given`);
+        process.exit(2);
+      }
     }
-    const members = [
-      ...(live[variant]?.subgraphs ?? []).filter((s) => s.service !== service),
-      ...(mine === null ? [] : [{ service, sdl: mine }]),
-    ];
+    const members = replaced(live[variant]?.subgraphs ?? [], services, changed);
     try {
       // The address of each part does not matter: nothing is written.
       const result = members.length === 0 ? null : composeSdls(members.map((m) => ({ ...m, url: `http://${m.service}` })), variant);
       apis[variant] = result === null ? null : { apiSchema: result.publicSdl, subgraphs: result.subgraphs };
     } catch (error) {
-      console.error(`${error instanceof Error ? error.message : String(error)}\nThe deploy of ${service} would not compose with the live services.`);
+      console.error(`${error instanceof Error ? error.message : String(error)}\nThe deploy of ${services.join(', ')} would not compose with the live services.`);
       process.exit(1);
     }
-    operations.push(
-      ...(await operationsIn(`${values['tools-out']}/${variant}`, variant, 'mcp-tools')).filter((o) => o.source !== `mcp-tools/${service}.graphql`),
-    );
-    const myTools = await fileOf(`mcp-tools/${variant}.graphql`);
-    if (myTools !== null) operations.push({ variant, source: `mcp-tools/${service}.graphql`, document: myTools });
+    const theirs = services.map((service) => `mcp-tools/${service}.graphql`);
+    operations.push(...(await operationsIn(`${values['tools-out']}/${variant}`, variant, 'mcp-tools')).filter((o) => !theirs.includes(o.source)));
+    for (const service of services) {
+      const tools = await fileOf(service, `mcp-tools/${variant}.graphql`);
+      if (tools !== null) operations.push({ variant, source: `mcp-tools/${service}.graphql`, document: tools });
+    }
   }
   operations.push(...(await operationsIn(values['public-operations'], 'public', 'public-operations')));
   operations.push(...(await knownAdminMcpOperations()));
   if (live.admin === null && live.public === null) console.log('schemas: no live version yet, nothing to compare with');
-  const allowed = await checked({ kind: 'deploy', service, publish: false, acceptBreaking, variants: apis, operations });
+  const allowed = await checked({ kind: 'deploy', service: services.join(', '), publish: false, acceptBreaking, variants: apis, operations });
   process.exitCode = allowed ? 0 : 1;
 } else if (command === 'verify') {
   let failed = false;

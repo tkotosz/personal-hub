@@ -79,6 +79,11 @@ export class Registry {
   }
 }
 
+/** The live subgraphs with those of the services that change taken out and their new ones put in. */
+export function replaced(live: Subgraph[], services: string[], changed: Subgraph[]): Subgraph[] {
+  return [...live.filter((subgraph) => !services.includes(subgraph.service)), ...changed];
+}
+
 /** The registry did not answer, or is down. */
 export class RegistryUnavailable extends Error {}
 

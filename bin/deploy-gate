@@ -1,0 +1,64 @@
+#!/usr/bin/env sh
+# The only door the Deploy action (.github/workflows/deploy.yml) has into the server: its SSH key is
+# tied to this script (docs/operations.md, "The deploy key"), so it can ask for three things and
+# nothing else.
+#
+#   status                                what should run and what runs (bin/status)
+#   check <commit> [--accept-breaking]    whether that commit can be deployed (bin/check-deploy)
+#   deploy <commit> [--accept-breaking]   deploys it (bin/server-update)
+#
+# The commit is a full hash on GitHub's main, not older than the one checked out here. By hand on the
+# server the same words are arguments: bin/deploy-gate deploy <commit>.
+#
+# What it prints ends up in a public log, so of a deploy only the lines starting with `== ` are shown;
+# the whole output stays here, in var/deploys/ (the last 50).
+set -euf
+cd "$(dirname "$0")/.."
+refuse() { echo "Refused: $*" >&2; exit 2; }
+
+# shellcheck disable=SC2086 # the request's words; set -f: no file names from patterns
+[ -z "${SSH_ORIGINAL_COMMAND:-}" ] || set -- $SSH_ORIGINAL_COMMAND
+unset SSH_ORIGINAL_COMMAND
+action=${1:-} commit=${2:-} accept=${3:-}
+[ $# -le 3 ] || refuse "too many words"
+case $action in
+  status) [ $# -eq 1 ] || refuse "status takes nothing else"; exec bin/status ;;
+  check | deploy) ;;
+  *) refuse "status, check <commit> or deploy <commit>" ;;
+esac
+case $commit in *[!0-9a-f]* | '') refuse "not a full commit hash" ;; esac
+[ ${#commit} -eq 40 ] || refuse "not a full commit hash"
+case $accept in '' | --accept-breaking) ;; *) refuse "unknown option" ;; esac
+
+# From here on alone: no other deploy moves the checkout under this one.
+[ "${HUB_LOCK:-}" = held ] || exec bin/with-lock bin/deploy-gate "$action" "$commit" ${accept:+"$accept"}
+
+git fetch -q origin main
+git merge-base --is-ancestor "$commit" origin/main 2>/dev/null || refuse "$commit is not on main"
+git merge-base --is-ancestor HEAD "$commit" || refuse "$commit is older than what runs here; to go back, put the older version into versions.env by pull request"
+
+if [ "$action" = check ]; then exec bin/check-deploy "$commit" ${accept:+"$accept"}; fi
+
+# The last commit deployed to the end: what changed since then is what has to be taken over, also when
+# a deploy in between failed.
+previous=$(cat var/deployed 2>/dev/null || git rev-parse HEAD)
+mkdir -p var/deploys && chmod 700 var/deploys
+log=var/deploys/$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%.9s' "$commit").log
+git checkout -q --detach "$commit"
+# Into the file, not through a pipe: a lost connection does not stop a deploy halfway.
+bin/server-update "$previous" ${accept:+"$accept"} > "$log" 2>&1 &
+update=$!
+tail -n +1 -f --pid="$update" "$log" | grep --line-buffered '^== ' || true
+status=0
+wait "$update" || status=$?
+find var/deploys -name '*.log' | sort -r | tail -n +51 | xargs -r rm -f
+if [ "$status" -ne 0 ]; then
+  echo "The deploy failed."
+  # What Compose says of the container it gave up on, then every container not well right now (one that
+  # keeps restarting can look fine for a moment, so neither is enough alone).
+  grep -oE '(container|service) "?[a-z0-9-]+"? (is unhealthy|exited \([0-9]+\)|didn.t complete successfully: exit [0-9]+|has no healthcheck configured)' "$log" | sort -u | sed 's/^/  /' || true
+  docker compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' \
+    | awk -F'|' '($2 == "running" && $3 != "" && $3 != "healthy") || ($2 != "running" && ($2 != "exited" || $4 != "0")) { print "  " $1 ": " $2 ($3 == "" ? "" : ", " $3) ($4 == "0" ? "" : ", exit code " $4) }'
+  echo "Nothing was rolled back. The whole output is on the server: /opt/personal-hub/$log"
+fi
+exit "$status"

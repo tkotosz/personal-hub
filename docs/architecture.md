@@ -41,8 +41,9 @@ Three kinds of components:
 `services/<name>.yaml` describes one service (containers, settings, labels, volumes);
 `bin/services` (run by `make up` and every deploy) makes its database, broker user, tokens and
 secrets, kept in `var/services/<name>.env`. Everything is one Compose project. Updating a service is
-a release in its repository, then its line in `versions.env` here by pull request. A deploy refuses a
-version that is not published.
+a release in its repository, its line in `versions.env` here by pull request, then the Deploy action,
+which brings production to what `main` says (docs/operations.md, "Deploying"). What an image has to
+offer: `contract/image.md`.
 
 `make dev` in a platform service's repository builds that checkout and swaps it in for the published
 image in the running platform (same network, same settings); the checks here then run against it.
@@ -286,10 +287,10 @@ automations app's steps. A workflow an agent should do gets a curated tool in Ad
   (`SCHEMA_BREAKING_CHANGES` in compose.yaml; `refuse` in compose.production.yaml). The gateways
   never ask the registry: they read `var/supergraph/`, so a registry that is down never takes the
   API down (`--without-registry` composes without it).
-- **Before a deploy**, `bin/schema-check <service>` (run where the platform runs; an app's deploy
-  pipes the commit's `schema/` and `mcp-tools/` files to it over SSH) composes the service's new
-  subgraphs with the live ones of the others and has the registry check them, without
-  publishing: a refusal stops the deploy before anything starts. Every check is kept in the
+- **Before a deploy**, `bin/check-deploy <commit>` reads the schemas and tool files of the services
+  whose version changes out of their images, composes them with the live subgraphs of the others and
+  has the registry check them all together, without publishing (an app with a deploy of its own does
+  the same for itself with `bin/schema-check`): a refusal stops the deploy before anything starts. Every check is kept in the
   registry, refused ones too; the history is on its admin subgraph (`schemaVersions`,
   `schemaChecks`).
 - `make contract-verify` checks every running service against the contract.
@@ -494,7 +495,7 @@ compose.production.yaml  what differs in production
 versions.env      every service's version
 services/         one file per service: containers, settings, labels, volumes
 Makefile, bin/, .env.example
-.github/workflows/ the images workflow
+.github/workflows/ the Deploy action (with the platform's own images), the checks on pull requests
 infra/            proxy, database init, message broker, telemetry collector, Grafana
 platform/
   identity/       Dex configuration
@@ -503,7 +504,7 @@ platform/
                   schema, registered public operations, mcp-tools.ts (the public MCP
                   server's tool loading)
   admin-mcp/      tools: the Admin MCP tools enabled (their manifest is generated)
-contract/         GraphQL conventions, events, files (identity tokens, access, the API),
+contract/         images, GraphQL conventions, events, files (identity tokens, access, the API),
                   MCP tools, labels, contract tools (compose, verify, diagram)
 tests/e2e/        the browser end-to-end check of the platform
 tests/fixture-subgraph/  a tiny subgraph and its tool files, used only by that check

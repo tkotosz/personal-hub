@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# What the platform should run and what it runs, one line per service of versions.env:
+#   <name> <version wanted> <version running, or -> <its health, or its state without a health check>
+# The first line is `commit <the checked out commit>`.
+set -eu
+cd "$(dirname "$0")/.."
+echo "commit $(git rev-parse HEAD)"
+project=$(grep '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2)
+while IFS='=' read -r setting version; do
+  case $setting in *_VERSION) ;; *) continue ;; esac
+  name=$(printf '%s' "${setting%_VERSION}" | tr 'A-Z_' 'a-z-')
+  container=$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$name" | head -n 1)
+  running=$(bin/running-version "$name")
+  health=gone
+  [ -z "$container" ] || health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container")
+  echo "$name $version ${running:--} $health"
+done < versions.env

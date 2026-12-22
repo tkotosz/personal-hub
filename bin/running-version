@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Prints the version of a service that has a container here now: its image's tag; nothing when it has
+# none.
+#
+#   bin/running-version <service>
+set -eu
+cd "$(dirname "$0")/.."
+container=$(docker ps -aq --filter "label=com.docker.compose.project=$(grep '^COMPOSE_PROJECT_NAME=' .env | cut -d= -f2)" \
+  --filter "label=com.docker.compose.service=${1:?usage: bin/running-version <service>}" | head -n 1)
+[ -z "$container" ] || docker inspect --format '{{.Config.Image}}' "$container" | sed 's/.*://'

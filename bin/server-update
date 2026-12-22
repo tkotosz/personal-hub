@@ -1,13 +1,16 @@
 #!/usr/bin/env sh
-# Runs on the server, in /opt/personal-hub, after bin/deploy has checked out the new commit:
+# Runs on the server, in /opt/personal-hub, after bin/deploy-gate has checked out the new commit:
 # pulls that commit's images, starts everything, and restarts the containers whose mounted
 # configuration files changed since the previously deployed commit.
-# Usage: bin/server-update <previously deployed commit>
+# Usage: bin/server-update <previously deployed commit> [--accept-breaking]
+# --accept-breaking lets breaking API changes through on purpose (bin/compose-schema).
+# The lines starting with `== ` are shown in the Deploy action's public log: no secrets in them.
 set -eu
 cd "$(dirname "$0")/.."
 # One deploy at a time (bin/with-lock).
 [ "${HUB_LOCK:-}" = held ] || exec bin/with-lock bin/server-update "$@"
-previous=$1
+previous=$1 accept=${2:-}
+step() { echo "== $*"; }
 commit=$(git rev-parse HEAD)
 
 # However it ends, the hub is told (contract/events.md): a service down for a moment is then known
@@ -27,12 +30,15 @@ sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
 # The composed supergraphs, the access map and the catalog (bin/compose-schema); must exist before the
 # gateways and services mount them.
 mkdir -p var/supergraph var/access var/mcp-tools var/connections var/admin-mcp var/catalog
+step "Pulling the images"
 docker compose pull -q
 docker compose --profile tools pull -q contract-tools
 # The services' settings (database, broker user, tokens) need the database and the
 # broker running; made once, kept afterwards.
+step "Databases, broker users and secrets"
 docker compose up -d --no-build --wait database message-broker
 bin/services
+step "Starting what changed"
 docker compose up -d --no-build --wait --remove-orphans
 
 # `docker compose up` recreates a container only when its Compose settings change, not when
@@ -40,7 +46,7 @@ docker compose up -d --no-build --wait --remove-orphans
 changed=$(git diff --name-only "$previous" "$commit")
 while read -r folder service; do
   if printf '%s\n' "$changed" | grep -q "^$folder"; then
-    echo "Restarting $service: its configuration changed"
+    step "Restarting $service: its configuration changed"
     docker compose restart "$service"
   fi
 done <<'MOUNTS'
@@ -56,5 +62,8 @@ MOUNTS
 
 docker compose up -d --no-build --wait
 # The gateways' supergraphs, from the services running now (they pick them up by polling).
-bin/compose-schema
+step "Composing the APIs"
+bin/compose-schema ${accept:+"$accept"}
+echo "$commit" > var/deployed
+step "Done"
 docker compose ps --format 'table {{.Service}}\t{{.Status}}'
