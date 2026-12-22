@@ -12,7 +12,8 @@
 #                                         (checked by `verify`, contract/labels.md)
 # The tool files are collected into var/mcp-tools/<variant>/<service>.graphql, the connections.yaml
 # files into var/connections/catalog.json (the connections service reads it). The automations app's
-# catalog (the services, the events they publish, their admin tool files) goes to var/catalog/.
+# catalog (the services, the events they publish, their admin tool files) goes to var/catalog/,
+# where the journal service reads the services and what they consume too.
 # If composition fails, nothing is written and the gateways keep the last working schema.
 # Before anything is written, the schema registry (the schemas service) checks the composition
 # against the live APIs: a breaking change, or a known operation (an MCP tool, a registered public

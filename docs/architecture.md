@@ -26,8 +26,8 @@ Three kinds of components:
    (`tkotosz/personal-hub-shares`), notifier (`tkotosz/personal-hub-notifier`,
    `contract/notifications.md`), search (`tkotosz/personal-hub-search`, with its engine,
    Meilisearch, `contract/search.md`), connections (`tkotosz/personal-hub-connections`,
-   `contract/connections.md`), schemas (`tkotosz/personal-hub-schemas`, the schema registry,
-   section 6), the admin app (`tkotosz/personal-hub-admin`).
+   `contract/connections.md`), journal (`tkotosz/personal-hub-journal`), schemas
+   (`tkotosz/personal-hub-schemas`, the schema registry, section 6), the admin app (`tkotosz/personal-hub-admin`).
    - Each has its own repository, toolchain and tests; its CI publishes **versioned images**
      (a `vX.Y.Z` tag). It has no deploy of its own.
    - The core `compose.yaml` runs them from **pinned images**; their environment, labels and
@@ -127,6 +127,7 @@ one-off containers that never start with `make up`.
 | schemas, schemas-migrate | image of `personal-hub-schemas`, pinned | A platform service: the schema registry (section 6). Checks every composition before it goes live and keeps every published version of the APIs; its HTTP API takes the owner's token only, its admin subgraph is the history. |
 | connections, connections-migrate, connections-worker | image of `personal-hub-connections`, pinned | A platform service: the outside credentials services need (`contract/connections.md`); the owner connects accounts and grants them to services, a service asks for its current token with its `SERVICE_TOKEN`; reads the catalog of the services' `connections.yaml` files. |
 | search, search-migrate, search-worker, search-engine | image of `personal-hub-search`, pinned; the engine's image pinned | A platform service: one search across every service's things, fed by search documents sent as events (`contract/search.md`); the engine on the platform network only, its index in a cache volume. |
+| journal, journal-migrate, journal-worker | image of `personal-hub-journal`, pinned | A platform service: every event of the platform, kept for 30 days without its content, with the services that received it (from `var/catalog/services.json`). Announces nothing; its worker sends no traces, as it handles every event. |
 | telemetry-collector | Grafana Alloy | Collects logs (container output), metrics (`/metrics`) and traces (OTLP). |
 | grafana (`local`) | otel-lgtm | Local stand-in for Grafana Cloud: Grafana, Loki, Tempo, Mimir. Dashboards and alert rules are code in `infra/grafana/`. |
 | contract-tools (`tools`) | Node | Composes the supergraphs and checks services against the contract. |

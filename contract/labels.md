@@ -43,7 +43,7 @@ event link two services. A consumed pattern that starts with a wildcard
 (`*.searchDocument.updated`) makes its service a **collector**: the services publishing into it
 take part in its convention, shown as a badge with the collector's name, and its own events back
 to them (`search.reindex.requested`) belong to the convention too. A pattern of wildcards only
-(`*.*.*`) listens to every event. Every other link is a direct one; the page lists those on its
+(`#`, `*.*.*`) listens to every event. Every other link is a direct one; the page lists those on its
 own. Picking a service in the drawing shows all of its links.
 
 ## Outside services

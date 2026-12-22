@@ -46,9 +46,9 @@ if ! grep -q '^ADMIN_MCP_SECRET=.' .env; then
   echo "Generated ADMIN_MCP_SECRET in .env"
 fi
 
-# The composed supergraphs and the access map (bin/compose-schema); created before the
+# The composed supergraphs, the access map and the catalog (bin/compose-schema); created before the
 # gateways and services mount them, or Docker would create them owned by root.
-mkdir -p var/supergraph var/access var/mcp-tools var/connections var/admin-mcp
+mkdir -p var/supergraph var/access var/mcp-tools var/connections var/admin-mcp var/catalog
 
 mkdir -p infra/proxy/certs
 . ./.env

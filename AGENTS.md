@@ -11,7 +11,7 @@ design decisions. If a change deviates from it, update it in the same change.
 - `make up` — create `.env` and local certificates if missing, give the platform services
   their settings (`bin/platform-services`), start everything (platform services from their
   pinned images), compose the schemas; `make down` — stop (data volumes are kept). The pinned
-  images of files, shares, notifier, search, connections, schemas and the admin app come from Docker Hub;
+  images of files, shares, notifier, search, connections, journal, schemas and the admin app come from Docker Hub;
   until they are published, build them in their repositories with `make image`
   (`../personal-hub-files`, `../personal-hub-connections`, …).
 - `make lint` — `tsc --noEmit` for the contract tools (services and the admin app are checked
@@ -59,7 +59,7 @@ server: `admin.localhost/mcp`).
   build lives in its own repository. Here: one folder per image built here (`contract/tools`,
   `tests/e2e`, `tests/fixture-subgraph`, `platform/backup`); configuration-only containers in
   `infra/<name>` and `platform/<name>`.
-- Platform services (files, shares, notifier, search, connections, schemas) and the admin app: their own
+- Platform services (files, shares, notifier, search, connections, journal, schemas) and the admin app: their own
   repositories, run here from pinned images; their environment and labels are in `compose.yaml`.
 - Apps: their own repositories (`tkotosz/personal-hub-hello` is the template), joining through
   labels and `bin/add-service` (docs/architecture.md, section 8). Their screens are in the admin
