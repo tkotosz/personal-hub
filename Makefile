@@ -11,9 +11,9 @@ NODE_PROJECTS := contract/tools
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
 
-up: setup ## Start the whole platform (platform services from their pinned images), then compose the schemas
+up: setup ## Start the whole platform (services from their published images, versions.env), then compose the schemas
 	docker compose up -d --build --wait database message-broker
-	bin/platform-services
+	bin/services
 	docker compose up -d --build --wait
 	$(MAKE) compose-schema
 

@@ -18,11 +18,8 @@ service=$1 run=${2:-}
 case $service in '' | *[!a-z0-9-]*) usage ;; esac
 case $run in *[!0-9a-f-]*) echo "A run id looks like 20261216-031500-123456-ab12 (turnout.run_id, runId)." >&2; exit 2 ;; esac
 
-# The platform services run in the platform's Compose project, each app in its own folder.
-case $service in
-  connections | journal | notifier | search) folder=/opt/personal-hub ;;
-  *) folder=/opt/services/$service ;;
-esac
+# A service described here runs in the platform's Compose project, any other app in its own folder.
+if [ -f "services/$service.yaml" ]; then folder=/opt/personal-hub; else folder=/opt/services/$service; fi
 # Inside the service's main container; every container of the service shares the volume.
 in_service="cd $folder && docker compose exec -T $service sh -c"
 

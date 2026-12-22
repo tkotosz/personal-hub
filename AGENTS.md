@@ -9,8 +9,8 @@ design decisions. If a change deviates from it, update it in the same change.
   `database` exists, `database-postgis` does not): `bin/database-switch` before the next `make up`,
   or the platform starts with an empty database (docs/operations.md, "The database switch").
 - `make up` — create `.env` and local certificates if missing, give the platform services
-  their settings (`bin/platform-services`), start everything (platform services from their
-  pinned images), compose the schemas; `make down` — stop (data volumes are kept). The pinned
+  their settings (`bin/services`), start everything (platform services from their
+  published images, `versions.env`), compose the schemas; `make down` — stop (data volumes are kept). The
   images of files, shares, notifier, search, connections, journal, schemas and the admin app come from Docker Hub;
   until they are published, build them in their repositories with `make image`
   (`../personal-hub-files`, `../personal-hub-connections`, …).
@@ -34,13 +34,13 @@ design decisions. If a change deviates from it, update it in the same change.
   not running. `make test` — the contract tools' unit tests.
 - `bin/add-service <name> <env file>` — an app's database and broker user (passwords into its
   env file); run where the platform runs. Platform services get theirs from
-  `bin/platform-services`.
+  `bin/services`.
 - `make e2e` — the browser end-to-end check of the platform, with a tiny fixture subgraph,
   always including the platform services (files, shares, notifier, the admin app); the apps' checks
   (hello, activities, wornways) run when the app runs locally (`make up` in its repository),
   otherwise they skip.
 - Working on a platform service or the admin app: `make dev` in its repository swaps its
-  checkout's build into the running platform; `make dev-stop` goes back to the pinned image.
+  checkout's build into the running platform; `make dev-stop` goes back to the published image.
 
 Production (needs the git-ignored `.env.production` and the deploy key; see
 `docs/operations.md`): `make deploy` deploys the latest `main` commit once GitHub Actions has
@@ -60,7 +60,8 @@ server: `admin.localhost/mcp`).
   `tests/e2e`, `tests/fixture-subgraph`, `platform/backup`); configuration-only containers in
   `infra/<name>` and `platform/<name>`.
 - Platform services (files, shares, notifier, search, connections, journal, schemas) and the admin app: their own
-  repositories, run here from pinned images; their environment and labels are in `compose.yaml`.
+  repositories, run here from published images: the version in `versions.env`, the containers,
+  settings and labels in `services/<name>.yaml`, the secrets in `var/services/<name>.env`.
 - Apps: their own repositories (`tkotosz/personal-hub-hello` is the template), joining through
   labels and `bin/add-service` (docs/architecture.md, section 8). Their screens are in the admin
   app's repository, their MCP tools in their own.
@@ -93,8 +94,9 @@ server: `admin.localhost/mcp`).
   its tools come in the same change; a tool is one named operation,
   `@mcpTool(name: "<service>_<what>")`. Public tools (anyone, no login) are over the public API
   only; there is no public write yet (the first one gets its own plan).
-- A platform service's pin in `compose.yaml` changes only to a published release (a deploy
+- A version in `versions.env` changes only to a published release (`bin/check-versions`; a deploy
   checks it).
+- What writes to the running platform holds the deploy lock (`bin/with-lock`).
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
   gateway-public; in production only registered operations run.

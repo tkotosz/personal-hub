@@ -1,0 +1,62 @@
+# schemas (repository personal-hub-schemas): the schema registry. bin/compose-schema has it check
+# every composition before anything is written (breaking changes, known operations broken) and
+# publish what passes; bin/schema-check asks it before a service is deployed. Its HTTP API takes
+# the owner's token only; its admin subgraph is the history, read only. No events, no worker.
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  schemas-migrate:
+    image: tkotosz/personal-hub-schemas:${SCHEMAS_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/schemas.env, required: false }]
+    environment: &schemas-environment
+      APP_ENV: prod
+      SERVICE_NAME: schemas
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: schemas
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    tmpfs: [/tmp]
+    # The runs where something broke, kept to replay (docs/operations.md, "Failed runs").
+    volumes: [schemas-traces:/app/var/traces]
+    healthcheck: { disable: true }
+    depends_on:
+      database: { condition: service_healthy }
+    logging: *logging
+
+  schemas:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-schemas:${SCHEMAS_VERSION:?}
+    env_file: [{ path: var/services/schemas.env, required: false }]
+    environment: *schemas-environment
+    tmpfs: [/tmp]
+    volumes: [schemas-traces:/app/var/traces]
+    healthcheck: *health
+    labels:
+      personal-hub.subgraph: schemas
+      personal-hub.subgraph.admin: http://schemas:8080/graphql/admin
+      personal-hub.metrics: "8080"
+      personal-hub.description: The schema registry (every published version of the APIs, the checks)
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: schemas-traces
+    depends_on:
+      schemas-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  # Its kept failed runs (docs/operations.md, "Failed runs"): never backed up, at most 200 a pipeline.
+  schemas-traces:

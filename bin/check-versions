@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+# Checks that every version in versions.env is a published image: a deploy or a pull request with a
+# version that was never released stops here.
+#
+#   bin/check-versions < versions.env
+set -eu
+status=0 checked=0
+while IFS='=' read -r setting version; do
+  case $setting in *_VERSION) ;; *) continue ;; esac
+  checked=$((checked + 1))
+  image=tkotosz/personal-hub-$(printf '%s' "${setting%_VERSION}" | tr 'A-Z_' 'a-z-')
+  if ! curl -sf --retry 3 -o /dev/null "https://hub.docker.com/v2/repositories/$image/tags/$version"; then
+    echo "$image:$version is not on Docker Hub: release it from its repository first" >&2
+    status=1
+  fi
+done
+[ "$checked" -gt 0 ] || { echo "No versions given" >&2; exit 1; }
+exit $status

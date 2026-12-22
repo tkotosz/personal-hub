@@ -79,4 +79,4 @@ shows an unknown id as written.
 `personal-hub.zone` places the platform's own containers in the drawing: `edge` (the proxy,
 identity, login-check), `gateway` (the three gateways), `client` (the admin app),
 `infrastructure` (database, message broker, collector, grafana, backup). Services need no zone:
-a service in the core `compose.yaml` is a platform service, any other an app.
+a service in the platform's own Compose project is a platform service, any other an app.

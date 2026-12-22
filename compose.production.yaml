@@ -127,8 +127,8 @@ services:
   backup:
     restart: unless-stopped
     image: ${IMAGE_NAME_PREFIX}backup:${IMAGE_TAG}
-    # Its message broker user (bin/platform-services): the end of each backup is told to the hub.
-    env_file: [{ path: var/platform-services/backup.env, required: false }]
+    # Its message broker user (bin/services): the end of each backup is told to the hub.
+    env_file: [{ path: var/services/backup.env, required: false }]
     environment:
       PGHOST: database
       PGUSER: postgres
@@ -144,9 +144,10 @@ services:
       RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
     volumes:
       - ./.env:/settings/personal-hub.env:ro
-      # The platform services' settings (bin/platform-services): their database passwords and secrets.
-      - ./var/platform-services:/settings/platform-services:ro
-      - /opt/services:/settings/services:ro
+      # The services' settings (bin/services): their database passwords and secrets.
+      - ./var/services:/settings/services:ro
+      # The apps that still have a folder of their own.
+      - /opt/services:/settings/apps:ro
     depends_on:
       database: { condition: service_healthy }
     labels:

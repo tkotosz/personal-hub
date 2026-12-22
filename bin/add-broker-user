@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Gives a sender or listener of events its own message broker user, and writes how to connect into
 # its env file. Run where the platform runs, with the message broker started. bin/add-service calls
-# it for a service; bin/platform-services for the platform's own containers that only send events
+# it for a service; bin/services for the platform's own containers that only send events
 # (admin-mcp, backup).
 #
 #   bin/add-broker-user <name> <env file>

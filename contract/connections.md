@@ -149,6 +149,6 @@ No secret is ever in an event.
 ## Inside connections
 
 Values are sealed (libsodium secretbox) with `CONNECTIONS_ENCRYPTION_KEY`, which
-`bin/platform-services` makes once into `var/platform-services/connections.env`; the nightly
+`bin/services` makes once into `var/services/connections.env`; the nightly
 backup keeps the database and that file. connections never logs a request to or an answer from
 a provider.

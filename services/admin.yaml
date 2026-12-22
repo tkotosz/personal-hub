@@ -1,0 +1,35 @@
+# admin (repository personal-hub-admin): nginx with the admin app's built files, nothing else. The
+# proxy routes /graphql on the same address to gateway-admin, /mcp to admin-mcp, /files/ and /ids/
+# to files.
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  admin:
+    restart: unless-stopped
+    image: tkotosz/personal-hub-admin:${ADMIN_VERSION:?}
+    environment:
+      AUTH_HOST: ${AUTH_HOST}
+    healthcheck: *health
+    labels:
+      personal-hub.zone: "client"
+      personal-hub.description: "The admin app, also the phone app"
+      traefik.enable: "true"
+      traefik.http.routers.admin.rule: Host(`${ADMIN_HOST}`)
+      traefik.http.services.admin.loadbalancer.server.port: "8080"
+      # The `login-check` middleware for the routes on this address that need the login and
+      # are not GraphQL (the file route): defined here, where the platform always runs, not on
+      # login-check, which has no route. On success login-check replaces the request's
+      # Authorization with the owner's token and names the admin app as the client.
+      traefik.http.middlewares.login-check.forwardauth.address: http://login-check:8080/check
+      traefik.http.middlewares.login-check.forwardauth.authResponseHeaders: Authorization,X-Hub-Client
+    logging: *logging

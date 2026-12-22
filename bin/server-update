@@ -5,6 +5,8 @@
 # Usage: bin/server-update <previously deployed commit>
 set -eu
 cd "$(dirname "$0")/.."
+# One deploy at a time (bin/with-lock).
+[ "${HUB_LOCK:-}" = held ] || exec bin/with-lock bin/server-update "$@"
 previous=$1
 commit=$(git rev-parse HEAD)
 
@@ -27,10 +29,10 @@ sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$commit/" .env
 mkdir -p var/supergraph var/access var/mcp-tools var/connections var/admin-mcp var/catalog
 docker compose pull -q
 docker compose --profile tools pull -q contract-tools
-# The platform services' settings (database, broker user, tokens) need the database and the
+# The services' settings (database, broker user, tokens) need the database and the
 # broker running; made once, kept afterwards.
 docker compose up -d --no-build --wait database message-broker
-bin/platform-services
+bin/services
 docker compose up -d --no-build --wait --remove-orphans
 
 # `docker compose up` recreates a container only when its Compose settings change, not when

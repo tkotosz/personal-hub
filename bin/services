@@ -1,0 +1,83 @@
+#!/usr/bin/env sh
+# The services' settings that are not in git (docs/architecture.md, "Services"): one file per
+# service, var/services/<name>.env (git-ignored; backed up in production), which
+# services/<name>.yaml passes to the service's containers.
+#
+# The first run for a service gives it its database and broker user (bin/add-service) and its own
+# secrets; later runs keep them (the passwords match the database's roles) and only bring the
+# tokens up to date with .env. Run where the platform runs, with the database and the message
+# broker started (make up and bin/server-update do it).
+#
+# A new service: its name in the list below, and a line of its own for a secret only it needs.
+set -eu
+cd "$(dirname "$0")/.."
+
+# The folder's name until 2026-12. The link stays while an older commit may still be run: finding no
+# settings, it would make new ones, and with a new encryption key every stored connection is lost.
+if [ -d var/platform-services ] && [ ! -L var/platform-services ]; then
+  if [ -e var/services ]; then echo "Both var/platform-services and var/services exist: keep the one in use, remove the other." >&2; exit 1; fi
+  mv var/platform-services var/services
+  ln -s services var/platform-services
+fi
+mkdir -p var/services
+
+set_value() { # <file> <name> <value>: replace the line, or add it
+  if grep -q "^$2=" "$1"; then sed -i "s|^$2=.*|$2=$3|" "$1"; else printf '%s=%s\n' "$2" "$3" >> "$1"; fi
+}
+add_once() { # <file> <name> <value>: only when missing
+  grep -q "^$2=" "$1" || printf '%s=%s\n' "$2" "$3" >> "$1"
+}
+value() { # <file> <name>
+  grep "^$2=" "$1" | cut -d= -f2-
+}
+base64url() { base64 -w0 | tr '+/' '-_' | tr -d '='; }
+vapid_keys() { # a P-256 key pair as Web Push wants it: the public key the uncompressed point (65
+  # bytes), the private key the scalar (32 bytes), both base64url
+  pem=$(openssl ecparam -name prime256v1 -genkey -noout)
+  printf 'VAPID_PUBLIC_KEY=%s\n' "$(printf '%s\n' "$pem" | openssl ec -pubout -outform DER 2>/dev/null | tail -c 65 | base64url)"
+  printf 'VAPID_PRIVATE_KEY=%s\n' "$(printf '%s\n' "$pem" | openssl ec -outform DER 2>/dev/null | tail -c +8 | head -c 32 | base64url)"
+}
+
+# A database, a broker user and an identity token each. These check their callers' tokens, so they
+# get the token secret too: connections, files, notifier, schemas, shares.
+for name in connections files journal notifier schemas search shares; do
+  file=var/services/$name.env
+  case $name in
+    connections | files | notifier | schemas | shares) checks_tokens=--checks-tokens ;;
+    *) checks_tokens= ;;
+  esac
+  # shellcheck disable=SC2086 # no argument when empty
+  grep -q '^DATABASE_URL=' "$file" 2>/dev/null || bin/add-service "$name" "$file" $checks_tokens
+  set_value "$file" SERVICE_TOKEN "$(bin/service-token "$name")"
+  [ -z "$checks_tokens" ] || set_value "$file" SERVICE_TOKEN_SECRET "$(value .env SERVICE_TOKEN_SECRET)"
+
+  case $name in
+    files | shares)
+      # Symfony's messenger reads the broker as a DSN naming the events exchange.
+      set_value "$file" MESSAGE_BROKER_DSN "$(value "$file" MESSAGE_BROKER_URL)/events"
+      add_once "$file" APP_SECRET "$(openssl rand -hex 24)" ;;
+    notifier)
+      # Web Push (RFC 8292): the platform's VAPID key pair, made once; a new pair would cut off
+      # every device until it registers again (the backup keeps this file).
+      grep -q '^VAPID_PRIVATE_KEY=' "$file" || vapid_keys >> "$file" ;;
+    connections)
+      # The key its sealed secrets are encrypted with (32 bytes, base64), made once: a new key loses
+      # every stored client secret, token and key (the owner enters and connects them again).
+      add_once "$file" CONNECTIONS_ENCRYPTION_KEY "$(openssl rand -base64 32)" ;;
+    search)
+      # The search engine's key, which the engine gets as its master key (nothing else in its file).
+      add_once "$file" SEARCH_ENGINE_KEY "$(openssl rand -hex 32)"
+      touch var/services/search-engine.env
+      set_value var/services/search-engine.env MEILI_MASTER_KEY "$(value "$file" SEARCH_ENGINE_KEY)"
+      chmod 600 var/services/search-engine.env ;;
+  esac
+  chmod 600 "$file"
+done
+
+# No database, only a broker user, for the events they send.
+for name in admin-mcp backup; do
+  file=var/services/$name.env
+  grep -q '^MESSAGE_BROKER_URL=' "$file" 2>/dev/null || bin/add-broker-user "$name" "$file"
+done
+
+echo "services' settings: $(ls var/services | tr '\n' ' ')"

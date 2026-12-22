@@ -8,7 +8,8 @@ How the production server is run. Design decisions are in [architecture.md](arch
   deployed commit checked out.
 - SSH only as `deploy`, with a key; root login and passwords are off. The `deploy` user is in
   the `docker` group and may use `sudo`.
-- Services live in `/opt/services/<name>/` (their `compose.yaml` and `.env`), one folder each;
+- The platform services run from there too. The apps still live in `/opt/services/<name>/` (their
+  `compose.yaml` and `.env`), one folder each;
   `/opt/services` belongs to `deploy` (created once: `sudo install -d -o deploy -g deploy
   /opt/services`).
 - `/opt/personal-hub/.env` holds the production settings and secrets. It names both Compose
@@ -35,18 +36,21 @@ cd /opt/personal-hub
 1. Merge to `main`. GitHub Actions builds `tkotosz/personal-hub-contract-tools` and
    `…-backup` and pushes them to Docker Hub tagged with the commit.
 2. `make deploy` on the development machine. It waits for those images, checks that every
-   platform service image pinned in `compose.yaml` (files, shares, notifier, search, journal, the admin app) is published,
+   version in `versions.env` is published (`bin/check-versions`),
    checks the commit out on the server, and runs `bin/server-update` there: sets `IMAGE_TAG`,
-   pulls, starts the database and the broker, gives the platform services their settings
-   (`bin/platform-services`: made once in `var/platform-services/<name>.env`, kept after),
+   pulls, starts the database and the broker, gives the services their settings
+   (`bin/services`: made once in `var/services/<name>.env`, kept after),
    runs `docker compose up -d --wait`, and restarts the containers whose configuration files
    (Dex, gateways, collector, broker) changed since the previous deploy, because Compose does
    not notice a changed file that a container mounts.
 
+One deploy runs at a time: `bin/server-update` and `bin/compose-schema` hold a lock
+(`bin/with-lock`, `var/deploy.lock`), and a second one waits for the first, up to 30 minutes.
+
 **A platform service's new version** (files, shares, notifier, the admin app): released in its own
 repository (bump `VERSION`, tag `v<VERSION>`, push: its image workflow publishes
-`tkotosz/personal-hub-<name>:<VERSION>`), then the pin in `compose.yaml` bumped (Dependabot
-opens that pull request), merged and deployed as above.
+`tkotosz/personal-hub-<name>:<VERSION>`), then its line in `versions.env` changed by pull
+request, merged and deployed as above.
 
 Every deploy ends with `bin/compose-schema`: the gateways' supergraphs are composed from the
 services running on the server and picked up within 10 seconds, and the services' MCP tool
@@ -163,8 +167,8 @@ docker compose exec database psql -U postgres -d <service>
 ## Backups
 
 Every night at 03:30 UTC the `backup` container (production only, `platform/backup/`)
-dumps every database on the database server, adds the settings files (`/opt/personal-hub/.env`
-and `/opt/services/*/`), packs them into one archive, encrypts it with
+dumps every database on the database server, adds the settings files (`/opt/personal-hub/.env`,
+`/opt/personal-hub/var/services/` and `/opt/services/*/`), packs them into one archive, encrypts it with
 [age](https://age-encryption.org) and uploads it to the R2 bucket `personal-hub-backups`
 as `personal-hub-<date and time>.tar.age`.
 
@@ -212,7 +216,11 @@ copy them over by hand.
 
 1. `bin/backup-fetch latest` on the development machine.
 2. Copy `settings/personal-hub.env` to the server as `/opt/personal-hub/.env` (mode 600),
-   and each `settings/services/<name>/` to `/opt/services/<name>/`.
+   `settings/services/` to `/opt/personal-hub/var/services/`, and each `settings/apps/<name>/` to
+   `/opt/services/<name>/`. (In backups made before 2026-12-23 the first is
+   `settings/platform-services/` and the second `settings/services/`.) Never start without
+   `var/services/`: the deploy would make new secrets, and with a new encryption key every stored
+   connection is lost.
 3. `make deploy`: the platform starts with empty volumes, created with the passwords from the
    restored `.env`.
 4. For each service: `bin/add-service <name> /opt/services/<name>/.env` on the server
@@ -287,7 +295,7 @@ ran it fails and the gateways stay on the live API.
 ## Services
 
 The platform services (files, shares, notifier, search, connections, journal, schemas, the admin app) are
-part of the platform's deploy, from their pinned images; their settings are in `/opt/personal-hub/var/platform-services/`
+part of the platform's deploy, from their published images (`versions.env`, `services/<name>.yaml`); their settings are in `/opt/personal-hub/var/services/`
 (backed up nightly with the rest). The notifier's file holds the platform's VAPID key pair: lost,
 every device has to allow notifications again. Search's index (the `search-cache` volume) is not
 backed up: emptied, it is rebuilt by search asking every service for its documents again (also by
@@ -337,8 +345,8 @@ and in Admin MCP's `Agent`, which says whose it is.
 
 Which tools it offers: those named in `platform/admin-mcp/tools` whose operations are in
 `var/admin-mcp/manifest.json` (`bin/compose-schema` prints `Left out <tool>` for one whose
-service is not composed). New or changed tools come with a new Admin MCP image: bump its pin in
-`compose.yaml`, name a new tool in `platform/admin-mcp/tools`, deploy. Its counters by tool and
+service is not composed). New or changed tools come with a new Admin MCP image: change
+`ADMIN_MCP_VERSION` in `versions.env`, name a new tool in `platform/admin-mcp/tools`, deploy. Its counters by tool and
 outcome are on its `/metrics` (scraped like the other services').
 
 Admin MCP's credential at gateway-admin's private entry is `ADMIN_MCP_SECRET` in the server's
@@ -356,7 +364,7 @@ grep 'Public MCP tools'`; they come from the services' public tool files
 (`var/mcp-tools/public/`).
 
 Cutting an agent off, from fastest to most thorough: remove the connector in its app (or block its
-tools there, in Claude's); take it out of admin-mcp's `MCP_CLIENTS` in `compose.yaml` and deploy (its
+tools there, in Claude's); take it out of admin-mcp's `MCP_CLIENTS` in `services/admin-mcp.yaml` and deploy (its
 tokens are refused at once); remove its client from Dex, for `chatgpt` and `gemini` by emptying its
 callbacks in `.env` (its refresh tokens stop working). All of them: `docker compose stop admin-mcp`.
 
@@ -403,14 +411,14 @@ Locally files keeps the bytes on a disk volume instead, and the Files screen say
 The shares service (its own repository, `personal-hub-shares`) serves public links to files at
 `https://share.<domain>/<token>`. The address needs a DNS record like the others (A and AAAA
 to the server, DNS only; the wildcard certificate covers it) and `SHARE_HOST=share.<domain>`
-in personal-hub's server `.env` (shares runs from the platform's `compose.yaml`).
+in personal-hub's server `.env` (shares runs from the platform's `services/shares.yaml`).
 
 - The owner makes links from an opened file on the Files screen ("Public link": 7 days, 30
   days or never) or through Claude (`shares_create`, which the Claude app asks about each
   time); services make them for files they may read. The Shares screen (`/shares`) lists every link with who made it, its
   expiry and views, and revokes it.
 - A leaked link: revoke it in the Shares screen; it answers 404 at once.
-- Every link at once: `docker compose stop shares` in `/opt/services/shares`.
+- Every link at once: `docker compose stop shares` in `/opt/personal-hub`.
 
 
 ## Notifications (notifier)
@@ -424,7 +432,7 @@ allowed notifications on its Notifications screen.
   not. `HELD` waits for the quiet hours to end (22:00–07:00 Budapest unless changed there).
 - A device that stopped getting them: turn notifications off and on again on it (a new
   subscription replaces the old one); a gone subscription (404, 410) is removed by itself.
-- The VAPID key pair is in `var/platform-services/notifier.env`; never make a new one by hand
+- The VAPID key pair is in `var/services/notifier.env`; never make a new one by hand
   (every device would have to allow notifications again).
 
 ## Activities
@@ -501,7 +509,7 @@ The platform's services that tell callers apart (files, shares) check tokens mad
   (after that deploy, `bin/service-token owner` prints the same `OWNER_TOKEN`).
 - **A service's token:** `bin/add-service` writes it; `bin/service-token <name>` prints it.
 - **A new secret** (if it leaked): a new `SERVICE_TOKEN_SECRET`, `OWNER_TOKEN` from
-  `bin/service-token owner`, `bin/platform-services` (files' and shares' tokens and secret),
+  `bin/service-token owner`, `bin/services` (the services' tokens and secret),
   `docker compose up -d`; then every app's `SERVICE_TOKEN` again with `bin/add-service`, and
   each app restarted.
 
