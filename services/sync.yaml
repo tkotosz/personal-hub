@@ -1,0 +1,153 @@
+# sync (repository personal-hub-sync): outside sources followed (feeds, IMDb,
+# MyAnimeList, Steam, nCore, YouTube and more): new items kept and announced.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=sync).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  sync-migrate:
+    profiles: [apps, sync]
+    image: tkotosz/personal-hub-sync:${SYNC_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/sync.env, required: false }]
+    environment: &sync-environment
+      APP_ENV: prod
+      SERVICE_NAME: sync
+      CONNECTIONS_URL: http://connections:8080
+      FILES_URL: http://files:8080
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: sync
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &sync-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of sync writes them to this volume, which lasts across deploys.
+      - sync-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  sync:
+    profiles: [apps, sync]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-sync:${SYNC_VERSION:?}
+    env_file: [{ path: var/services/sync.env, required: false }]
+    environment: *sync-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: sync
+      personal-hub.subgraph.admin: http://sync:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      # Its connections.yaml: the IMDb login, whose cookie connections keeps.
+      personal-hub.connections: "true"
+      personal-hub.metrics: "8080"
+      personal-hub.events.publishes: sync.item.received, sync.export.received, sync.source.failed, sync.source.recovered, sync.notification.requested
+      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb, youtube
+      personal-hub.description: "Outside sources followed (RSS and Atom feeds): new items kept and announced"
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: sync-traces
+    tmpfs: [/tmp]
+    volumes: *sync-volumes
+    depends_on:
+      sync-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker and fetches the sources due.
+  sync-worker:
+    profiles: [apps, sync]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-sync:${SYNC_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/sync.env, required: false }]
+    environment:
+      <<: *sync-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    # contract/labels.md
+    labels:
+      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb
+    tmpfs: [/tmp]
+    volumes: *sync-volumes
+    depends_on:
+      sync-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # The same worker, for one kind of source each, so that a slow one does not hold up the rest.
+  sync-discovery:
+    profiles: [apps, sync]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-sync:${SYNC_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/sync.env, required: false }]
+    environment:
+      <<: *sync-environment
+      DISCOVERY_WORKER: "1"
+    healthcheck: { disable: true }
+    # contract/labels.md
+    labels:
+      personal-hub.external: imdb
+    tmpfs: [/tmp]
+    volumes: *sync-volumes
+    depends_on:
+      sync-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  sync-tmdb:
+    profiles: [apps, sync]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-sync:${SYNC_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/sync.env, required: false }]
+    environment:
+      <<: *sync-environment
+      TMDB_WORKER: "1"
+    healthcheck: { disable: true }
+    # contract/labels.md
+    labels:
+      personal-hub.external: tmdb
+    tmpfs: [/tmp]
+    volumes: *sync-volumes
+    depends_on:
+      sync-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  sync-youtube:
+    profiles: [apps, sync]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-sync:${SYNC_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/sync.env, required: false }]
+    environment:
+      <<: *sync-environment
+      YOUTUBE_WORKER: "1"
+    healthcheck: { disable: true }
+    # contract/labels.md
+    labels:
+      personal-hub.external: youtube
+    tmpfs: [/tmp]
+    volumes: *sync-volumes
+    depends_on:
+      sync-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  sync-traces:
