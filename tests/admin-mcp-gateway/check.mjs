@@ -118,10 +118,16 @@ try {
   assert.equal((await post(privatePath, secrets[0], { ...input, variables: { value: 'x'.repeat(65_536) } })).status, 413);
   assert.deepEqual(await (await fetch(fixture + '/fixture/calls')).json(), before);
 
-  const readResponse = await post(privatePath, secrets[0], input, { 'x-correlation-id': 'read-test' });
+  const trace = '4bf92f3577b34da6a3ce929d0e0e4736';
+  const readResponse = await post(privatePath, secrets[0], input, {
+    'x-correlation-id': 'read-test',
+    traceparent: `00-${trace}-00f067aa0ba902b7-01`,
+  });
   assert.equal(readResponse.status, 200);
   assert.equal(readResponse.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await readResponse.json(), { data: { fixtureRead: 'sample:read-test' } });
+  const seen = await (await fetch(fixture + '/fixture/traceparent')).json();
+  assert.equal(seen.traceparent?.split('-')[1], trace, "the caller's trace goes on to the services");
   const writeResponse = await post(privatePath, secrets[1], { id: id(write), variables: { value: 'changed' } });
   assert.equal(writeResponse.status, 200);
   assert.deepEqual(await writeResponse.json(), { data: { fixtureWrite: 'changed:-' } });

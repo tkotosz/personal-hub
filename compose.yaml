@@ -726,7 +726,7 @@ services:
   # its content, for the admin app. It announces nothing. Who received an event comes from the list
   # of running services bin/compose-schema writes (var/catalog/services.json).
   journal-migrate:
-    image: tkotosz/personal-hub-journal:0.2.0
+    image: tkotosz/personal-hub-journal:0.2.1
     command: vendor/bin/turnout db:migrate
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: &journal-environment
@@ -753,7 +753,7 @@ services:
 
   journal:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.2.0
+    image: tkotosz/personal-hub-journal:0.2.1
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment: *journal-environment
     tmpfs: [/tmp]
@@ -773,7 +773,7 @@ services:
   # Records the events waiting on its queue; once a day, removes those older than 30 days.
   journal-worker:
     restart: unless-stopped
-    image: tkotosz/personal-hub-journal:0.2.0
+    image: tkotosz/personal-hub-journal:0.2.1
     command: vendor/bin/turnout worker:run
     env_file: [{ path: var/platform-services/journal.env, required: false }]
     environment:

@@ -10,13 +10,14 @@ The private entry is `POST /internal/admin-mcp/graphql` inside gateway-admin. Tr
 admin GraphQL route matches `/graphql` exactly. The private entry invokes a separate Hive
 runtime in the same process, using the same composed admin supergraph as the browser.
 It constructs GraphQL requests solely from the operations in its startup manifest. Subgraphs
-receive the platform's owner token and the correlation ID. Tokens and GraphQL data stay out
-of routine gateway logs.
+receive the platform's owner token, the correlation ID and the caller's trace (`traceparent`),
+so the requests of one tool call and the events they cause are one chain in the journal.
+Tokens and GraphQL data stay out of routine gateway logs.
 
 ## Wire contract
 
 Send `Authorization: Bearer <service credential>`, `Content-Type: application/json`
-and optionally `X-Correlation-Id`. The JSON object contains `id` and optional object-valued
+and optionally `X-Correlation-Id` and `traceparent`. The JSON object contains `id` and optional object-valued
 `variables`. An ID is `sha256:` followed by the lowercase SHA-256 hex of the exact UTF-8
 GraphQL document. Each document has one named query or mutation and any accompanying
 fragments. Successful dispatch returns a GraphQL response. The entry returns 401 for a

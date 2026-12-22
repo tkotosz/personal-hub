@@ -22,6 +22,7 @@ function token(claims) {
 }
 
 let calls = 0;
+let traceparent = null;
 createServer(async (request, response) => {
   function json(status, value) {
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(value));
@@ -40,8 +41,11 @@ createServer(async (request, response) => {
       });
     case '/fixture/calls':
       return json(200, { calls });
+    case '/fixture/traceparent':
+      return json(200, { traceparent });
     case '/graphql/admin': {
       calls += 1;
+      traceparent = request.headers.traceparent ?? null;
       if (request.headers.authorization !== `Bearer ${process.env.OWNER_TOKEN}`) {
         return json(401, { errors: [{ message: 'Fixture did not get its expected credential' }] });
       }
