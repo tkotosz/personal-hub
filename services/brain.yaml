@@ -1,0 +1,118 @@
+# brain (repository personal-hub-brain): the owner's memories and the agents', linked,
+# with their history.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=brain).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  brain-migrate:
+    profiles: [apps, brain]
+    image: tkotosz/personal-hub-brain:${BRAIN_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/brain.env, required: false }]
+    environment: &brain-environment
+      APP_ENV: prod
+      SERVICE_NAME: brain
+      # The app and the worker ask the embedder (below) for the meaning of texts.
+      EMBEDDER_URL: http://brain-embedder:8090
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: brain
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &brain-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of brain writes them to this volume, which lasts across deploys.
+      - brain-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  brain:
+    profiles: [apps, brain]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-brain:${BRAIN_VERSION:?}
+    env_file: [{ path: var/services/brain.env, required: false }]
+    environment: *brain-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: brain
+      personal-hub.subgraph.admin: http://brain:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      personal-hub.events.publishes: brain.memory.created,brain.memory.changed,brain.memory.deleted,brain.memory.restored,brain.memory.merged,brain.searchDocument.updated,brain.searchDocument.deleted,brain.searchReindex.completed,brain.proposal.received
+      personal-hub.events.consumes: search.reindex.requested,brain.proposal.received
+      personal-hub.description: The owner's memories and the agents', linked, with their history
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: brain-traces
+    tmpfs: [/tmp]
+    volumes: *brain-volumes
+    depends_on:
+      brain-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker, consumes the events it listens to, runs scheduled jobs.
+  brain-worker:
+    profiles: [apps, brain]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-brain:${BRAIN_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/brain.env, required: false }]
+    environment:
+      <<: *brain-environment
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: *brain-volumes
+    depends_on:
+      brain-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # The embedder: multilingual-e5-base loaded once (its files are in the image), texts in, vectors
+  # out, for the brain alone. No labels that publish it, no proxy, no published port. Two cores (as
+  # measured); a deploy's SIGTERM stops it between two texts.
+  brain-embedder:
+    profiles: [apps, brain]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-brain:${BRAIN_VERSION:?}
+    command: vendor/bin/turnout embedder:serve
+    env_file: [{ path: var/services/brain.env, required: false }]
+    environment:
+      <<: *brain-environment
+      EMBEDDER_THREADS: "2"
+      # A long-running worker exports each span as it ends (batches would wait for the next one).
+      OTEL_PHP_TRACES_PROCESSOR: simple
+    cpus: 2
+    mem_limit: 1536m
+    stop_grace_period: 30s
+    healthcheck:
+      <<: *health
+      # The image's own check asks the app's port; the embedder answers on its own.
+      test: wget -q -O /dev/null http://127.0.0.1:8090/health
+    # contract/labels.md
+    labels:
+      personal-hub.description: The brain's model, loaded once, turning texts into vectors of meaning
+    tmpfs: [/tmp]
+    volumes: *brain-volumes
+    logging: *logging
+
+volumes:
+  brain-traces:
