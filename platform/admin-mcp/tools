@@ -10,6 +10,8 @@ get_spending
 get_agenda
 set_reminder
 snooze_reminder
+update_reminder
+cancel_reminder
 complete_reminder
 search_memories
 list_memories
