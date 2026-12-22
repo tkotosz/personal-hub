@@ -319,7 +319,7 @@ services:
     logging: *logging
 
   # One-off: schema composition and contract verification, run by bin/compose-schema and
-  # bin/schema-check (which mount var/ and list the running services). It asks the schema registry
+  # bin/check-deploy (which mount var/ and list the running services). It asks the schema registry
   # as the owner.
   contract-tools:
     build: contract/tools

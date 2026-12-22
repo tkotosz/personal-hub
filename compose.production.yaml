@@ -150,8 +150,6 @@ services:
       - ./.env:/settings/personal-hub.env:ro
       # The services' settings (bin/services): their database passwords and secrets.
       - ./var/services:/settings/services:ro
-      # The apps that still have a folder of their own.
-      - /opt/services:/settings/apps:ro
     depends_on:
       database: { condition: service_healthy }
     labels:

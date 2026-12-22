@@ -210,7 +210,7 @@ if (command === 'diagram') {
   for (const problem of catalog.problems) console.error(`connections: ${problem}`);
   console.log(`connections: ${Object.keys(catalog.providers).join(', ') || '(no providers)'}; needs of ${Object.keys(catalog.needs).join(', ') || '(none)'}`);
 } else if (command === 'check') {
-  // Before a deploy (bin/check-deploy, bin/schema-check): the new subgraphs of the services that
+  // Before a deploy (bin/check-deploy): the new subgraphs of the services that
   // change, composed with the live ones of the others (from the registry), and checked with the tool
   // files collected from the running services (theirs replaced by their new ones) and the registered
   // operations. All at once: a change that spans two services is judged as a whole. Nothing is written

@@ -14,13 +14,6 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# The folder's name until 2026-12. The link stays while an older commit may still be run: finding no
-# settings, it would make new ones, and with a new encryption key every stored connection is lost.
-if [ -d var/platform-services ] && [ ! -L var/platform-services ]; then
-  if [ -e var/services ]; then echo "Both var/platform-services and var/services exist: keep the one in use, remove the other." >&2; exit 1; fi
-  mv var/platform-services var/services
-  ln -s services var/platform-services
-fi
 mkdir -p var/services
 
 set_value() { # <file> <name> <value>: replace the line, or add it

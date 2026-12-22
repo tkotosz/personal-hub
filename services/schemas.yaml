@@ -1,6 +1,6 @@
 # schemas (repository personal-hub-schemas): the schema registry. bin/compose-schema has it check
 # every composition before anything is written (breaking changes, known operations broken) and
-# publish what passes; bin/schema-check asks it before a service is deployed. Its HTTP API takes
+# publish what passes; bin/check-deploy asks it before a deploy. Its HTTP API takes
 # the owner's token only; its admin subgraph is the history, read only. No events, no worker.
 
 # x-logging and x-health: as in compose.yaml.

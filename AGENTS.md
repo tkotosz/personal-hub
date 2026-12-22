@@ -24,9 +24,6 @@ design decisions. If a change deviates from it, update it in the same change.
   APIs' next version; in production it refuses breaking changes (then nothing is written).
   `bin/compose-schema --accept-breaking` publishes them on purpose, `--without-registry` composes
   without asking it (docs/architecture.md, section 6).
-- `bin/schema-check <service> < files.tar` — check a service's new `schema/` and `mcp-tools/`
-  files against the live APIs before it is deployed, without publishing (`git archive <commit>
-  schema mcp-tools | ssh <server> /opt/personal-hub/bin/schema-check <service>`).
 - `bin/check-composition` — whether Compose accepts the composition, locally and in production, and every
   service is included and has a version; starts nothing (a pull request's check, with
   `bin/check-versions < versions.env`).
@@ -66,8 +63,7 @@ server: `admin.localhost/mcp`).
   settings and labels in `services/<name>.yaml`, the secrets in `var/services/<name>.env`.
 - Apps (`tkotosz/personal-hub-hello` is the template) differ only by their profile, `apps`
   (docs/architecture.md, sections 1 and 8). Their screens are in the admin
-  app's repository, their MCP tools in their own. The ones without a `services/<name>.yaml` still deploy
-  themselves from `/opt/services/<name>` and move here one at a time.
+  app's repository, their MCP tools in their own.
 - `compose.yaml` names containers after their job, not the tool. Profiles: `local` (local
   stand-ins for external services), `tools` (one-off containers), `apps` and each app's name.
 
