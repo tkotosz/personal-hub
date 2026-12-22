@@ -223,7 +223,7 @@ authorization specification:
    (`/.well-known/oauth-protected-resource/mcp`) names Dex as the authorization server; the
    client reads Dex's OpenID discovery document.
 2. The client logs in through Dex as its agent's public client, `claude`, `chatgpt` or `gemini` (no
-   secret, PKCE; one client for all of an agent's programs), asking for
+   secret, PKCE; an agent's other programs come through the same login), asking for
    `offline_access`; Dex shows its "Grant access" screen once per connection, as MCP clients
    ask with `prompt=consent`. Dex has no dynamic client registration, so the connector is set
    up with the client id.

@@ -290,8 +290,8 @@ includes `bin/diagram`).
 
 Claude, ChatGPT and Gemini reach the private data through Admin MCP (admin-mcp) at
 `https://admin.<domain>/mcp`, beside the admin app's `/graphql` (architecture, section 5). Each
-logs in as its own client in Dex (`claude`, `chatgpt`, `gemini`), without a secret, and all the
-programs of an agent use the same one.
+logs in as its own client in Dex (`claude`, `chatgpt`, `gemini`), without a secret. An agent's other
+programs come through that login (Claude Code, Codex).
 
 **Claude**, once per Claude account: in the Claude app, Settings → Connectors → Add custom
 connector. URL `https://admin.<domain>/mcp`; under Advanced settings, OAuth Client ID `claude`
@@ -299,22 +299,22 @@ and no secret. Then Connect: Google login, then Dex's "Grant access". The connec
 the Claude apps and in Claude Code logged in with the same account. Each tool can then be set
 to always allowed, needs approval, or blocked.
 
-**ChatGPT and Gemini** need the callback of each of their programs in the server's `.env`, separated
-by commas; `docker compose up -d identity` then takes a change over. Dex compares them exactly.
+**ChatGPT and Gemini** need their callback in the server's `.env`; `docker compose up -d identity`
+then takes a change over. Dex compares it exactly.
 
-- Codex (ChatGPT's command line): `codex mcp add personal-hub --url https://admin.<domain>/mcp
-  --oauth-client-id chatgpt` prints `http://127.0.0.1/callback/<id>`; the `<id>` depends only on the
-  server's address. In `~/.codex/config.toml`, `callback_port = 33419` under
-  `[mcp_servers.personal-hub.oauth]` fixes the port, so the callback to add to `CHATGPT_CALLBACKS`
-  is `http://127.0.0.1:33419/callback/<id>`. Then `codex mcp login personal-hub`.
-- The ChatGPT app: the form for a custom MCP server shows the callback
+- ChatGPT: the app's form for a custom MCP server shows the callback
   (`https://chatgpt.com/connector/oauth/<id>`) and may make a new one each time it is opened. Leave
-  the form open, add the callback to `CHATGPT_CALLBACKS`, then finish it: authentication OAuth, client
-  ID `chatgpt`, no secret, token endpoint authentication `none`.
-- Antigravity (Gemini's command line): `https://antigravity.google/oauth-callback` in
-  `GEMINI_CALLBACKS`; in `~/.gemini/config/mcp_config.json` the server's `serverUrl` and
-  `oauth.clientId` `gemini`. Log in with `/mcp`.
-- The Gemini app: the same with the callback it shows, once it offers custom MCP servers.
+  the form open, set the callback as `CHATGPT_CALLBACKS`, then finish it: authentication OAuth, client
+  ID `chatgpt`, no secret, token endpoint authentication `none`. Codex, logged in with the same ChatGPT
+  account, then has the server too, as a plugin: don't add it there with `codex mcp add`.
+- Gemini: Antigravity's callback `https://antigravity.google/oauth-callback` as `GEMINI_CALLBACKS`; in
+  `~/.gemini/config/mcp_config.json` the server's `serverUrl` and `oauth.clientId` `gemini`. Log in
+  with `/mcp`.
+
+**One login per client:** Dex keeps one login (refresh token) per client and user, and a new one ends the
+one before it. So only one program can log in as an agent, on one computer. A second one that has to log
+in by itself, as the Gemini app may once it offers custom MCP servers, needs a client of its own here
+and in Admin MCP's `Agent`, which says whose it is.
 
 Which tools it offers: those named in `platform/admin-mcp/tools` whose operations are in
 `var/admin-mcp/manifest.json` (`bin/compose-schema` prints `Left out <tool>` for one whose
