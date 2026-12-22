@@ -1,6 +1,6 @@
 # Production, on top of compose.yaml:
 #   docker compose -f compose.yaml -f compose.production.yaml …
-# Images are pulled (tagged with the commit, IMAGE_TAG in .env), never built here.
+# Images are pulled (tagged with the commit, IMAGE_TAG in .env; the database with its version), never built here.
 # `!override` replaces a list from compose.yaml instead of adding to it; `!reset` empties it.
 
 services:

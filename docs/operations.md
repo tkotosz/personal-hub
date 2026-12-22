@@ -97,9 +97,10 @@ replayed on. Run ids start with the time of the run, so they sort by time.
   on only through Support. The span query to use once it is on, tested on the local Grafana:
   `{ status = error && (span.turnout.run_id != nil || span.turnout.kind != nil) } |
   count_over_time() by (resource.service.name)`, as an instant query with a threshold above 0.
-- **A database restart:** a deploy can recreate the database (its image rebuilt on a new
-  commit, or the outside image under it rebuilt under the same tag). The workers that run use cases on a timer (automations, notifier) ask the database
-  before each round and skip the round with a warning, `Database unreachable, round skipped`,
+- **A database restart:** a deploy recreates the database only when its image changed
+  (`infra/database`, or the outside image under it rebuilt under the same tag): it runs from the
+  fixed tag `tkotosz/personal-hub-database:18`, and an unchanged build keeps the same digest. The
+  workers that run use cases on a timer (automations, notifier) ask the database before each round and skip the round with a warning, `Database unreachable, round skipped`,
   while it does not answer, so a restart keeps no failed run and pages nothing; after five such
   rounds a worker starts again with a new connection. A database down for longer pages as
   "Container not answering": each service's `/metrics` reads it.
