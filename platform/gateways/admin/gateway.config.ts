@@ -147,7 +147,14 @@ function adminMcpEntry(): GatewayPlugin[] {
     graphqlEndpoint: '/graphql',
     disableIntrospection: true,
     // Admin MCP is Claude's door.
-    propagateHeaders: ownerHeaders('claude'),
+    propagateHeaders: {
+      fromClientToSubgraphs: (payload) => ({
+        ...ownerHeaders('claude').fromClientToSubgraphs(payload),
+        // The tool call's trace, so all its requests and the events they cause are one chain.
+        // This runtime has no tracing of its own that would pass it on.
+        traceparent: payload.request.headers.get('traceparent'),
+      }),
+    },
   });
   return [{
     async onRequest({ url, request, endResponse, fetchAPI }) {
@@ -189,8 +196,10 @@ function adminMcpEntry(): GatewayPlugin[] {
       if (operation === undefined) return reject(404, 'Unknown operation');
 
       const headers = new fetchAPI.Headers({ 'content-type': 'application/json', accept: 'application/json' });
-      const correlationId = request.headers.get('x-correlation-id');
-      if (correlationId !== null) headers.set('x-correlation-id', correlationId);
+      for (const name of ['x-correlation-id', 'traceparent']) {
+        const value = request.headers.get(name);
+        if (value !== null) headers.set(name, value);
+      }
       const response = await internal.fetch('http://admin-mcp-internal/graphql', {
         method: 'POST',
         headers,

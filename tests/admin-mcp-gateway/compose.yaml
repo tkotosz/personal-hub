@@ -19,7 +19,8 @@ services:
       - "127.0.0.1::8080"
   gateway:
     image: ghcr.io/graphql-hive/gateway:3.0.2
-    command: supergraph --disable-websockets
+    # tracing on, as in the platform: it must not replace the trace the caller sent
+    command: supergraph --disable-websockets --opentelemetry http://fixture:8080/v1/traces
     environment:
       IDENTITY_ISSUER: http://fixture:8080/dex
       IDENTITY_JWKS_URL: http://fixture:8080/dex/keys
