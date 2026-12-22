@@ -1,0 +1,98 @@
+# automations (repository personal-hub-automations): rules that react to the hub's events and
+# call the services' tools, with the owner's token (docs/architecture.md, section 5).
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=automations).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
+  automations-migrate:
+    profiles: [apps, automations]
+    image: tkotosz/personal-hub-automations:${AUTOMATIONS_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/automations.env, required: false }]
+    environment: &automations-environment
+      APP_ENV: prod
+      SERVICE_NAME: automations
+      # Schedules are in the owner's time zone.
+      AUTOMATIONS_TIME_ZONE: Europe/Budapest
+      AUTOMATIONS_RUN_DAYS: "7"
+      AUTOMATIONS_CATALOG: /catalog
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: automations
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: [automations-traces:/app/var/traces]
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  automations:
+    profiles: [apps, automations]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-automations:${AUTOMATIONS_VERSION:?}
+    env_file: [{ path: var/services/automations.env, required: false }]
+    environment: *automations-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: automations
+      personal-hub.subgraph.admin: http://automations:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      personal-hub.metrics: "8080"
+      # Every event type: any can start a rule or end a wait.
+      personal-hub.events.publishes: automations.notification.requested, automations.run.finished, automations.reminder.changed, automations.notification.withdrawn
+      personal-hub.events.consumes: "*.*.*"
+      personal-hub.description: "Rules that react to the hub's events and call the services' tools"
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: automations-traces
+    tmpfs: [/tmp]
+    volumes: &automations-volumes
+      # The services that run, the events they publish and their tool files (bin/compose-schema writes them).
+      - ./var/catalog:/catalog:ro
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of automations writes them to this volume, which lasts across deploys.
+      - automations-traces:/app/var/traces
+    depends_on:
+      automations-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Takes the events (rules started, waits ended), runs the runs' steps, starts the scheduled
+  # rules, sends the outbox to the broker.
+  automations-worker:
+    profiles: [apps, automations]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-automations:${AUTOMATIONS_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/automations.env, required: false }]
+    environment:
+      <<: *automations-environment
+      # Spans go out in batches: each SQL call is a span, and one HTTP request per span took most of
+      # the worker's CPU. A batch is sent by the first span that ends 5 seconds or more after its
+      # first one; the rounds every 2 seconds make spans, so none waits long.
+      OTEL_PHP_TRACES_PROCESSOR: batch
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: *automations-volumes
+    depends_on:
+      automations-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  automations-traces:

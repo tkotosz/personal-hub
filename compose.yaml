@@ -11,6 +11,7 @@ include:
       - services/activities.yaml
       - services/admin.yaml
       - services/admin-mcp.yaml
+      - services/automations.yaml
       - services/bills.yaml
       - services/connections.yaml
       - services/files.yaml
