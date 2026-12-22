@@ -22,6 +22,9 @@ filter_rules
 add_filter_rule
 remove_filter_rule
 dry_run_proposal
+add_coupon
+list_coupons
+use_coupon
 get_billing_month
 list_bills
 get_bill
