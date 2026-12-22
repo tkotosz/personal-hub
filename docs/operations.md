@@ -511,8 +511,8 @@ screen (`/videos`) starts renders and follows them, plays, downloads, shares, de
 restores videos; Claude has the same through the `wornways_*` tools (sharing through
 `shares_create`).
 
-- **CPU:** a render draws on several cores; `wornways-worker` may use `WORNWAYS_RENDER_CPUS`
-  (default 4) of the server's 6. A 40 s recap takes about a minute on 6 cores of the
+- **CPU:** a render draws on several cores; `wornways-worker` may use 2 of the
+  server's 6 (`cpus` in `compose.production.yaml`; elsewhere 4). A 40 s recap takes about a minute on 6 cores of the
   development machine; on 1 core, two and a half (the server's own timing is still to measure).
 - **The cache volume** (`wornways-cache`: the library, map tiles, the render in progress) may be
   emptied at any time: the library is imported again from files on the next sync.
