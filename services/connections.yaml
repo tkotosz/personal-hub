@@ -79,8 +79,9 @@ services:
     env_file: [{ path: var/services/connections.env, required: false }]
     environment:
       <<: *connections-environment
-      # A long-running worker exports each span as it ends (batches would wait for the next one).
-      OTEL_PHP_TRACES_PROCESSOR: simple
+      # Spans go out in batches, not each as an HTTP request of its own (each SQL call is a span).
+      # A batch waits for a later span to end: the worker's rounds make some every 2 seconds.
+      OTEL_PHP_TRACES_PROCESSOR: batch
     tmpfs: [/tmp]
     volumes: [connections-traces:/app/var/traces]
     healthcheck: { disable: true }
