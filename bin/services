@@ -84,7 +84,7 @@ for name in $(grep -l '^ *profiles: \[apps, ' services/*.yaml | sed 's|.*/||; s|
     brain)
       # Only the superuser can make them; they stay once made.
       bin/add-extensions "$name" unaccent pg_trgm postgis vector ;;
-    activities | hello)
+    activities)
       # Symfony's messenger reads the broker as a DSN naming the events exchange.
       set_value "$file" MESSAGE_BROKER_DSN "$(value "$file" MESSAGE_BROKER_URL)/events"
       add_once "$file" APP_SECRET "$(openssl rand -hex 24)" ;;

@@ -230,16 +230,16 @@ as `personal-hub-<date and time>.tar.age`.
 
 ### Restoring
 
-**One database, onto the running server** (data lost or damaged), for example hello's:
+**One database, onto the running server** (data lost or damaged), for example activities':
 
 ```sh
 bin/backup-fetch latest                       # on the development machine
-scp -i ~/.ssh/personal-hub-deploy var/backups/<name>/hello.dump deploy@<server>:/tmp/
+scp -i ~/.ssh/personal-hub-deploy var/backups/<name>/activities.dump deploy@<server>:/tmp/
 # on the server, in /opt/personal-hub: stop the service, replace the database's contents, start it
-docker compose stop hello hello-worker
-docker compose cp /tmp/hello.dump database:/tmp/hello.dump
-docker compose exec database pg_restore -U postgres --clean --if-exists --no-owner --role=hello -d hello /tmp/hello.dump
-docker compose start hello hello-worker
+docker compose stop activities activities-worker
+docker compose cp /tmp/activities.dump database:/tmp/activities.dump
+docker compose exec database pg_restore -U postgres --clean --if-exists --no-owner --role=activities -d activities /tmp/activities.dump
+docker compose start activities activities-worker
 ```
 
 A database with extensions (the brain's: `unaccent`, `pg_trgm`, `postgis`, `vector`) gets them

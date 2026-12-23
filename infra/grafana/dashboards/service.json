@@ -32,8 +32,8 @@
         },
         "definition": "label_values({__name__=~\".+_http_requests_total\"}, service_name)",
         "current": {
-          "text": "hello",
-          "value": "hello"
+          "text": "activities",
+          "value": "activities"
         }
       }
     ]
@@ -261,7 +261,7 @@
     {
       "type": "timeseries",
       "title": "Domain gauges",
-      "description": "The service's own counts (for example greetings).",
+      "description": "The service's own counts (for example activities).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
