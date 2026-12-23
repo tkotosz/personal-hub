@@ -60,3 +60,13 @@ move_file
 attach_file
 find_media
 save_media
+list_rules
+get_rule
+get_rule_run
+list_rule_parts
+try_rule
+save_rule
+switch_rule
+browse_files
+list_source_items
+get_hub_status
