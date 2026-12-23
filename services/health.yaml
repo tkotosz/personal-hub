@@ -1,5 +1,5 @@
-# health (repository personal-hub-health): the owner's weight and body composition, every weigh-in
-# followed from Garmin.
+# health (repository personal-hub-health): the owner's weight and body composition, sleep and heart
+# rate, followed from Garmin.
 # An app: it runs where the profile `apps` is on (production), or its own (make up service=health).
 
 # x-logging and x-health: as in compose.yaml.
@@ -60,10 +60,11 @@ services:
       # Its connections.yaml: the Garmin key, which activities uses too.
       personal-hub.connections: "true"
       personal-hub.metrics: "8080"
-      # What became of a weigh-in, and a notification when the owner must act; it consumes nothing.
-      personal-hub.events.publishes: health.weight.recorded, health.weight.changed, health.weight.removed, health.notification.requested
+      # What became of a weigh-in, a new night, and a notification when the owner must act; it
+      # consumes nothing.
+      personal-hub.events.publishes: health.weight.recorded, health.weight.changed, health.weight.removed, health.night.recorded, health.notification.requested
       personal-hub.external: garmin
-      personal-hub.description: The owner's weight and body composition, from Garmin
+      personal-hub.description: The owner's weight, sleep and heart rate, from Garmin
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: health-traces
     tmpfs: [/tmp]
