@@ -1,0 +1,98 @@
+# health (repository personal-hub-health): the owner's weight and body composition, every weigh-in
+# followed from Garmin.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=health).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  # Runs the migrations, then exits; the service starts after it.
+  health-migrate:
+    profiles: [apps, health]
+    image: tkotosz/personal-hub-health:${HEALTH_VERSION:?}
+    command: vendor/bin/turnout db:migrate
+    env_file: [{ path: var/services/health.env, required: false }]
+    environment: &health-environment
+      APP_ENV: prod
+      SERVICE_NAME: health
+      CONNECTIONS_URL: http://connections:8080
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: health
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+      # Health checks and scrapes are not traced: every few seconds, they were half of all spans.
+      OTEL_PHP_EXCLUDED_URLS: "^/health,^/metrics"
+    healthcheck: { disable: true }
+    tmpfs: [/tmp]
+    volumes: &health-volumes
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"): every
+      # container of health writes them to this volume, which lasts across deploys.
+      - health-traces:/app/var/traces
+    depends_on:
+      database: { condition: service_healthy }
+      message-broker: { condition: service_healthy }
+    logging: *logging
+
+  health:
+    profiles: [apps, health]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-health:${HEALTH_VERSION:?}
+    env_file: [{ path: var/services/health.env, required: false }]
+    environment: *health-environment
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: health
+      personal-hub.subgraph.admin: http://health:8080/graphql/admin
+      personal-hub.mcp-tools: admin
+      # Its connections.yaml: the Garmin key, which activities uses too.
+      personal-hub.connections: "true"
+      personal-hub.metrics: "8080"
+      # What became of a weigh-in, and a notification when the owner must act; it consumes nothing.
+      personal-hub.events.publishes: health.weight.recorded, health.weight.changed, health.weight.removed, health.notification.requested
+      personal-hub.external: garmin
+      personal-hub.description: The owner's weight and body composition, from Garmin
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: health-traces
+    tmpfs: [/tmp]
+    volumes: *health-volumes
+    depends_on:
+      health-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Sends outbox events to the broker and follows Garmin. One only: nothing locks a sync.
+  health-worker:
+    profiles: [apps, health]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-health:${HEALTH_VERSION:?}
+    command: vendor/bin/turnout worker:run
+    env_file: [{ path: var/services/health.env, required: false }]
+    environment:
+      <<: *health-environment
+      # Spans go out in batches, not each as an HTTP request of its own (each SQL call is a span).
+      # A batch waits for a later span to end: the worker's rounds make some every 2 seconds.
+      OTEL_PHP_TRACES_PROCESSOR: batch
+    healthcheck: { disable: true }
+    # contract/labels.md
+    labels:
+      personal-hub.external: garmin
+    tmpfs: [/tmp]
+    volumes: *health-volumes
+    depends_on:
+      health-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+volumes:
+  health-traces:

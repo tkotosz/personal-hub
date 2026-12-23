@@ -142,7 +142,7 @@ must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for th
 ## Failed runs
 
 The services built with Turnout (the platform services connections, journal, notifier and search; the
-apps automations, bills, inventory, mail, media, photos and preferences) keep every run where a
+apps automations, bills, health, inventory, mail, media, photos and preferences) keep every run where a
 step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
 volume `<service>-traces`, mounted on all of its containers (listed in the label
 `personal-hub.writable-volumes`). The volume lasts across deploys and is not backed up; a service
@@ -502,6 +502,18 @@ Connections screen (`/connections`, the connections service), granted to activit
   `https://admin.<domain>/connections/callback`) is entered on the Connections screen, connected
   there and granted to activities. A failing connection alerts ("Connection failing") and
   notifies.
+
+## Weight
+
+The health service (its own repository, `personal-hub-health`; its README has the details) keeps the
+owner's weigh-ins from Garmin: the whole history once, then the last 30 days every hour. The admin
+app's Weight screen (`/weight`) shows them and starts a sync; Claude reads them with `get_weight`.
+
+- **The Garmin key** is the one activities uses, on the Connections screen: grant it to health there.
+  Without the grant, or with a key Garmin refuses, the owner gets one notification and the Weight
+  screen says what to do.
+- **A weigh-in corrected or deleted in Garmin after more than 30 days** is found only by reading the
+  whole history: the tool `health_sync` with `wholeHistory`.
 
 ## Wornways videos
 
