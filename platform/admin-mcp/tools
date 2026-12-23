@@ -55,6 +55,12 @@ get_photo
 get_weight
 get_sleep_and_heart
 get_weather
+get_food_days
+find_foods
+save_food
+save_usual_meal
+save_meal
+remove_meal
 get_upload_url
 move_file
 attach_file
