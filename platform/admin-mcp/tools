@@ -54,6 +54,7 @@ find_photos
 get_photo
 get_weight
 get_sleep_and_heart
+get_weather
 get_upload_url
 move_file
 attach_file

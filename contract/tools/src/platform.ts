@@ -57,6 +57,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   myanimelist: 'MyAnimeList',
   mangaupdates: 'MangaUpdates',
   teletal: 'Teletál',
+  'open-meteo': 'Open-Meteo',
   steam: 'Steam',
   ncore: 'nCore',
 };
