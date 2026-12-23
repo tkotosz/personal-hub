@@ -43,6 +43,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   garmin: 'Garmin Connect',
   strava: 'Strava',
   'ride-with-gps': 'Ride with GPS',
+  openstreetmap: 'OpenStreetMap',
   'cloudflare-r2': 'Cloudflare R2',
   'grafana-cloud': 'Grafana Cloud',
   'web-push': 'Browser push services',
