@@ -69,6 +69,7 @@ Google Drive) does not name it. Ids in use:
 | `imdb` | IMDb (the owner's ratings and watchlist, through its website's API) |
 | `myanimelist` | MyAnimeList (the owner's public anime and manga lists, through its API) |
 | `mangaupdates` | MangaUpdates (new chapters of the manga the owner reads, through its public API) |
+| `teletal` | Teletál (its weekly menus and dish pages, public) |
 | `steam` | Steam (the owner's games, through its Web API) |
 | `ncore` | nCore (latest uploads through RSS) |
 

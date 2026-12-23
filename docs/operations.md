@@ -142,7 +142,7 @@ must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for th
 ## Failed runs
 
 The services built with Turnout (the platform services connections, journal, notifier and search; the
-apps automations, bills, health, inventory, mail, media, photos and preferences) keep every run where a
+apps automations, bills, food, health, inventory, mail, media, photos and preferences) keep every run where a
 step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
 volume `<service>-traces`, mounted on all of its containers (listed in the label
 `personal-hub.writable-volumes`). The volume lasts across deploys and is not backed up; a service
@@ -517,6 +517,20 @@ history of each once, then the last 30 days every hour. The admin app's Health s
 - **Something corrected or deleted in Garmin after more than 30 days** is not found by the hourly
   sync. Reading the whole history (the tool `health_sync` with `wholeHistory`) finds what was
   corrected, and a weigh-in that was deleted.
+
+## Food: the lunches from Teletál
+
+The food service (its own repository, `personal-hub-food`; its README has the details) keeps the
+lunches ordered from Teletál with their calories, nutrition, ingredients and allergens, for good, and
+Teletál's menus of this week and the next four.
+
+- **An order** comes from the mail in which Teletál confirms it: a rule in automations hands its text
+  to `food_record_order`. A mail that is not understood in full is not kept, and the owner gets a
+  notification; handing the same text over again, after a fix, is safe (an order is kept once).
+- **The dishes** ordered are looked up one in 15 seconds at most. `food_dishes_to_look_up` in its
+  metrics counts those still waiting; a few that Teletál has no page for wait a day at a time.
+- **The menus** are read once a day. `food_menus_failing` says whether the last look failed; after a day
+  the owner is told.
 
 ## Wornways videos
 
