@@ -25,6 +25,8 @@ services:
       FILES_DATA_DIR: /data/files
       # The public base of one-use upload URLs into inbox/ (contract/files.md, "Uploads").
       FILES_UPLOAD_URL: https://${API_HOST}/uploads
+      # Not findable: recordings, which search finds as their activity, and exports in parts.
+      FILES_SEARCH_LEAVE_OUT: "*.fit,*.gpx,*.tcx,*.fit.gz,*.gpx.gz,*.tcx.gz,takeout-*"
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: files
       OTEL_TRACES_EXPORTER: otlp
