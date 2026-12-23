@@ -29,6 +29,7 @@ include:
       - services/search.yaml
       - services/shares.yaml
       - services/sync.yaml
+      - services/weather.yaml
       - services/wornways.yaml
     project_directory: .
     env_file: [.env, versions.env]
