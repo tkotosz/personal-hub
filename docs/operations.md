@@ -497,6 +497,11 @@ Connections screen (`/connections`, the connections service), granted to activit
   never uploaded, such as ones without a GPS track. "Activities missing a link" alerts when the
   count rises above the last day's lowest: Garmin stopped uploading there, or the links job keeps
   failing (the worker's log says why).
+- **Summits:** the peaks of OpenStreetMap for the countries of `PEAK_COUNTRIES` (ISO codes such as
+  `HU,AT`, in `var/services/activities.env` on the server; without it there are no summits), each
+  country read again after 30 days. To add a country, add it there and recreate `activities` and
+  `activities-worker`; within an hour or two its peaks and the summits of all activities are there. The
+  public Overpass server is often busy: the worker's log says so and the next hour tries again.
 - **Strava** and **Ride with GPS:** each app's client (Strava: the Wornways app, callback domain
   `tkotosz.dev`; Ride with GPS: the hub's API client, redirect URI
   `https://admin.<domain>/connections/callback`) is entered on the Connections screen, connected
