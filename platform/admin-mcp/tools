@@ -67,6 +67,9 @@ list_rule_parts
 try_rule
 save_rule
 switch_rule
+ask_owner
+list_questions
+withdraw_question
 browse_files
 list_source_items
 get_hub_status

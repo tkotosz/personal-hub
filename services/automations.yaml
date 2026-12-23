@@ -59,7 +59,7 @@ services:
       personal-hub.mcp-tools: admin
       personal-hub.metrics: "8080"
       # Every event type: any can start a rule or end a wait.
-      personal-hub.events.publishes: automations.notification.requested, automations.run.finished, automations.reminder.changed, automations.notification.withdrawn
+      personal-hub.events.publishes: automations.notification.requested, automations.run.finished, automations.reminder.changed, automations.notification.withdrawn, automations.decision.changed
       personal-hub.events.consumes: "*.*.*"
       personal-hub.description: "Rules that react to the hub's events and call the services' tools"
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
