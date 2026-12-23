@@ -13,7 +13,6 @@ snooze_reminder
 update_reminder
 cancel_reminder
 complete_reminder
-search_memories
 list_memories
 read_memory
 vote_on_memories
