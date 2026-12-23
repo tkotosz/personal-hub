@@ -9,8 +9,8 @@ on the RabbitMQ topic exchange `events`.
 {
   "specversion": "1.0",
   "id": "01a20e66-dfbf-71d8-bb21-501f59c1aa55",
-  "source": "hello",
-  "type": "hello.greeting.published",
+  "source": "activities",
+  "type": "activities.activity.imported",
   "subject": "01a20e66-74dc-7c08-bbe1-507e47e85ecc",
   "time": "2026-11-24T16:32:32.703Z",
   "datacontenttype": "application/json",
@@ -72,13 +72,8 @@ exchange every event is plain CloudEvents JSON, with routing key = type and the
 Every soft-deletable entity also has `.restored` (back within 30 days; `data` as for its
 other events) and `.purged` (removed for good by the daily purge; `{ id }`).
 
-| Type | When | `data` |
-|---|---|---|
-| `hello.greeting.created` | A greeting was created (draft) | `{ id }` |
-| `hello.greeting.updated` | A greeting's text changed (not public until published again) | `{ id }` |
-| `hello.greeting.published` | The public copy was written | `{ id }` |
-| `hello.greeting.deleted` | Soft-deleted; the public copy was removed | `{ id }` |
-| `hello.greeting.restored`, `.purged` | See above | `{ id }` |
+An app's own event types are in its repository; its label `personal-hub.events.publishes` lists them
+(`contract/labels.md`).
 
 ### Events every service may publish
 

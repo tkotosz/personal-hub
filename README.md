@@ -6,8 +6,8 @@ and the end-to-end checks. Everything with its own build lives in its own reposi
 from published images (`versions.env` has the versions, `services/` how each runs): the
 platform services ([files](https://github.com/tkotosz/personal-hub-files),
 [shares](https://github.com/tkotosz/personal-hub-shares)), the
-[admin app](https://github.com/tkotosz/personal-hub-admin) and the apps (the example:
-[personal-hub-hello](https://github.com/tkotosz/personal-hub-hello)).
+[admin app](https://github.com/tkotosz/personal-hub-admin) and the apps (for example
+[activities](https://github.com/tkotosz/personal-hub-activities)).
 
 How it fits together, and the rules every service follows: [docs/architecture.md](docs/architecture.md).
 

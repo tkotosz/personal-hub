@@ -17,7 +17,6 @@ include:
       - services/connections.yaml
       - services/files.yaml
       - services/health.yaml
-      - services/hello.yaml
       - services/inventory.yaml
       - services/journal.yaml
       - services/mail.yaml
@@ -386,9 +385,6 @@ services:
       API_HOST: ${API_HOST}
       SHARE_HOST: ${SHARE_HOST}
       GRAFANA_HOST: ${GRAFANA_HOST}
-      # hello's check reads its events through the broker's management API.
-      MESSAGE_BROKER_USER: ${MESSAGE_BROKER_USER}
-      MESSAGE_BROKER_PASSWORD: ${MESSAGE_BROKER_PASSWORD}
       # The MCP client in the check is Node, not the browser: it trusts the local CA (mkcert).
       NODE_EXTRA_CA_CERTS: /certs/root-ca.pem
     volumes:

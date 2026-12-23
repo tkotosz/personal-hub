@@ -28,8 +28,8 @@ Lists are comma-separated; spaces around an item are ignored.
 
 ## Events
 
-- `personal-hub.events.publishes=hello.greeting.*` lists the event types the service puts on the
-  `events` exchange (`events.md`), exact (`hello.greeting.published`) or as a pattern with `*`
+- `personal-hub.events.publishes=activities.activity.*` lists the event types the service puts on the
+  `events` exchange (`events.md`), exact (`activities.activity.imported`) or as a pattern with `*`
   for one word and `#` for any number of words, as RabbitMQ binds them. Every item starts with
   the service's own name and a dot: a service publishes only its own types.
 - `personal-hub.events.consumes=activities.activity.imported` lists the binding patterns of

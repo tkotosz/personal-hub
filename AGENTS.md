@@ -38,7 +38,7 @@ design decisions. If a change deviates from it, update it in the same change.
   makes one service's.
 - `make e2e` — the browser end-to-end check of the platform, with a tiny fixture subgraph,
   always including the platform services (files, shares, notifier, the admin app); the apps' checks
-  (hello, activities, wornways) run when the app runs locally (`make up service=<app>`),
+  (activities, wornways) run when the app runs locally (`make up service=<app>`),
   otherwise they skip.
 
 Production (`docs/operations.md`): `make deploy` starts the Deploy action, which brings production to
@@ -61,7 +61,7 @@ server: `admin.localhost/mcp`).
 - Services, platform services and apps alike: their own
   repositories, run here from published images: the version in `versions.env`, the containers,
   settings and labels in `services/<name>.yaml`, the secrets in `var/services/<name>.env`.
-- Apps (`tkotosz/personal-hub-hello` is the template) differ only by their profile, `apps`
+- Apps differ only by their profile, `apps`
   (docs/architecture.md, sections 1 and 8). Their screens are in the admin
   app's repository, their MCP tools in their own.
 - `compose.yaml` names containers after their job, not the tool. Profiles: `local` (local

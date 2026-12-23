@@ -33,9 +33,9 @@ Three kinds of components:
      (`tkotosz/personal-hub-schemas`, the schema registry, section 6), the admin app
      (`tkotosz/personal-hub-admin`). The end-to-end checks always run them: whatever the contract
      promises, they test.
-   - **Apps** are optional and independent (`hello`, `tkotosz/personal-hub-hello`, the template;
-     activities; wornways). They use platform services through the contract (files' API,
-     `tkotosz/personal-hub-flysystem` for PHP) and declare grants with labels. In
+   - **Apps** are optional and independent (activities, media, wornways and more). They use platform
+     services through the contract (files' API, `tkotosz/personal-hub-flysystem` for PHP) and declare
+     grants with labels. In
      `services/<name>.yaml` their containers have the profiles `apps` and `<name>`: production runs
      them all (`COMPOSE_PROFILES=apps`), a local platform only the ones switched on
      (`make up service=<name>`, `bin/app`).
@@ -359,15 +359,15 @@ map), `tkotosz/cloudevents-outbox` (CloudEvents through the transactional outbox
 Messenger adapter and the trace context), and `tkotosz/personal-hub-sdk` (the platform's
 conventions: list paging, purging soft-deleted data, the correlation id, who did it, log fields). Each
 works without Symfony, so a service built with another framework (Turnout) uses them too;
-hello shows the Symfony wiring. A service in another language meets the contract with its own
-code: the wornways service (Node and TypeScript, its database as the job queue, CloudEvents
-from an outbox table) is one.
+`tkotosz/personal-hub-hello`, an example that no longer runs in the hub, shows the Symfony wiring.
+A service in another language meets the contract with its own code: the wornways service (Node and
+TypeScript, its database as the job queue, CloudEvents from an outbox table) is one.
 
 ## 8. Adding a service
 
 1. **A service meeting the contract** (section 7) in its own repository, which publishes its image
    (`contract/image.md`) and knows nothing of what follows.
-2. **Its description here:** `services/<name>.yaml` (copy `services/hello.yaml`), listed in
+2. **Its description here:** `services/<name>.yaml` (copy `services/health.yaml`), listed in
    `compose.yaml`, with `-migrate` and `-worker` containers (`-migrate` runs after the database and
    the message broker are up: it also declares the service's exchange); its version in
    `versions.env`. `make up service=<name>` locally and the deploy in production then make its database

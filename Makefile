@@ -53,7 +53,7 @@ diagram: ## Draw the platform as it runs into var/diagram/index.html (bin/diagra
 
 # The browsers' image goes with the playwright-core in package.json.
 e2e: export PLAYWRIGHT_VERSION = $(shell sed -nE 's/.*"playwright-core": *"([0-9.]+)".*/\1/p' tests/e2e/package.json)
-e2e: ## Browser check of the platform, with a tiny fixture subgraph (plus hello's screens if hello runs)
+e2e: ## Browser check of the platform, with a tiny fixture subgraph
 	docker compose build -q contract-tools
 	FIXTURE_SERVICE_TOKEN=$$(bin/service-token fixture) docker compose --profile tools up -d --build --wait fixture-subgraph
 	bin/compose-schema
