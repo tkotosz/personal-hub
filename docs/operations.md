@@ -514,10 +514,10 @@ Connections screen (`/connections`, the connections service), granted to activit
   there and granted to activities. A failing connection alerts ("Connection failing") and
   notifies.
 
-## Health: weight, sleep and heart rate
+## Health: weight, sleep, heart rate and calories
 
 The health service (its own repository, `personal-hub-health`; its README has the details) keeps the
-owner's weigh-ins, nights, daily heart rates and heart rate variability from Garmin: the whole
+owner's weigh-ins, nights, daily heart rates, heart rate variability and calories burned from Garmin: the whole
 history of each once, then the last 30 days every hour. The admin app's Health screen (`/weight`,
 `/sleep`, `/heart`) shows them and starts a sync; Claude reads them with `get_weight` and
 `get_sleep_and_heart`.
@@ -539,17 +539,21 @@ activities service's own.
 - **When Open-Meteo does not answer,** the last forecast stays, and the screen says how old it is once it is over three
   hours. `weather_forecasts_failing` in its metrics counts the places whose last look failed.
 
-## Food: the lunches from Teletál
+## Food: meals, and the lunches from Teletál
 
 The food service (its own repository, `personal-hub-food`; its README has the details) keeps the
 lunches ordered from Teletál with their calories, nutrition, ingredients and allergens, for good, and
-Teletál's menus of this week and the next four.
+Teletál's menus of this week and the next four. It also keeps the other meals the owner tells, with a table
+of foods of their own.
 
 - **An order** comes from the mail in which Teletál confirms it: a rule in automations hands its text
   to `food_record_order`. A mail that is not understood in full is not kept, and the owner gets a
   notification; handing the same text over again, after a fix, is safe (an order is kept once).
 - **The dishes** ordered are looked up one in 15 seconds at most. `food_dishes_to_look_up` in its
   metrics counts those still waiting; a few that Teletál has no page for wait a day at a time.
+- **Meals** are entered on the admin app's Food page or told to Claude (`save_meal`). An ordered lunch counts
+  by itself. The service asks no outside food database: Claude looks a new food up, and it is saved once
+  the owner agrees with the values.
 - **The menus** are read once a day. `food_menus_failing` says whether the last look failed; after a day
   the owner is told.
 

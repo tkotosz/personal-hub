@@ -64,7 +64,7 @@ services:
       # consumes nothing.
       personal-hub.events.publishes: health.weight.recorded, health.weight.changed, health.weight.removed, health.night.recorded, health.notification.requested
       personal-hub.external: garmin
-      personal-hub.description: The owner's weight, sleep and heart rate, from Garmin
+      personal-hub.description: The owner's weight, sleep, heart rate and calories burned, from Garmin
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: health-traces
     tmpfs: [/tmp]
