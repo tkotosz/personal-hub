@@ -2,8 +2,9 @@
 
 The `search` platform service finds the owner's things across every service: one search box in
 the admin app and one tool for Claude. Services send it **search documents** through the
-`events` exchange; it keeps them in a search engine and answers queries. It never calls the
-other services, and no service calls it. The engine is the search service's own business: no
+`events` exchange; it keeps them in a search engine and answers queries, by the words of the query
+and by its meaning. It calls no other service but the platform's embedder (`embedder.md`), and no
+service calls it. The engine is the search service's own business: no
 event and no field here depends on it, so it can be replaced without any other service
 changing.
 
@@ -35,6 +36,8 @@ the earlier one; there are no partial updates.
 | `date` | DateTime | no | The date that matters for the thing (when the activity started, when the video was rendered); results can be sorted by it. |
 | `language` | BCP 47 tag (`hu`, `en`) | no | The main language of the text, a hint for word matching. |
 | `keywords` | list of strings, at most 50 of at most 100 characters each | no | Extra words to match on (labels, kinds, other names), not shown. |
+| `described` | boolean | no | `true`: the title and text say in words what the thing is, so it is also compared by meaning ("floor lamp", a memory, a bill). Leave it out for things that only have a name (a film, a ride, a place, a file): names are near to everything in their language and push out what was asked for. |
+| `about` | `{ service, id }` | no | The document stands for another service's record (a memory of an activity): `service` and `id` are that record's own document's. When a search finds both, the record is the one hit, with this document's link beside it. |
 
 **Order:** events can arrive late or twice. The search service keeps, for each document, the
 `time` of the event it last applied, and ignores an older event about the same document. A
@@ -70,7 +73,10 @@ On gateway-admin only: search has **no public subgraph**, now or later. Conventi
 
 ```graphql
 type Query {
-  "Things matching the words, best first; typos and word beginnings match."
+  """
+  The owner's things in every service, best first, by the words of the query (typos and word
+  beginnings match) and by its meaning. By date, only by words.
+  """
   search(
     query: String!
     "Only these services' documents."
@@ -97,6 +103,15 @@ type SearchHitConnection {
   pageInfo: PageInfo!
   "May be an estimate past 1000."
   totalCount: Int!
+  "True: the meaning of the query could not be looked for just now, only its words."
+  meaningSkipped: Boolean!
+}
+
+enum SearchFoundBy {
+  "The words of the query are in it."
+  WORDS
+  "It is among the nearest in meaning, which may still be far."
+  MEANING
 }
 
 type SearchHit {
@@ -106,10 +121,16 @@ type SearchHit {
   title: String!
   "The title in parts, the matching ones marked."
   titleParts: [TextPart!]!
-  "A short piece of the text around the matches, in parts; empty when only the title matched."
+  """
+  A short piece of the text around the matches, in parts; empty when only the title matched, the
+  beginning of the text when only the meaning did.
+  """
   snippet: [TextPart!]!
   link: String!
   date: DateTime
+  foundBy: [SearchFoundBy!]!
+  "The memory about this thing, when the search found that too: it has no hit of its own then."
+  memoryLink: String
 }
 
 "A piece of text; match is true for the words that matched the query."
@@ -148,6 +169,9 @@ type ReindexSearchPayload {
 - **Highlights are parts, not markup:** a client renders `TextPart`s (bold where `match`), so
   no HTML or marker characters travel through the API and nothing in a document can inject
   markup.
+- **Words and meaning:** the two lists of hits are joined by rank; a thing called exactly what was
+  asked for comes first. There are always nearest things in meaning, near or not: a client says so
+  where `foundBy` is only `MEANING`. When the embedder does not answer, search goes on by words.
 - `first` is at most 50 (default 20). Cursors are opaque.
 - An empty or whitespace-only `query` gives no hits (not "everything").
 - A hit has no `id` of its own: `(service, type, documentId)` names the thing, `link` opens it.

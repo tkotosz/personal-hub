@@ -89,9 +89,9 @@ services:
       brain-migrate: { condition: service_completed_successfully }
     logging: *logging
 
-  # The embedder: multilingual-e5-base loaded once (its files are in the image), texts in, vectors
-  # out, for the brain alone. No labels that publish it, no proxy, no published port. Two cores (as
-  # measured); a deploy's SIGTERM stops it between two texts.
+  # The embedder (contract/embedder.md): multilingual-e5-base loaded once (its files are in the image),
+  # texts in, vectors out, for the brain and for search. No labels that publish it, no proxy, no published
+  # port. Two cores (as measured); a deploy's SIGTERM stops it between two texts.
   brain-embedder:
     profiles: [apps, brain]
     restart: unless-stopped
@@ -112,7 +112,7 @@ services:
       test: wget -q -O /dev/null http://127.0.0.1:8090/health
     # contract/labels.md
     labels:
-      personal-hub.description: The brain's model, loaded once, turning texts into vectors of meaning
+      personal-hub.description: The model for search by meaning, turning texts into vectors (for brain and search)
     tmpfs: [/tmp]
     volumes: *brain-volumes
     logging: *logging

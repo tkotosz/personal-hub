@@ -1,5 +1,5 @@
 # search (repository personal-hub-search; contract/search.md): every service's search documents
-# in a search engine, found through the admin API's `search` and Claude's search_find. The
+# in a search engine, found by words and by meaning through the admin API's `search`. The
 # engine (search-engine) is the search service's own: nothing else talks to it.
 
 # x-logging and x-health: as in compose.yaml.
@@ -22,6 +22,8 @@ services:
       APP_ENV: prod
       SERVICE_NAME: search
       SEARCH_ENGINE_URL: http://search-engine:7700
+      # The meaning of texts (contract/embedder.md); it runs with the brain. Without it search goes by words.
+      EMBEDDER_URL: http://brain-embedder:8090
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: search
       OTEL_TRACES_EXPORTER: otlp
