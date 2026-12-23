@@ -502,6 +502,12 @@ Connections screen (`/connections`, the connections service), granted to activit
   country read again after 30 days. To add a country, add it there and recreate `activities` and
   `activities-worker`; within an hour or two its peaks and the summits of all activities are there. The
   public Overpass server is often busy: the worker's log says so and the next hour tries again.
+- **Weather:** each activity's weather is looked up once at Open-Meteo, right after it comes in. When that fails, the
+  worker's log says why and it is tried again an hour later.
+- **The hub's lines on Strava:** below the owner's description the hub can add lines of its own, for activities that
+  started at `STRAVA_LINES_FROM` or later (`var/services/activities.env`, such as `2027-01-01T00:00:00+01:00`; without
+  it there are none). Strava takes only whole descriptions, so first turn off every other app that writes there: it
+  and the hub would wipe each other's lines. After a change recreate `activities` and `activities-worker`.
 - **Strava** and **Ride with GPS:** each app's client (Strava: the Wornways app, callback domain
   `tkotosz.dev`; Ride with GPS: the hub's API client, redirect URI
   `https://admin.<domain>/connections/callback`) is entered on the Connections screen, connected
@@ -522,6 +528,16 @@ history of each once, then the last 30 days every hour. The admin app's Health s
 - **Something corrected or deleted in Garmin after more than 30 days** is not found by the hourly
   sync. Reading the whole history (the tool `health_sync` with `wholeHistory`) finds what was
   corrected, and a weigh-in that was deleted.
+
+## Weather: the forecast
+
+The weather service (its own repository, `personal-hub-weather`; its README has the details) keeps the forecast for the
+places the owner added on the Weather screen (`/weather`): now, two days of hours and a week, from Open-Meteo every
+hour. Home shows the first place in two widgets; Claude reads it with `get_weather`. The weather of activities is the
+activities service's own.
+
+- **When Open-Meteo does not answer,** the last forecast stays, and the screen says how old it is once it is over three
+  hours. `weather_forecasts_failing` in its metrics counts the places whose last look failed.
 
 ## Food: the lunches from Teletál
 

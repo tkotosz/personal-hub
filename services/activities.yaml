@@ -63,7 +63,7 @@ services:
       personal-hub.description: "The owner's activities, synced from Garmin"
       personal-hub.events.publishes: "activities.activity.*,activities.searchDocument.*,activities.searchReindex.completed"
       personal-hub.events.consumes: search.reindex.requested
-      personal-hub.external: "garmin,strava,ride-with-gps,openstreetmap"
+      personal-hub.external: "garmin,strava,ride-with-gps,openstreetmap,open-meteo"
       personal-hub.files.write: activities
       # A writable volume that is not its cache (contract-verify): FILES_LOCAL_DIR, unused here.
       personal-hub.writable-volumes: activities-files
