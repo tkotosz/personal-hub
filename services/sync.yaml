@@ -62,7 +62,7 @@ services:
       personal-hub.connections: "true"
       personal-hub.metrics: "8080"
       personal-hub.events.publishes: sync.item.received, sync.export.received, sync.source.failed, sync.source.recovered, sync.notification.requested
-      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb, youtube, google-drive, teletal, mangaupdates
+      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb, youtube, google-drive, mangaupdates
       personal-hub.description: "Outside sources followed (RSS and Atom feeds): new items kept and announced"
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: sync-traces
@@ -87,7 +87,7 @@ services:
     healthcheck: { disable: true }
     # contract/labels.md
     labels:
-      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb, google-drive, teletal, mangaupdates
+      personal-hub.external: web-feeds, goodreads, imdb, myanimelist, steam, ncore, tmdb, google-drive, mangaupdates
     tmpfs: [/tmp]
     volumes: *sync-volumes
     depends_on:
