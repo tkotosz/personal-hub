@@ -502,6 +502,9 @@ Connections screen (`/connections`, the connections service), granted to activit
   country read again after 30 days. To add a country, add it there and recreate `activities` and
   `activities-worker`; within an hour or two its peaks and the summits of all activities are there. The
   public Overpass server is often busy: the worker's log says so and the next hour tries again.
+- **Towns:** the towns and villages an activity went inside the border of, from OpenStreetMap for the same countries and
+  read again after 30 days as well. Nothing is checked until every country was read once, so that no town is called new
+  too early; until then the lines on Strava go without the towns.
 - **Weather:** each activity's weather is looked up once at Open-Meteo, right after it comes in. When that fails, the
   worker's log says why and it is tried again an hour later.
 - **The hub's lines on Strava:** below the owner's description the hub can add lines of its own, for activities that
