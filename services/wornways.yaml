@@ -47,7 +47,7 @@ services:
       personal-hub.mcp-tools: admin
       personal-hub.metrics: "8080"
       personal-hub.description: "Replay videos of activities, rendered on the server"
-      personal-hub.events.publishes: "wornways.video.*,wornways.render.*,wornways.searchDocument.*,wornways.searchReindex.completed"
+      personal-hub.events.publishes: "wornways.video.*,wornways.render.*,wornways.searchDocument.*,wornways.searchReindex.completed,wornways.notification.requested"
       personal-hub.events.consumes: "activities.activity.imported,search.reindex.requested"
       personal-hub.files.read: activities
     tmpfs: [/tmp]
