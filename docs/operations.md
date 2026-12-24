@@ -565,13 +565,17 @@ renders Wornways replay videos of the owner's activities on the server, with the
 a pinned release: it imports the shared `activities/` folder of files into the CLI's library
 (every hour, on new activities, before each render), renders one video at a time in
 `wornways-worker`, and keeps the videos in its own folder of files. The admin app's Videos
-screen (`/videos`) starts renders and follows them, plays, downloads, shares, deletes and
-restores videos; Claude has the same through the `wornways_*` tools (sharing through
+screen (`/videos`) follows renders, plays, downloads, shares, deletes and restores videos; its
+Wornways screen (`/wornways`) is the whole editor, which makes a video on the device or here.
+Claude renders, follows and deletes through the `wornways_*` tools (sharing through
 `shares_create`).
 
 - **CPU:** a render draws on several cores; `wornways-worker` may use 2 of the
   server's 6 (`cpus` in `compose.production.yaml`; elsewhere 4). A 40 s recap takes about a minute on 6 cores of the
   development machine; on 1 core, two and a half (the server's own timing is still to measure).
+- **One release of Wornways** in both: the admin app has the editor of one release, the service
+  the CLI of one. While they differ, the editor's "Render in the background" is off. Deploy a new
+  Wornways in both together.
 - **The cache volume** (`wornways-cache`: the library, map tiles, the render in progress) may be
   emptied at any time: the library is imported again from files on the next sync.
 - **A render that failed** shows its reason on the Videos screen (for example "nothing matches
