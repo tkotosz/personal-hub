@@ -25,6 +25,8 @@ services:
       SERVICE_NAME: sync
       CONNECTIONS_URL: http://connections:8080
       FILES_URL: http://files:8080
+      # Which articles tell the same story, for the morning edition (contract/embedder.md); sync goes on without it.
+      EMBEDDER_URL: http://brain-embedder:8090
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: sync
       OTEL_TRACES_EXPORTER: otlp
