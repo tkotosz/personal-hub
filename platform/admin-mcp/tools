@@ -79,3 +79,5 @@ withdraw_question
 browse_files
 list_source_items
 get_hub_status
+find_anime
+make_anime_deck
