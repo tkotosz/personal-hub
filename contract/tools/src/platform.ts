@@ -56,6 +56,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   imdb: 'IMDb',
   myanimelist: 'MyAnimeList',
   mangaupdates: 'MangaUpdates',
+  'myanimelist-account': 'MyAnimeList (account)',
   teletal: 'Teletál',
   'open-meteo': 'Open-Meteo',
   steam: 'Steam',

@@ -37,7 +37,8 @@ providers:               # how to reach a provider (needed only once in the plat
     token_url: https://www.strava.com/oauth/token
     scope_separator: ","               # default " "
     client_auth: body                  # or basic (default body)
-    pkce: false                        # default false
+    pkce: false                        # default false; true is S256, plain only for a provider
+                                       # that supports nothing better (MyAnimeList)
     authorize_params: { approval_prompt: force }
     account: athlete.firstname         # where the token answer names the account (optional)
   garmin:

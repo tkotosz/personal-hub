@@ -1,0 +1,55 @@
+# anime (repository personal-hub-anime): the owner's anime list at MyAnimeList, changed from the hub.
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=anime).
+# It keeps nothing: no migrations, no worker, and the database made for it is not used yet.
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  anime:
+    profiles: [apps, anime]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-anime:${ANIME_VERSION:?}
+    env_file: [{ path: var/services/anime.env, required: false }]
+    environment:
+      APP_ENV: prod
+      SERVICE_NAME: anime
+      CONNECTIONS_URL: http://connections:8080
+      OTEL_PHP_AUTOLOAD_ENABLED: "true"
+      OTEL_SERVICE_NAME: anime
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://telemetry-collector:4318
+      OTEL_PROPAGATORS: tracecontext
+      # Health checks and scrapes are not traced: every few seconds, they were half of all spans.
+      OTEL_PHP_EXCLUDED_URLS: "^/health,^/metrics"
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.subgraph: anime
+      personal-hub.subgraph.admin: http://anime:8080/graphql/admin
+      # Its connections.yaml: the owner's MyAnimeList account, whose login connections keeps.
+      personal-hub.connections: "true"
+      personal-hub.metrics: "8080"
+      personal-hub.external: myanimelist-account
+      personal-hub.description: The owner's anime list at MyAnimeList, changed from the hub
+      # A writable volume that is not its cache (contract-verify): its kept failed runs.
+      personal-hub.writable-volumes: anime-traces
+    tmpfs: [/tmp]
+    volumes:
+      # The runs where something broke, kept to replay (docs/operations.md, "Failed runs"); lasts across deploys.
+      - anime-traces:/app/var/traces
+    logging: *logging
+
+volumes:
+  anime-traces:
