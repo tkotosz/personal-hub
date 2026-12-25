@@ -69,6 +69,7 @@ Google Drive) does not name it. Ids in use:
 | `web-feeds` | Web feeds: the RSS and Atom feeds of sites the owner follows |
 | `imdb` | IMDb (the owner's ratings and watchlist, through its website's API) |
 | `myanimelist` | MyAnimeList (the owner's public anime and manga lists, through its API) |
+| `myanimelist-account` | MyAnimeList (the owner's own account, to change the lists) |
 | `mangaupdates` | MangaUpdates (new chapters of the manga the owner reads, through its public API) |
 | `teletal` | Teletál (its weekly menus and dish pages, public) |
 | `open-meteo` | Open-Meteo (weather forecasts, public) |
