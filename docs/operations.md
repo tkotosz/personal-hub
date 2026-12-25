@@ -532,6 +532,8 @@ history of each once, then the last 30 days every hour. The admin app's Health s
 - **Something corrected or deleted in Garmin after more than 30 days** is not found by the hourly
   sync. Reading the whole history (the tool `health_sync` with `wholeHistory`) finds what was
   corrected, and a weigh-in that was deleted.
+- **Weigh-ins from before Garmin had them** can be put straight into its table `weigh_ins` with `imported` true: the
+  sync leaves those alone.
 
 ## Weather: the forecast
 
