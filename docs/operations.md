@@ -545,19 +545,26 @@ activities service's own.
 - **When Open-Meteo does not answer,** the last forecast stays, and the screen says how old it is once it is over three
   hours. `weather_forecasts_failing` in its metrics counts the places whose last look failed.
 
-## Explore: the countries and regions the owner has been to
+## Explore: the countries, regions and towns the owner has been to
 
-The explore service (its own repository, `personal-hub-explore`; its README has the details) works out which countries
-and regions the owner was in, from the activities (service activities) and the photos (service photos), and keeps what the
-owner says of a place by hand. The admin app's Explore screen (`/explore`) shows them.
+The explore service (its own repository, `personal-hub-explore`; its README has the details) works out which countries,
+regions and towns the owner was in, from the activities (service activities) and the photos (service photos), and keeps
+what the owner says of a place by hand. The admin app's Explore screen (`/explore`) shows them.
 
-- **The first time** it reads the regions of each country from OpenStreetMap, one country a minute at most, and then looks
-  up every activity and photo again. Until then a country is there without its regions, and the screen names the ones it
-  waits for. Regions are read again after 30 days.
-- **When the public Overpass server does not answer,** which is often, the regions it had stay, and it tries again after
-  half an hour. Another server can be set as `OVERPASS_URL` in `var/services/explore.env`; then recreate `explore-worker`.
+- **The first time** it reads the regions of each country from OpenStreetMap, one country a minute at most, and then
+  looks up every activity and photo again. Until then a country is there without its regions, and the screen names the
+  ones it waits for. Regions are read again after 30 days.
+- **Towns** are read only for the countries in `TOWN_COUNTRIES` in `var/services/explore.env`, by their codes and with
+  commas between them; then recreate `explore` and `explore-worker`. A country's towns are read right after its regions,
+  and then everything is looked up again. Before adding a country, compare the number of its towns on the map with the
+  official one (`TownLevels.php` in the service). Nothing in a repository may say which countries are set: that tells
+  where the owner has been.
+- **When the public Overpass server does not answer,** which is often, the regions and towns it had stay, and it tries
+  again after half an hour. Another server can be set as `OVERPASS_URL` in `var/services/explore.env`; then recreate
+  `explore-worker`.
 - **When a reading fails,** the screen says so, and `explore_readings_failing` in its metrics counts them.
-  `explore_countries_waiting` counts the countries whose regions are still to be read.
+  `explore_countries_waiting` counts the countries whose regions are still to be read, and `explore_towns` the towns it
+  knows.
 
 ## Food: meals, and the lunches from Teletál
 
