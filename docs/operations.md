@@ -142,7 +142,7 @@ must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for th
 ## Failed runs
 
 The services built with Turnout (the platform services connections, journal, notifier and search; the
-apps automations, bills, food, health, inventory, mail, media, photos, preferences and weather) keep every run where a
+apps automations, bills, explore, food, health, inventory, mail, media, photos, preferences and weather) keep every run where a
 step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
 volume `<service>-traces`, mounted on all of its containers (listed in the label
 `personal-hub.writable-volumes`). The volume lasts across deploys and is not backed up; a service
@@ -544,6 +544,20 @@ activities service's own.
 
 - **When Open-Meteo does not answer,** the last forecast stays, and the screen says how old it is once it is over three
   hours. `weather_forecasts_failing` in its metrics counts the places whose last look failed.
+
+## Explore: the countries and regions the owner has been to
+
+The explore service (its own repository, `personal-hub-explore`; its README has the details) works out which countries
+and regions the owner was in, from the activities (service activities) and the photos (service photos), and keeps what the
+owner says of a place by hand. The admin app's Explore screen (`/explore`) shows them.
+
+- **The first time** it reads the regions of each country from OpenStreetMap, one country a minute at most, and then looks
+  up every activity and photo again. Until then a country is there without its regions, and the screen names the ones it
+  waits for. Regions are read again after 30 days.
+- **When the public Overpass server does not answer,** which is often, the regions it had stay, and it tries again after
+  half an hour. Another server can be set as `OVERPASS_URL` in `var/services/explore.env`; then recreate `explore-worker`.
+- **When a reading fails,** the screen says so, and `explore_readings_failing` in its metrics counts them.
+  `explore_countries_waiting` counts the countries whose regions are still to be read.
 
 ## Food: meals, and the lunches from Teletál
 
