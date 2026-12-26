@@ -16,6 +16,7 @@ include:
       - services/bills.yaml
       - services/brain.yaml
       - services/connections.yaml
+      - services/explore.yaml
       - services/files.yaml
       - services/food.yaml
       - services/health.yaml

@@ -59,7 +59,7 @@ Google Drive) does not name it. Ids in use:
 | `garmin` | Garmin Connect |
 | `strava` | Strava |
 | `ride-with-gps` | Ride with GPS |
-| `openstreetmap` | OpenStreetMap (the peaks of whole countries, through a public Overpass API server) |
+| `openstreetmap` | OpenStreetMap (the peaks, towns and regions of whole countries, through a public Overpass API server) |
 | `cloudflare-r2` | Cloudflare R2 |
 | `grafana-cloud` | Grafana Cloud |
 | `web-push` | Browser push services |
