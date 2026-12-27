@@ -462,7 +462,9 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 - Services, database, broker and collector have no proxy route (except files' route behind
   login-check, and shares' public links); the broker's management UI
   and Traefik's dashboard are on localhost only.
-- The admin app sends a strict Content-Security-Policy and the usual security headers.
+- The admin app sends a strict Content-Security-Policy and the usual security headers. Neither it nor
+  the login server's pages can be shown in another page's frame. No service sets a cookie for the
+  whole domain: a page on another of its addresses must have nothing to read.
 - The files service has full access to the owner's Google Drive (so it sees what the owner adds
   to its folder by hand) but works only inside its own folder (`personal-hub/`): it refuses any
   other Drive object before calling Drive (contract/files.md).
@@ -470,7 +472,13 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   without a login: only the owner, or a service for a file it may read itself, makes one; a
   token is 22 random characters (the proxy passes nothing else on to shares), each link
   expires (30 days by default) or is revoked in the admin app; unknown, expired and revoked
-  links all answer 404, with `noindex`; HTML, SVG and XML are only ever downloaded.
+  links all answer 404, with `noindex`. HTML, SVG and XML are only ever downloaded, with one
+  exception: the owner can make a link to an HTML file a **page** (`asPage`, chosen per link; no
+  service and no automation can). A page runs its own inline styles and scripts and shows pictures and embedded
+  pages (maps), but its Content-Security-Policy lets it make no requests, send no forms and be
+  embedded nowhere. It has no `sandbox`, because that also holds for what is embedded and leaves
+  maps blank; so a page has the origin `share.<domain>`, where nothing is stored. A link can move
+  to a new version of its file (`updateShare`): the same address, a page only to other HTML.
 - Secrets come from runtime environment variables only: never in git, images or build
   arguments. `bin/setup` generates them into `.env`; a gitleaks pre-commit hook scans every
   commit.
