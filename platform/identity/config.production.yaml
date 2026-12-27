@@ -17,6 +17,10 @@ web:
   # The admin app calls the token endpoint from the browser.
   allowedOrigins:
     - https://{{ .Env.ADMIN_HOST }}
+  # No page may show the login server's own pages in a frame. The apps log in by redirect.
+  headers:
+    X-Frame-Options: DENY
+    Content-Security-Policy: "frame-ancestors 'none'"
 
 telemetry:
   http: 0.0.0.0:5558

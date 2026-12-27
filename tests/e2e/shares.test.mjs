@@ -23,11 +23,11 @@ async function sharesRun(context, token) {
   return data?.share !== null && data?.file !== null;
 }
 
-/** Uploads a made-up text file through the file route; returns its JSON. */
-async function upload(context, token, name) {
+/** Uploads a made-up file through the file route; returns its JSON. */
+async function upload(context, token, name, content = CONTENT, type = 'text/plain') {
   const put = await context.request.put(`${ADMIN}/files/${FOLDER}/${name}`, {
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'text/plain' },
-    data: CONTENT,
+    headers: { authorization: `Bearer ${token}`, 'content-type': type },
+    data: content,
   });
   assert.equal(put.status(), 201);
   return put.json();
@@ -75,6 +75,46 @@ test('shares: a public link through GraphQL works without a login (also a range)
   assert.equal((await fetchPublic(t, `https://${env.SHARE_HOST}/`)).status(), 404, 'nothing else is served on the share address');
 
   await context.request.delete(`${ADMIN}/files/${file.path}`, { headers: { authorization: `Bearer ${token}` } });
+});
+
+test('shares: an HTML file downloads, or opens as a page when its link is made one, and the link moves to a new version', async (t) => {
+  const context = await openBrowser(t);
+  const token = await tokenOf(await logIn(context));
+  assert.ok(await sharesRun(context, token), 'shares runs with the platform');
+  // The page's script says that it ran, and tries to embed the login server and the admin app.
+  const html = (text) => `<!doctype html><meta charset="utf-8"><title>Made-up page</title><p>${text}</p><p id="script"></p>
+    <iframe src="https://${env.AUTH_HOST}/dex/device"></iframe><iframe src="${ADMIN}/"></iframe>
+    <script>document.getElementById('script').textContent = 'The script ran'</script>`;
+  const stamp = Date.now();
+  const first = await upload(context, token, `page-${stamp}.html`, html('First version'), 'text/html');
+  const second = await upload(context, token, `page-${stamp}-2.html`, html('Second version'), 'text/html');
+  const create = (asPage) =>
+    graphql(context, token, 'mutation($f: ID!, $p: Boolean) { createShare(input: { fileId: $f, expiresInDays: 1, asPage: $p }) { share { id url } userErrors { message } } }', { f: first.id, p: asPage });
+
+  const download = (await create(false)).createShare.share;
+  const downloaded = await fetchPublic(t, download.url);
+  assert.match(downloaded.headers()['content-disposition'] ?? '', /^attachment/);
+  assert.match(downloaded.headers()['content-security-policy'] ?? '', /sandbox/);
+
+  const link = (await create(true)).createShare.share;
+  const visitor = await (await openBrowser(t)).newPage();
+  await visitor.goto(link.url);
+  await visitor.getByText('First version').waitFor();
+  await visitor.getByText('The script ran').waitFor();
+  for (const address of [`https://${env.AUTH_HOST}/dex/device`, `${ADMIN}/`]) {
+    const headers = (await visitor.request.get(address)).headers();
+    assert.equal(headers['x-frame-options'], 'DENY', address);
+    assert.match(headers['content-security-policy'] ?? '', /frame-ancestors 'none'/, address);
+  }
+  assert.equal(await visitor.frameLocator('iframe').first().getByText('Enter User Code').count(), 0, 'the login server is not shown in a frame');
+
+  const moved = await graphql(context, token, 'mutation($id: ID!, $f: ID!) { updateShare(id: $id, fileId: $f) { share { url } userErrors { message } } }', { id: link.id, f: second.id });
+  assert.deepEqual(moved.updateShare, { share: { url: link.url }, userErrors: [] });
+  await visitor.reload();
+  await visitor.getByText('Second version').waitFor();
+
+  for (const { id } of [download, link]) await graphql(context, token, 'mutation($id: ID!) { revokeShare(id: $id) { userErrors { message } } }', { id });
+  for (const file of [first, second]) await context.request.delete(`${ADMIN}/files/${file.path}`, { headers: { authorization: `Bearer ${token}` } });
 });
 
 test("shares: an opened file's Public link makes a link; the Shares screen shows and revokes it", async (t) => {

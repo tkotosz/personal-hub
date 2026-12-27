@@ -452,6 +452,9 @@ in personal-hub's server `.env` (shares runs from the platform's `services/share
   days or never) or through Claude (`shares_create`, which the Claude app asks about each
   time); services make them for files they may read. The Shares screen (`/shares`) lists every link with who made it, its
   expiry and views, and revokes it.
+- An HTML file opens as a page only through a link made for that (`createShare` with `asPage`);
+  every other link downloads it. A new version is a new file put behind the same link
+  (`updateShare`).
 - A leaked link: revoke it in the Shares screen; it answers 404 at once.
 - Every link at once: `docker compose stop shares` in `/opt/personal-hub`.
 
