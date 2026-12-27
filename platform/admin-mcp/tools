@@ -64,6 +64,8 @@ remove_meal
 get_upload_url
 move_file
 attach_file
+share_page
+end_share
 find_media
 save_media
 list_rules

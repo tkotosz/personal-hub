@@ -449,12 +449,13 @@ to the server, DNS only; the wildcard certificate covers it) and `SHARE_HOST=sha
 in personal-hub's server `.env` (shares runs from the platform's `services/shares.yaml`).
 
 - The owner makes links from an opened file on the Files screen ("Public link": 7 days, 30
-  days or never) or through Claude (`shares_create`, which the Claude app asks about each
-  time); services make them for files they may read. The Shares screen (`/shares`) lists every link with who made it, its
+  days or never); services make them for files they may read. The Shares screen (`/shares`) lists every link with who made it, its
   expiry and views, and revokes it.
-- An HTML file opens as a page only through a link made for that (`createShare` with `asPage`);
-  every other link downloads it. A new version is a new file put behind the same link
-  (`updateShare`).
+- An HTML file opens as a page only through a link made for that: "Show as a page" beside the
+  Public link choices, or `share_page` through an agent. Every other link downloads it. A new
+  version is a new file put behind the same link (`share_page` with `replaces`); `end_share` ends
+  a link. Claude Code asks the owner about every call of these tools and of `share_statement`,
+  also in the modes that ask about nothing else.
 - A leaked link: revoke it in the Shares screen; it answers 404 at once.
 - Every link at once: `docker compose stop shares` in `/opt/personal-hub`.
 
