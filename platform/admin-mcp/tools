@@ -31,6 +31,7 @@ get_bill
 list_statements
 get_statement
 get_bill_costs
+add_bill
 assign_bill
 correct_bill
 draft_statement
