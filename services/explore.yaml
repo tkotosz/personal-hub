@@ -1,5 +1,5 @@
 # explore (repository personal-hub-explore): the countries, regions and towns the owner has been to, from
-# their activities and photos.
+# their activities and photos, and the places they want to visit.
 # An app: it runs where the profile `apps` is on (production), or its own (make up service=explore).
 
 # x-logging and x-health: as in compose.yaml.
@@ -56,8 +56,9 @@ services:
       personal-hub.subgraph: explore
       personal-hub.subgraph.admin: http://explore:8080/graphql/admin
       personal-hub.metrics: "8080"
-      # It publishes and consumes no events, and only its worker talks to an outside service.
-      personal-hub.description: The countries, regions and towns the owner has been to
+      # It publishes and consumes no events. A place to visit is looked up in OpenStreetMap by its name.
+      personal-hub.external: openstreetmap
+      personal-hub.description: The countries, regions and towns the owner has been to, and the places they want to visit
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: explore-traces
     tmpfs: [/tmp]
