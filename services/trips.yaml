@@ -23,6 +23,8 @@ services:
     environment: &trips-environment
       APP_ENV: prod
       SERVICE_NAME: trips
+      # Where guests open a shared trip.
+      SHARE_BASE_URL: https://${SHARE_HOST}
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: trips
       OTEL_TRACES_EXPORTER: otlp
@@ -55,9 +57,39 @@ services:
       personal-hub.subgraph: trips
       personal-hub.subgraph.admin: http://trips:8080/graphql/admin
       personal-hub.metrics: "8080"
+      # The large pictures of a shared trip, for its guests.
+      personal-hub.files.read: photos
       personal-hub.description: The owner's trips of several days, from the activities and photos of their days
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: trips-traces
+      # The public routes: what the page of a shared trip asks for (share.<domain>/trip/<address>/…); the page itself is
+      # the admin app's (services/admin.yaml). Nothing else of the service is reachable from outside. The limit has room
+      # for one trip's pictures at once.
+      traefik.enable: "true"
+      traefik.http.routers.trips-guests.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/(data|photos/[0-9a-f]{32})$$`)
+      traefik.http.routers.trips-guests.middlewares: trips-guests-rate-limit
+      traefik.http.middlewares.trips-guests-rate-limit.ratelimit.average: "20"
+      traefik.http.middlewares.trips-guests-rate-limit.ratelimit.burst: "100"
+      traefik.http.services.trips-guests.loadbalancer.server.port: "8080"
+    tmpfs: [/tmp]
+    volumes: *trips-volumes
+    depends_on:
+      trips-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Keeps the copies guests get of shared trips up to date.
+  trips-worker:
+    profiles: [apps, trips]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-trips:${TRIPS_VERSION:?}
+    command: vendor/bin/turnout shares:renew
+    env_file: [{ path: var/services/trips.env, required: false }]
+    environment:
+      <<: *trips-environment
+      # Spans go out in batches, not each as an HTTP request of its own (each SQL call is a span).
+      # A batch waits for a later span to end: the worker looks for changes every few seconds.
+      OTEL_PHP_TRACES_PROCESSOR: batch
+    healthcheck: { disable: true }
     tmpfs: [/tmp]
     volumes: *trips-volumes
     depends_on:
