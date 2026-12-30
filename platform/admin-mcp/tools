@@ -45,6 +45,7 @@ change_recurring_amount
 find_items
 get_item
 list_item_categories
+list_orders
 add_purchase
 add_item
 update_item
