@@ -90,6 +90,8 @@ take them from Packagist, never from local folders.
                ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
                ├─ share.<domain>/<token>    ──► shares ── public links to private files,
                │                                 no login; reads them from files
+               ├─ share.<domain>/trip/<address> ──► admin (nginx, a port of its own) ── the page
+               │                                 of a shared trip, no login; it asks the next one
                ├─ share.<domain>/trip/<address>/data, …/photos/<name> ──► trips ── what a guest
                │                                 of a shared trip gets, no login
                ├─ api.<domain>/graphql      ──► gateway-public ── registered queries only
@@ -126,7 +128,7 @@ one-off containers that never start with `make up`.
 | admin-mcp | Admin MCP (PHP, Turnout, the official MCP SDK; its own repository, pinned image) | The agents' door: an MCP server with curated tools, running reviewed operations through gateway-admin's private entry (section 5, "Agents"). |
 | gateway-public | Hive Gateway with its MCP plugin | Public data without login: registered operations only, introspection off, depth and cost limits; also the public MCP server at `/mcp` (section 6); the proxy rate-limits both. |
 | login-check | Node (no dependencies) | The door for requests that need the login and are not GraphQL (the file route): the proxy asks it first; it checks the login token as gateway-admin does and passes the request on with the owner's token. No route of its own. |
-| admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files, nothing else. |
+| admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files and, on a port of its own, the public page of a shared trip. |
 | files, files-migrate, files-worker | image of `personal-hub-files`, pinned | A platform service: the platform's files in the owner's Google Drive (a local folder locally); the HTTP API for the bytes, GraphQL for the list (`contract/files.md`). |
 | shares, shares-migrate, shares-worker | image of `personal-hub-shares`, pinned | A platform service: public links to private files, the only public route to them (`share.<domain>/<token>`). |
 | notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push (`contract/notifications.md`); services ask with a `<service>.notification.requested` event, the worker delivers. |
@@ -484,7 +486,8 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 - **Shared trips** (trips, `share.<domain>/trip/<address>`) are the other thing to open without a login.
   Only the owner shares one; its address is 22 random characters too. A guest gets a stored copy made
   of named fields, never what the services say at that moment, and only the pictures that are in it. The
-  proxy passes on the copy and its pictures alone. When sharing ends the copy is deleted, and its address
+  proxy passes on the copy, its pictures and the page's own files alone; the page holds nothing of the
+  admin app and may ask nothing but them and the map's tiles. When sharing ends the copy is deleted, and its address
   answers 404 as one that never was.
 - Secrets come from runtime environment variables only: never in git, images or build
   arguments. `bin/setup` generates them into `.env`; a gitleaks pre-commit hook scans every
