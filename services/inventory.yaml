@@ -1,5 +1,5 @@
 # inventory (repository personal-hub-inventory): what the owner has: items, purchases,
-# warranties, receipts.
+# warranties, receipts, and the orders on their way (read from their mails with Claude's API).
 # An app: it runs where the profile `apps` is on (production), or its own (make up service=inventory).
 
 # x-logging and x-health: as in compose.yaml.
@@ -26,6 +26,7 @@ services:
       # Days and reminders are the owner's local ones; an amount without a currency is in the owner's.
       INVENTORY_TIME_ZONE: Europe/Budapest
       INVENTORY_CURRENCY: HUF
+      CONNECTIONS_URL: http://connections:8080
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: inventory
       OTEL_TRACES_EXPORTER: otlp
@@ -59,10 +60,13 @@ services:
       personal-hub.subgraph: inventory
       personal-hub.subgraph.admin: http://inventory:8080/graphql/admin
       personal-hub.mcp-tools: admin
+      # Its connections.yaml: the Anthropic API key, which connections keeps.
+      personal-hub.connections: "true"
       personal-hub.metrics: "8080"
-      personal-hub.events.publishes: inventory.item.*, inventory.purchase.*, inventory.notification.requested, inventory.searchDocument.*, inventory.searchReindex.completed
+      personal-hub.events.publishes: inventory.item.*, inventory.purchase.*, inventory.order.*, inventory.orderMail.settled, inventory.notification.requested, inventory.searchDocument.*, inventory.searchReindex.completed
       personal-hub.events.consumes: search.reindex.requested
-      personal-hub.description: "What the owner has: items, purchases, warranties, receipts"
+      personal-hub.external: anthropic
+      personal-hub.description: "What the owner has: items, purchases, warranties, receipts; and the orders on their way"
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: inventory-traces
     tmpfs: [/tmp]
@@ -71,7 +75,7 @@ services:
       inventory-migrate: { condition: service_completed_successfully }
     logging: *logging
 
-  # Sends outbox events to the broker, consumes the events it listens to, runs scheduled jobs.
+  # Sends outbox events to the broker, consumes the events it listens to, runs scheduled jobs, reads the order mails.
   inventory-worker:
     profiles: [apps, inventory]
     restart: unless-stopped
@@ -84,6 +88,8 @@ services:
       # A batch waits for a later span to end: the worker's rounds make some every 2 seconds.
       OTEL_PHP_TRACES_PROCESSOR: batch
     healthcheck: { disable: true }
+    labels:
+      personal-hub.external: anthropic
     tmpfs: [/tmp]
     volumes: *inventory-volumes
     depends_on:
