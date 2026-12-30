@@ -90,6 +90,8 @@ take them from Packagist, never from local folders.
                ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
                ├─ share.<domain>/<token>    ──► shares ── public links to private files,
                │                                 no login; reads them from files
+               ├─ share.<domain>/trip/<address>/data, …/photos/<name> ──► trips ── what a guest
+               │                                 of a shared trip gets, no login
                ├─ api.<domain>/graphql      ──► gateway-public ── registered queries only
                ├─ api.<domain>/mcp          ──► gateway-public ── public MCP tools, no login
                ├─ api.<domain>/uploads/<token> ──► files ── one-use upload into inbox/,
@@ -460,7 +462,7 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   tokens are refused at once) and its client out of Dex (its refresh tokens stop working). All of
   them: stop admin-mcp; a new `ADMIN_MCP_SECRET` shuts its gateway entry.
 - Services, database, broker and collector have no proxy route (except files' route behind
-  login-check, and shares' public links); the broker's management UI
+  login-check, shares' public links and what trips gives the guests of a shared trip); the broker's management UI
   and Traefik's dashboard are on localhost only.
 - The admin app sends a strict Content-Security-Policy and the usual security headers. Neither it nor
   the login server's pages can be shown in another page's frame. No service sets a cookie for the
@@ -479,6 +481,11 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   embedded nowhere. It has no `sandbox`, because that also holds for what is embedded and leaves
   maps blank; so a page has the origin `share.<domain>`, where nothing is stored. A link can move
   to a new version of its file (`updateShare`): the same address, a page only to other HTML.
+- **Shared trips** (trips, `share.<domain>/trip/<address>`) are the other thing to open without a login.
+  Only the owner shares one; its address is 22 random characters too. A guest gets a stored copy made
+  of named fields, never what the services say at that moment, and only the pictures that are in it. The
+  proxy passes on the copy and its pictures alone. When sharing ends the copy is deleted, and its address
+  answers 404 as one that never was.
 - Secrets come from runtime environment variables only: never in git, images or build
   arguments. `bin/setup` generates them into `.env`; a gitleaks pre-commit hook scans every
   commit.

@@ -588,6 +588,11 @@ trip, and puts the rest together from the services activities and photos each ti
   its activities are read for the heights. Both are kept.
 - **Large pictures** are asked for from the photos service, which makes them from the originals. A photo without an original in
   the hub keeps its small one until it has.
+- **A shared trip** is open to everyone who has its address, `https://share.<domain>/trip/<address>`. The owner shares it on its
+  page and ends it there. Guests get a stored copy, which `trips-worker` makes again a few seconds after the trip is changed and
+  every hour; while it is down they see the last one. `trips_shared` in the metrics counts the trips that are shared.
+- **Every shared trip at once:** `docker compose stop trips` in `/opt/personal-hub`; the owner's own page is gone with it until
+  it is started again.
 
 ## Food: meals, and the lunches from Teletál
 
