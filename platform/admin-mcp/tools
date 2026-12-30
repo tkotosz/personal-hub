@@ -61,6 +61,9 @@ save_spot
 list_spots
 update_spot
 merge_spots
+find_route
+set_spot_route
+spots_near
 get_food_days
 find_foods
 save_food

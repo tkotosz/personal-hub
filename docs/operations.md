@@ -565,11 +565,13 @@ what the owner says of a place by hand. The admin app's Explore screen (`/explor
   where the owner has been.
 - **When the public Overpass server does not answer,** which is often, the regions and towns it had stay, and it tries
   again after half an hour. Another server can be set as `OVERPASS_URL` in `var/services/explore.env`; then recreate
-  `explore-worker`.
+  `explore` and `explore-worker`.
 - **Places to visit** (`/places` in the admin app) are kept there too: spots with the videos that showed them, saved by
   the owner's agents. They are the owner's own data, unlike the rest of its database, which could be read again. A place
   is looked up by its name with Nominatim, OpenStreetMap's search, at most once a second; another server can be set as
   `NOMINATIM_URL` in `var/services/explore.env`; then recreate `explore`.
+- **A route** is a place to visit with a line: from marked routes of OpenStreetMap (the same Overpass server), or from a
+  GPX file at an address the owner or an agent gives. The service refuses addresses inside the hub's own network.
 - **When a reading fails,** the screen says so, and `explore_readings_failing` in its metrics counts them.
   `explore_countries_waiting` counts the countries whose regions are still to be read, and `explore_towns` the towns it
   knows.
