@@ -1,6 +1,7 @@
 # photos (repository personal-hub-photos): when and where the owner's photos in Google Photos were
 # taken, with a thumbnail and the link that opens each, from Google Takeouts in its folder of files
-# (photos/imports/); their files are kept there too (photos/originals/).
+# (photos/imports/); their files are kept there too (photos/originals/), and large
+# pictures of those it was asked for (photos/large/).
 # An app: it runs where the profile `apps` is on (production), or its own (make up service=photos).
 
 # x-logging and x-health: as in compose.yaml.
@@ -95,7 +96,9 @@ services:
     logging: *logging
 
   # Reads the Takeouts the owner asks for, one part (some GB) after another, and keeps their files in
-  # photos/originals/ of the hub's files: hours of work the first time, minutes in a month after it. At most one core, so the rest of the hub does not feel it.
+  # photos/originals/ of the hub's files: hours of work the first time, minutes in a month after it. Between
+  # two parts it makes the large pictures that were asked for (photos/large/). At most one core, so the rest of
+  # the hub does not feel it.
   photos-importer:
     profiles: [apps, photos]
     restart: unless-stopped
@@ -113,7 +116,8 @@ services:
     volumes:
       - photos-traces:/app/var/traces
       - photos-thumbnails:/app/var/thumbnails
-      # The part being read, up to about 10 GB: on the disk, not in memory. Emptied after each part.
+      # The part being read, up to about 10 GB, or the file a large picture is made of: on the disk, not in
+      # memory. Emptied after each.
       - photos-work:/app/var/work
     depends_on:
       photos-migrate: { condition: service_completed_successfully }
