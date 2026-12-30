@@ -31,6 +31,7 @@ include:
       - services/search.yaml
       - services/shares.yaml
       - services/sync.yaml
+      - services/trips.yaml
       - services/weather.yaml
       - services/wornways.yaml
     project_directory: .
