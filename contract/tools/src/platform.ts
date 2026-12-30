@@ -59,6 +59,7 @@ export const OUTSIDE_NAMES: Record<string, string> = {
   'myanimelist-account': 'MyAnimeList (account)',
   teletal: 'Teletál',
   'open-meteo': 'Open-Meteo',
+  anthropic: 'Anthropic (Claude API)',
   steam: 'Steam',
   ncore: 'nCore',
 };
