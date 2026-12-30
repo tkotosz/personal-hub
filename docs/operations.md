@@ -142,8 +142,8 @@ must carry. They are emailed to `ADMIN_EMAIL`, and the journal reads them for th
 ## Failed runs
 
 The services built with Turnout (the platform services connections, journal, notifier and search; the
-apps automations, bills, explore, food, health, inventory, mail, media, photos, preferences and weather) keep every run where a
-step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
+apps automations, bills, explore, food, health, inventory, mail, media, photos, preferences, trips and weather) keep every run
+where a step threw: a `turnout.trace/1` file, without values, in `/app/var/traces` on the service's
 volume `<service>-traces`, mounted on all of its containers (listed in the label
 `personal-hub.writable-volumes`). The volume lasts across deploys and is not backed up; a service
 keeps at most 200 runs a pipeline, the oldest removed first. The files are
@@ -575,6 +575,19 @@ what the owner says of a place by hand. The admin app's Explore screen (`/explor
 - **When a reading fails,** the screen says so, and `explore_readings_failing` in its metrics counts them.
   `explore_countries_waiting` counts the countries whose regions are still to be read, and `explore_towns` the towns it
   knows.
+
+## Trips: several days on one page
+
+The trips service (its own repository, `personal-hub-trips`; its README has the details) keeps what the owner wrote and chose about a
+trip, and puts the rest together from the services activities and photos each time one is opened. The admin app's Trips screen
+(`/trips`) shows them.
+
+- **While activities or photos are down** no trip can be opened, and without photos the list does not show either (its covers
+  come from there). Nothing is lost.
+- **The first opening** of a trip takes longer: the photos of its days are looked through for suggestions, and the recordings of
+  its activities are read for the heights. Both are kept.
+- **Large pictures** are asked for from the photos service, which makes them from the originals. A photo without an original in
+  the hub keeps its small one until it has.
 
 ## Food: meals, and the lunches from Teletál
 
