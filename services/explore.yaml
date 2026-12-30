@@ -56,7 +56,8 @@ services:
       personal-hub.subgraph: explore
       personal-hub.subgraph.admin: http://explore:8080/graphql/admin
       personal-hub.metrics: "8080"
-      # It publishes and consumes no events. A place to visit is looked up in OpenStreetMap by its name.
+      # It publishes and consumes no events. A place to visit is looked up in OpenStreetMap by its name,
+      # and so is a marked route; a GPX file comes from whatever public address is given.
       personal-hub.external: openstreetmap
       personal-hub.description: The countries, regions and towns the owner has been to, and the places they want to visit
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
