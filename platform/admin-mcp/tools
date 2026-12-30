@@ -56,6 +56,11 @@ get_photo
 get_weight
 get_sleep_and_heart
 get_weather
+find_on_map
+save_spot
+list_spots
+update_spot
+merge_spots
 get_food_days
 find_foods
 save_food
