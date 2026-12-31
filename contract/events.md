@@ -40,7 +40,7 @@ requested by `claude` and finished by `system`. Events that led to one another s
 | `actor` | When |
 |---|---|
 | `owner` | A request from the admin app |
-| `claude`, `chatgpt`, `gemini` | A request of that agent, through Admin MCP |
+| `claude`, `chatgpt`, `gemini`, `muse` | A request of that agent, through Admin MCP |
 | `automations` | A step of a rule, and what the automations app does itself |
 | `system` | Work with no request behind it: a worker, a schedule, a command, a backup, a deploy |
 | left out | A request that names no client: a webhook, a one-use upload link, a public link, another service |

@@ -222,8 +222,8 @@ platform's own services.
 
 ### Agents
 
-Three agents reach the private data as the owner: Claude (its apps' custom connector, and Claude
-Code), ChatGPT (its app, and Codex) and Gemini (its app, and Antigravity). They come
+Four agents reach the private data as the owner: Claude (its apps' custom connector, and Claude
+Code), ChatGPT (its app, and Codex), Gemini (its app, and Antigravity) and Muse (Meta's app). They come
 through Admin MCP (`admin-mcp`, repository personal-hub-admin-mcp, run from a pinned image) at
 `admin.<domain>/mcp` (beside the admin app's `/graphql`), an MCP server following the MCP
 authorization specification:
@@ -232,7 +232,7 @@ authorization specification:
    resource_metadata=…`. The protected resource metadata
    (`/.well-known/oauth-protected-resource/mcp`) names Dex as the authorization server; the
    client reads Dex's OpenID discovery document.
-2. The client logs in through Dex as its agent's public client, `claude`, `chatgpt` or `gemini` (no
+2. The client logs in through Dex as its agent's public client, `claude`, `chatgpt`, `gemini` or `muse` (no
    secret, PKCE; an agent's other programs come through the same login), asking for
    `offline_access`; Dex shows its "Grant access" screen once per connection, as MCP clients
    ask with `prompt=consent`. Dex has no dynamic client registration, so the connector is set

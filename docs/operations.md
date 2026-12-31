@@ -350,9 +350,9 @@ includes `bin/diagram`).
 
 ## Agents
 
-Claude, ChatGPT and Gemini reach the private data through Admin MCP (admin-mcp) at
+Claude, ChatGPT, Gemini and Muse reach the private data through Admin MCP (admin-mcp) at
 `https://admin.<domain>/mcp`, beside the admin app's `/graphql` (architecture, section 5). Each
-logs in as its own client in Dex (`claude`, `chatgpt`, `gemini`), without a secret. An agent's other
+logs in as its own client in Dex (`claude`, `chatgpt`, `gemini`, `muse`), without a secret. An agent's other
 programs come through that login (Claude Code, Codex).
 
 **Claude**, once per Claude account: in the Claude app, Settings → Connectors → Add custom
@@ -374,7 +374,8 @@ then takes a change over. Dex compares it exactly.
   with `/mcp`.
 - Muse, Meta's agent: its app's callback `https://agent.meta.ai/api/hatch/oauth/callback` as `MUSE_CALLBACKS`. Ask Muse
   in the chat for a custom connector to the MCP server's URL, streamable HTTP with OAuth; its form asks for the client ID,
-  `muse`, and for no secret. Admin MCP does not know this client yet and refuses its tokens.
+  `muse`, and for no secret. The login runs in the phone's browser, which has to be logged in at `muse.ai` with the same
+  account as the app: otherwise it ends on Muse's own login page, and nothing is connected.
 
 **One login per client:** Dex keeps one login (refresh token) per client and user, and a new one ends the
 one before it. So only one program can log in as an agent, on one computer. A second one that has to log
@@ -403,7 +404,7 @@ grep 'Public MCP tools'`; they come from the services' public tool files
 
 Cutting an agent off, from fastest to most thorough: remove the connector in its app (or block its
 tools there, in Claude's); take it out of admin-mcp's `MCP_CLIENTS` in `services/admin-mcp.yaml` and deploy (its
-tokens are refused at once); remove its client from Dex, for `chatgpt` and `gemini` by emptying its
+tokens are refused at once); remove its client from Dex, for `chatgpt`, `gemini` and `muse` by emptying its
 callbacks in `.env` (its refresh tokens stop working). All of them: `docker compose stop admin-mcp`.
 
 ## Files and Google Drive

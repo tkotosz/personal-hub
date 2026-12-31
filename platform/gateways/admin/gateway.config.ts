@@ -47,7 +47,7 @@ const adminApi = {
 };
 
 /** The agents that work through Admin MCP, as contract/graphql-conventions.md names them. */
-const AGENTS: ReadonlySet<string> = new Set(['claude', 'chatgpt', 'gemini']);
+const AGENTS: ReadonlySet<string> = new Set(['claude', 'chatgpt', 'gemini', 'muse']);
 
 /**
  * What every subgraph request carries: the correlation id, the owner's token (the login was

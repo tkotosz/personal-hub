@@ -1,6 +1,6 @@
 // Which client is calling: gateway-admin puts `x-hub-client` (and the owner's token) on every
 // subgraph request: always `admin-app` on `/graphql`, whatever the client sends; on Admin MCP's
-// private entry the agent that Admin MCP names (`claude`, `chatgpt`, `gemini`), and nothing else.
+// private entry the agent that Admin MCP names (`claude`, `chatgpt`, `gemini`, `muse`), and nothing else.
 // Runs the repository's real gateway configs against a fixture subgraph in a throwaway compose
 // project of its own; it never touches the local platform. Run: node tests/gateway-client/check.mjs
 import assert from 'node:assert/strict';
@@ -71,7 +71,7 @@ try {
     headers: { 'content-type': 'application/json', ...(credential ? { authorization: `Bearer ${credential}` } : {}), ...headers },
     body: JSON.stringify({ id: operationId }),
   });
-  for (const agent of ['claude', 'chatgpt', 'gemini']) {
+  for (const agent of ['claude', 'chatgpt', 'gemini', 'muse']) {
     assert.deepEqual(await seen(await entry(secret, { 'x-hub-client': agent })), { client: agent, authorization: owner });
   }
 
