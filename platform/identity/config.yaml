@@ -91,6 +91,15 @@ staticClients:
       - {{ . | strings.TrimSpace | quote }}
 {{- end }}
 {{- end }}
+{{- with .Env.MUSE_CALLBACKS }}
+  - id: muse
+    name: Muse
+    public: true
+    redirectURIs:
+{{- range strings.Split "," . }}
+      - {{ . | strings.TrimSpace | quote }}
+{{- end }}
+{{- end }}
 
 # Static login. Google is added as a connector once the domain exists.
 enablePasswordDB: true
