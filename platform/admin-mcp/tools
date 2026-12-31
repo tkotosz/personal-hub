@@ -52,6 +52,9 @@ update_item
 mark_item_gone
 add_item_note
 remove_item_entry
+list_kits
+save_kit
+add_to_kit
 find_photos
 get_photo
 get_weight
