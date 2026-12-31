@@ -653,6 +653,12 @@ that change (generate secrets there, for example `openssl rand -hex 16`). Locall
 (also part of `make up`) adds it to `.env` with the example's value; a new secret needs a
 real value there by hand.
 
+A setting production can work out needs no line on the server: the site's address is
+`${SITE_HOST:-${DOMAIN:?}}` wherever a service file needs it, `site.localhost` from `.env` locally and
+the bare domain in production. So never put `SITE_HOST` into the server's `.env`, unless the site is to
+answer at another address. After pulling this locally, `make setup` adds the line and makes the
+certificate again.
+
 ## Service tokens
 
 The platform's services that tell callers apart (files, shares) check tokens made from
