@@ -510,6 +510,8 @@ Connections screen (`/connections`, the connections service), granted to activit
   Strava. While explore is down, or has not looked an activity up yet, its lines wait. Activities still reads the peaks and
   towns itself too, for the countries of `PEAK_COUNTRIES` in `var/services/activities.env`: only to compare the two for a
   while, then that goes. A country to add belongs in explore's settings.
+- **On the site's map** (see "The site" below) the routes show once the owner switches that on, without name, date or sport. An
+  activity marked "Not on my site's map" stays off it.
 - **Weather:** each activity's weather is looked up once at Open-Meteo, right after it comes in. When that fails, the
   worker's log says why and it is tried again an hour later.
 - **The hub's lines on Strava:** below the owner's description the hub can add lines of its own, for activities that
