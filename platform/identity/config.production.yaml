@@ -90,6 +90,15 @@ staticClients:
       - {{ . | strings.TrimSpace | quote }}
 {{- end }}
 {{- end }}
+{{- with .Env.MUSE_CALLBACKS }}
+  - id: muse
+    name: Muse
+    public: true
+    redirectURIs:
+{{- range strings.Split "," . }}
+      - {{ . | strings.TrimSpace | quote }}
+{{- end }}
+{{- end }}
 
 # Google is the only way to log in; with one connector Dex goes straight to it. Any Google
 # account can complete the login, and gateway-admin refuses every email but the allowed one.

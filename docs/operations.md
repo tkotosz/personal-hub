@@ -361,7 +361,7 @@ and no secret. Then Connect: Google login, then Dex's "Grant access". The connec
 the Claude apps and in Claude Code logged in with the same account. Each tool can then be set
 to always allowed, needs approval, or blocked.
 
-**ChatGPT and Gemini** need their callback in the server's `.env`; `docker compose up -d identity`
+**ChatGPT, Gemini and Muse** need their callback in the server's `.env`; `docker compose up -d identity`
 then takes a change over. Dex compares it exactly.
 
 - ChatGPT: the app's form for a custom MCP server shows the callback
@@ -372,6 +372,9 @@ then takes a change over. Dex compares it exactly.
 - Gemini: Antigravity's callback `https://antigravity.google/oauth-callback` as `GEMINI_CALLBACKS`; in
   `~/.gemini/config/mcp_config.json` the server's `serverUrl` and `oauth.clientId` `gemini`. Log in
   with `/mcp`.
+- Muse, Meta's agent: its app's callback `https://agent.meta.ai/api/hatch/oauth/callback` as `MUSE_CALLBACKS`. Ask Muse
+  in the chat for a custom connector to the MCP server's URL, streamable HTTP with OAuth; its form asks for the client ID,
+  `muse`, and for no secret. Admin MCP does not know this client yet and refuses its tokens.
 
 **One login per client:** Dex keeps one login (refresh token) per client and user, and a new one ends the
 one before it. So only one program can log in as an agent, on one computer. A second one that has to log

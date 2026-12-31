@@ -164,6 +164,7 @@ services:
       # Where Dex may send the browser after an agent's login (docs/operations.md, "Agents").
       CHATGPT_CALLBACKS: ${CHATGPT_CALLBACKS:-}
       GEMINI_CALLBACKS: ${GEMINI_CALLBACKS:-}
+      MUSE_CALLBACKS: ${MUSE_CALLBACKS:-}
     volumes:
       - ./platform/identity/config.yaml:/etc/dex/config.yaml:ro
     depends_on:
