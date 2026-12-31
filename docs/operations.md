@@ -610,8 +610,8 @@ of foods of their own.
   notification; handing the same text over again, after a fix, is safe (an order is kept once).
 - **The dishes** ordered are looked up one in 15 seconds at most. `food_dishes_to_look_up` in its
   metrics counts those still waiting; a few that Teletál has no page for wait a day at a time.
-- **Meals** are entered on the admin app's Food page or told to Claude (`save_meal`). An ordered lunch counts
-  once the owner says that they ate it, or by itself when its day is over and nothing was told. A rule can
+- **Meals** are entered on the admin app's Food page or told to Claude (`save_meal`). An ordered dish counts
+  only once the owner says that they ate it: it waits for that on its day and the two after it. A rule can
   ask `food_lunch_to_tell` for today's lunch nobody told of, to remind them. The service asks no outside food
   database: Claude looks a new food up, and it is saved once the owner agrees with the values.
 - **The menus** are read once a day. `food_menus_failing` says whether the last look failed; after a day
