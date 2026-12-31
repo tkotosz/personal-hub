@@ -63,7 +63,7 @@ services:
       # Its connections.yaml: the Anthropic API key, which connections keeps.
       personal-hub.connections: "true"
       personal-hub.metrics: "8080"
-      personal-hub.events.publishes: inventory.item.*, inventory.purchase.*, inventory.order.*, inventory.orderMail.settled, inventory.notification.requested, inventory.searchDocument.*, inventory.searchReindex.completed
+      personal-hub.events.publishes: inventory.item.*, inventory.kit.*, inventory.purchase.*, inventory.order.*, inventory.orderMail.settled, inventory.notification.requested, inventory.searchDocument.*, inventory.searchReindex.completed
       personal-hub.events.consumes: search.reindex.requested
       personal-hub.external: anthropic
       personal-hub.description: "What the owner has: items, purchases, warranties, receipts; and the orders on their way"
