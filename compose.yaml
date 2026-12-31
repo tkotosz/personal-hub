@@ -302,6 +302,7 @@ services:
       traefik.http.routers.site-api.middlewares: site-api-rate-limit,compress@file
       traefik.http.middlewares.site-api-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.site-api-rate-limit.ratelimit.burst: "60"
+      traefik.http.middlewares.site-api-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 

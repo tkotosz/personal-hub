@@ -80,6 +80,7 @@ services:
       traefik.http.routers.trips-pictures.middlewares: trips-pictures-rate-limit
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.average: "30"
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.burst: "150"
+      traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.trips-guests.loadbalancer.server.port: "8080"
     tmpfs: [/tmp]
     volumes: *trips-volumes
