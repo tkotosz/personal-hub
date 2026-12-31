@@ -1,0 +1,29 @@
+#!/usr/bin/env sh
+# Tries every saved query of the public API (platform/gateways/public/operations) on the public schemas
+# of the images in versions.env, composed as the gateway has them after the deploy. Starts nothing (a
+# pull request's check). The check before a deploy can't do it: it knows the queries of the version
+# before. Exits 1 and names the query when one is not valid.
+#
+#   bin/check-public-queries
+set -eu
+cd "$(dirname "$0")/.."
+queries=platform/gateways/public/operations
+if ! ls "$queries"/*.graphql >/dev/null 2>&1; then echo "No saved queries to try"; exit 0; fi
+
+schemas=$(mktemp -d)
+trap 'rm -rf "$schemas"' EXIT
+# The services that say they have public data (contract/labels.md).
+for file in $(grep -l '^ *personal-hub\.subgraph\.public:' services/*.yaml); do
+  name=$(basename "$file" .yaml)
+  version=$(sed -n "s/^$(printf '%s' "$name" | tr 'a-z-' 'A-Z_')_VERSION=//p" versions.env)
+  image=tkotosz/personal-hub-$name:$version
+  mkdir -p "$schemas/$name/schema"
+  container=$(docker create "$image")
+  copied=true
+  docker cp -q "$container:/app/schema/public.graphql" "$schemas/$name/schema/public.graphql" || copied=false
+  docker rm "$container" >/dev/null
+  [ "$copied" = true ] || { echo "$file says it has public data, but $image has no /app/schema/public.graphql" >&2; exit 1; }
+done
+chmod -R a+rX "$schemas"
+tools=$(docker build -q contract/tools)
+docker run --rm -v "$schemas:/candidate:ro" -v "$PWD/$queries:/operations/public:ro" "$tools" queries

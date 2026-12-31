@@ -27,6 +27,9 @@ design decisions. If a change deviates from it, update it in the same change.
 - `bin/check-composition` — whether Compose accepts the composition, locally and in production, and every
   service is included and has a version; starts nothing (a pull request's check, with
   `bin/check-versions < versions.env`).
+- `bin/check-public-queries` — tries the public API's saved queries on the public schemas of the images
+  in `versions.env`; `bin/site-queries --check` — whether the site's are those of its version (both a
+  pull request's checks). `make public-gateway-check`, `make site-queries-check` — tests of their own.
 - `make contract-verify` — contract checks for every running service (GraphQL conventions,
   health, metrics, MCP tool files, temporary files, event and outside-service labels, consumed
   events against the broker's bindings).

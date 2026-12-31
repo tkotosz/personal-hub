@@ -1,5 +1,6 @@
 # What a pull request has to pass: the versions it names are published, the composition is valid
-# locally and in production, and the contract tools' own checks.
+# locally and in production, the public API's saved queries fit the services' public schemas, and the
+# checks of the contract tools and of the public gateway.
 
 name: Checks
 
@@ -26,5 +27,7 @@ jobs:
         run: make lint test
       - name: The site's saved queries are those of its version
         run: make site-queries-check && bin/site-queries --check
+      - name: Every saved query is valid on the services' public schemas
+        run: bin/check-public-queries
       - name: The public API runs saved queries only
         run: make public-gateway-check

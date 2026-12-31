@@ -1,6 +1,7 @@
 // contract-tools: `compose` composes the gateways' supergraphs from the running services, has the
 // schema registry check them and writes them when it may; `check` has the registry check the new
-// subgraphs of services before they are deployed (bin/check-deploy); `verify` checks every running
+// subgraphs of services before they are deployed (bin/check-deploy); `queries` tries the public API's
+// saved queries on services' public schemas (bin/check-public-queries); `verify` checks every running
 // service against the service contract; `diagram` draws the platform from its labels.
 // `compose` and `verify` read the services from a JSON file that bin/compose-schema writes from
 // Docker labels; `diagram` reads what bin/diagram collects with Docker.
@@ -11,6 +12,7 @@ import { compose, composeSdls, type Composition } from './compose.ts';
 import { page } from './diagram.ts';
 import type { Binding } from './labels.ts';
 import { fromComposeConfig, fromInspect, platformOf, type Container } from './platform.ts';
+import { brokenQueries } from './queries.ts';
 import {
   adminMcpOperationsIn,
   operationsIn,
@@ -45,14 +47,14 @@ const { positionals, values } = parseArgs({
     'accept-breaking': { type: 'boolean', default: false },
     'without-registry': { type: 'boolean', default: false },
     // check: the services that change, separated by commas, and a folder with each one's new files
-    // (<name>/schema/*.graphql, <name>/mcp-tools/*.graphql)
+    // (<name>/schema/*.graphql, <name>/mcp-tools/*.graphql); queries: that folder, every service in it
     service: { type: 'string' },
     candidate: { type: 'string', default: '/candidate' },
   },
 });
 const command = positionals[0];
 const variants: Variant[] = ['admin', 'public'];
-const subgraphs = command === 'diagram' || command === 'check' ? [] : await readSubgraphs(values.subgraphs);
+const subgraphs = command === 'diagram' || command === 'check' || command === 'queries' ? [] : await readSubgraphs(values.subgraphs);
 const registry = new Registry(values.registry, process.env.OWNER_TOKEN ?? '');
 const knownAdminMcpOperations = () => adminMcpOperationsIn(
   values['admin-mcp-manifest'] ?? '/work/admin-mcp/manifest.json',
@@ -261,6 +263,17 @@ if (command === 'diagram') {
   if (live.admin === null && live.public === null) console.log('schemas: no live version yet, nothing to compare with');
   const allowed = await checked({ kind: 'deploy', service: services.join(', '), publish: false, acceptBreaking, variants: apis, operations });
   process.exitCode = allowed ? 0 : 1;
+} else if (command === 'queries') {
+  // In a pull request (bin/check-public-queries): nothing runs, so every public schema comes from its image.
+  const services = (await readdir(values.candidate)).sort();
+  const sdls = await Promise.all(
+    services.map(async (service) => ({ service, url: `http://${service}`, sdl: await readFile(`${values.candidate}/${service}/schema/public.graphql`, 'utf8') })),
+  );
+  const queries = await operationsIn(values['public-operations'], 'public', 'public-operations');
+  const broken = brokenQueries(sdls.length === 0 ? null : composeSdls(sdls, 'public').publicSdl, queries);
+  for (const { source, message } of broken) console.error(`${source}: ${message}`);
+  console.log(`tried ${queries.length} saved queries on the public schemas of ${services.join(', ') || '(no service)'}: ${broken.length === 0 ? 'all are valid' : `${new Set(broken.map((b) => b.source)).size} not valid`}`);
+  process.exitCode = broken.length === 0 ? 0 : 1;
 } else if (command === 'verify') {
   let failed = false;
   // The broker's bindings (bin/compose-schema writes them); without them that check is skipped.
@@ -277,6 +290,6 @@ if (command === 'diagram') {
   if (subgraphs.length === 0) console.log('no running services to verify');
   process.exitCode = failed ? 1 : 0;
 } else {
-  console.error('usage: contract-tools compose | check | verify | diagram');
+  console.error('usage: contract-tools compose | check | queries | verify | diagram');
   process.exitCode = 2;
 }

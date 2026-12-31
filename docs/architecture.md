@@ -304,6 +304,9 @@ automations app's steps. A workflow an agent should do gets a curated tool in Ad
   introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
   client against `api.localhost` before they are saved as files. An id it does not know has the
   folder read again, at most every 5 seconds: a deploy may start a client's new version first.
+- **Every saved query is tried** in a pull request's checks on the public schemas of the images in
+  `versions.env`, composed (`bin/check-public-queries`). The check before a deploy knows only the
+  queries of the version before.
 - **How long an answer may be kept:** a saved query asked by GET (`?documentId=…&variables=…`) and
   answered without errors says `Cache-Control: public, max-age=60`, everything else `no-store`. The
   proxy compresses the public API's text answers with its middleware `compress`
