@@ -38,11 +38,14 @@ docker compose --profile tools pull -q contract-tools
 step "Databases, broker users and secrets"
 docker compose up -d --no-build --wait database message-broker
 bin/services
+# Before the services whose routes name what is new in its files.
+bin/restart-proxy
 step "Starting what changed"
 docker compose up -d --no-build --wait --remove-orphans
 
 # `docker compose up` recreates a container only when its Compose settings change, not when
-# the content of a file it mounts does. These containers read files from these folders.
+# the content of a file it mounts does. These containers read files from these folders
+# (the proxy does too: bin/restart-proxy, above).
 changed=$(git diff --name-only "$previous" "$commit")
 while read -r folder service; do
   if printf '%s\n' "$changed" | grep -q "^$folder"; then
@@ -55,7 +58,6 @@ platform/gateways/admin/ gateway-admin
 platform/gateways/public/ gateway-public
 platform/gateways/mcp-tools.ts gateway-public
 platform/login-check/ login-check
-infra/proxy/ proxy
 infra/telemetry-collector/ telemetry-collector
 infra/message-broker/ message-broker
 MOUNTS

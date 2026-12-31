@@ -23,6 +23,8 @@ jobs:
         run: bin/check-versions < versions.env
       - name: The composition is valid
         run: bin/check-composition
+      - name: The proxy is restarted for its new files
+        run: make restart-proxy-check
       - name: Contract tools
         run: make lint test
       - name: The site's saved queries are those of its version
