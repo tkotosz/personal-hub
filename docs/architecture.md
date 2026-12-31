@@ -386,7 +386,8 @@ TypeScript, its database as the job queue, CloudEvents from an outbox table) is 
    `versions.env`. `make up service=<name>` locally and the deploy in production then make its database
    role and database, its RabbitMQ user (allowed the `events` exchange and queues named `<name>` or
    `<name>.*`) and its `SERVICE_TOKEN` (section 5), once, into `var/services/<name>.env`
-   (`bin/services`; a secret only this service needs is a line of its own there).
+   (`bin/services`; a secret only this service needs is a line of its own there). A service without a
+   database and secrets has no `env_file` in its description, and gets none of these.
 3. **Labels on its main container** (every label: `contract/labels.md`):
    `personal-hub.subgraph*` (section 6) for the gateways, `personal-hub.metrics=<port>` for
    the collector, `personal-hub.mcp-tools` when it serves tool files, and, when it uses

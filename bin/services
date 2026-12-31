@@ -9,7 +9,8 @@
 # broker started (make up and bin/server-update do it).
 #
 # A new platform service: its name in the first list. An app (profile `apps` in its file) needs no list:
-# it gets its settings where it is switched on (COMPOSE_PROFILES in .env: `apps` for all, or its name).
+# it gets its settings where it is switched on (COMPOSE_PROFILES in .env: `apps` for all, or its name),
+# unless its file does not ask for them (no `env_file`: the site has no database and no secret).
 # A secret only one service needs is a line of its own.
 set -eu
 cd "$(dirname "$0")/.."
@@ -74,6 +75,7 @@ profiles=,$(value .env COMPOSE_PROFILES),
 for name in $(grep -l '^ *profiles: \[apps, ' services/*.yaml | sed 's|.*/||; s|\.yaml$||'); do
   case $profiles in *,apps,* | *",$name,"*) ;; *) continue ;; esac
   file=var/services/$name.env
+  grep -q "$file" "services/$name.yaml" || continue
   grep -q '^DATABASE_URL=' "$file" 2>/dev/null || bin/add-service "$name" "$file"
   set_value "$file" SERVICE_TOKEN "$(bin/service-token "$name")"
 
