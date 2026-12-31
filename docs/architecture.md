@@ -515,7 +515,9 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 | The platform's own images (contract-tools, backup) built by GitHub Actions, tagged with the commit; platform services' images published by their repositories (`vX.Y.Z`), their versions in `versions.env`; all pulled from Docker Hub | contract-tools and the fixture built locally; the pinned platform service images built in their repositories (`make image`) until they are on Docker Hub |
 
 The proxy listens on every address of the server; dashboards and the broker's management UI
-are not published. Deploying and running the server: `docs/operations.md`. Database backups
+are not published. In production it is also on a network of its own with IPv6, `edge`: only there does
+it see the address of a visitor over IPv6, which every rate limit counts by its /64 network
+(`bin/check-composition` checks both). Deploying and running the server: `docs/operations.md`. Database backups
 are not built yet.
 
 ## 14. Repository layout

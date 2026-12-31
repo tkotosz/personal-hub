@@ -62,6 +62,7 @@ services:
       traefik.http.routers.shares.middlewares: shares-rate-limit
       traefik.http.middlewares.shares-rate-limit.ratelimit.average: "10"
       traefik.http.middlewares.shares-rate-limit.ratelimit.burst: "30"
+      traefik.http.middlewares.shares-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.shares.loadbalancer.server.port: "8080"
     depends_on:
       shares-migrate: { condition: service_completed_successfully }

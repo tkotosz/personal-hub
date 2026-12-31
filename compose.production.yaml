@@ -30,7 +30,11 @@ services:
       - --metrics.prometheus.entrypoint=metrics
     environment:
       CF_DNS_API_TOKEN: ${CLOUDFLARE_DNS_API_TOKEN}
-    # Both IPv4 and IPv6, on every address of the server.
+    # Both IPv4 and IPv6, on every address of the server. Over IPv6 the proxy sees who asks only on a
+    # network that has IPv6 itself: without `edge` they all come from the network's own gateway, and
+    # share one rate limit. The other containers need none, so `default` stays as it is.
+    networks:
+      edge:
     ports: !override
       - 80:80
       - 443:443
@@ -62,6 +66,7 @@ services:
       traefik.http.routers.identity.middlewares: auth-rate-limit
       traefik.http.middlewares.auth-rate-limit.ratelimit.average: "5"
       traefik.http.middlewares.auth-rate-limit.ratelimit.burst: "20"
+      traefik.http.middlewares.auth-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
 
   telemetry-collector:
     environment:
@@ -85,12 +90,14 @@ services:
       traefik.http.routers.admin-api.middlewares: admin-api-rate-limit
       traefik.http.middlewares.admin-api-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.admin-api-rate-limit.ratelimit.burst: "50"
+      traefik.http.middlewares.admin-api-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
 
   admin-mcp:
     labels:
       traefik.http.routers.mcp.middlewares: mcp-rate-limit
       traefik.http.middlewares.mcp-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.mcp-rate-limit.ratelimit.burst: "50"
+      traefik.http.middlewares.mcp-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
 
   # files keeps the bytes in the owner's Google Drive in production.
   files-migrate:
@@ -159,6 +166,11 @@ services:
     logging:
       driver: json-file
       options: { max-size: 10m, max-file: "3" }
+
+networks:
+  # Only the proxy is on it: the way in from outside, with IPv6.
+  edge:
+    enable_ipv6: true
 
 volumes:
   letsencrypt:
