@@ -100,7 +100,8 @@ server: `admin.localhost/mcp`).
 - What writes to the running platform holds the deploy lock (`bin/with-lock`).
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
-  gateway-public; in production only registered operations run.
+  gateway-public; in production only registered operations run (`make public-gateway-check` tries a
+  gateway like production's).
 - Metrics follow the `<service>_…` names the dashboards in `infra/grafana/` query.
 - Configuration comes from environment variables only; secrets never go into git, images or
   build args. New variables go into `.env.example` (placeholders) and `bin/setup` (generated

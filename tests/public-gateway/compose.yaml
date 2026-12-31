@@ -1,0 +1,36 @@
+# A throwaway public API for check.mjs: the real gateway-public config as in production
+# (PUBLIC_API_OPEN=false) with a folder of saved queries that check.mjs writes, the real proxy
+# middlewares in front, and a fixture standing in for the one subgraph and for a service with
+# pictures. Started by check.mjs under its own project name, on random loopback ports.
+services:
+  proxy:
+    image: traefik:v3.8.1
+    command:
+      - --entrypoints.web.address=:8080
+      - --providers.file.directory=/etc/traefik/dynamic
+    volumes:
+      - ../../infra/proxy/middlewares.yaml:/etc/traefik/dynamic/middlewares.yaml:ro
+      - ./routes.yaml:/etc/traefik/dynamic/routes.yaml:ro
+    ports:
+      - "127.0.0.1::8080"
+  fixture:
+    image: node:26.15.0-alpine
+    command: node /fixture.mjs
+    volumes:
+      - ./fixture.mjs:/fixture.mjs:ro
+    ports:
+      - "127.0.0.1::8080"
+  gateway-public:
+    image: ghcr.io/graphql-hive/gateway:3.0.2
+    command: supergraph --disable-websockets
+    environment:
+      PUBLIC_API_OPEN: "false"
+    volumes:
+      - ../../platform/gateways/public/gateway.config.ts:/gateway/gateway.config.ts:ro
+      - ../../platform/gateways/mcp-tools.ts:/gateway/mcp-tools.ts:ro
+      - ./supergraph:/gateway/supergraph:ro
+      - ${PUBLIC_FIXTURE_OPERATIONS_DIR:?}:/persisted-documents:ro
+    ports:
+      - "127.0.0.1::4000"
+    depends_on:
+      - fixture

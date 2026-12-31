@@ -1,9 +1,24 @@
-# Runs on every route (compose.yaml, the websecure entry point).
 http:
   middlewares:
+    # Runs on every route (compose.yaml, the websecure entry point).
     # Who is calling is said by the platform's own doors (contract/graphql-conventions.md): a
     # name sent from outside is removed, also on the routes that go straight to a service.
     no-client-name:
       headers:
         customRequestHeaders:
           X-Hub-Client: ""
+    # For the routes that name it (`compress@file`): text answers over 1 kB. Pictures are compressed
+    # already, and a stream of events must not wait to be.
+    compress:
+      compress:
+        includedContentTypes:
+          - application/graphql-response+json
+          - application/javascript
+          - application/json
+          - application/manifest+json
+          - application/xml
+          - text/css
+          - text/html
+          - text/javascript
+          - text/plain
+          - text/xml

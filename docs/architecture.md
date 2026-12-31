@@ -299,9 +299,15 @@ automations app's steps. A workflow an agent should do gets a curated tool in Ad
 - `make contract-verify` checks every running service against the contract.
 - Public operations are registered as files in `platform/gateways/public/operations/`; a
   client sends the sha256 of the file's bytes as `documentId`. In production anything else
-  is refused and introspection is off. Locally gateway-public also accepts query text and
+  is refused and introspection is off (`make public-gateway-check` tries that on a gateway of its
+  own). Locally gateway-public also accepts query text and
   introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
-  client against `api.localhost` before they are saved as files.
+  client against `api.localhost` before they are saved as files. An id it does not know has the
+  folder read again, at most every 5 seconds: a deploy may start a client's new version first.
+- **How long an answer may be kept:** a saved query asked by GET (`?documentId=…&variables=…`) and
+  answered without errors says `Cache-Control: public, max-age=60`, everything else `no-store`. The
+  proxy compresses the public API's text answers with its middleware `compress`
+  (`infra/proxy/middlewares.yaml`), which any route may name as `compress@file`.
 - **Admin MCP's private entry** ([admin-mcp-gateway.md](admin-mcp-gateway.md)) is gateway-admin's
   `/internal/admin-mcp/graphql`: Admin MCP's own credential and an operation ID from the manifest,
   run as the owner over the same admin supergraph. Traefik routes only the browser `/graphql`
