@@ -1,0 +1,129 @@
+// The public API as it is in production, where only saved queries run (a local platform allows all, so
+// `make e2e` can't tell): one asked by GET works and may be kept for a minute, an answer with errors
+// may not, query text is refused, and a query saved while the gateway runs is found. And the proxy
+// compresses text, not pictures. Runs the repository's real gateway config and proxy middlewares in a
+// throwaway compose project of its own; it never touches the local platform.
+// Run: node tests/public-gateway/check.mjs
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmodSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+const config = fileURLToPath(new URL('compose.yaml', import.meta.url));
+const project = 'hub-public-gateway-check-' + process.pid;
+const folder = mkdtempSync(join(tmpdir(), 'public-gateway-'));
+chmodSync(folder, 0o755);
+const id = (document) => createHash('sha256').update(document).digest('hex');
+function save(name, document) {
+  const file = join(folder, name + '.graphql');
+  writeFileSync(file + '.tmp', document);
+  chmodSync(file + '.tmp', 0o644);
+  renameSync(file + '.tmp', file);
+}
+const lines = 'query Lines($count: Int!) { fixtureLines(count: $count) }\n';
+const broken = 'query Broken { fixtureLines(count: 1) fixtureBroken }\n';
+const later = 'query Later($count: Int!) { later: fixtureLines(count: $count) }\n';
+const never = 'query Never { fixtureLines(count: 2) }\n';
+save('lines', lines);
+save('broken', broken);
+
+function compose(...args) {
+  return execFileSync('docker', ['compose', '-f', config, '-p', project, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, PUBLIC_FIXTURE_OPERATIONS_DIR: folder },
+  }).trim();
+}
+
+async function waitFor(url) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(1000) }).catch(() => null);
+    if (response?.ok) return response;
+    await sleep(500);
+  }
+  throw new Error(`Not ready: ${url}`);
+}
+
+const KEPT = 'public, max-age=60';
+
+try {
+  compose('up', '-d');
+  const gateway = 'http://' + compose('port', 'gateway-public', '4000');
+  const fixture = 'http://' + compose('port', 'fixture', '8080');
+  const proxy = 'http://' + compose('port', 'proxy', '8080');
+  await waitFor(fixture + '/fixture/calls');
+  await waitFor(gateway + '/readiness');
+  const calls = async () => (await (await fetch(fixture + '/fixture/calls')).json()).calls;
+  const get = async (parameters, base = gateway, headers = {}) => {
+    const response = await fetch(`${base}/graphql?${new URLSearchParams(parameters)}`, { headers });
+    return { response, kept: response.headers.get('cache-control'), body: await response.json() };
+  };
+  const post = async (payload) => {
+    const response = await fetch(gateway + '/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return { response, kept: response.headers.get('cache-control'), body: await response.json() };
+  };
+  const refused = (answer, what) => {
+    assert.ok(answer.body.errors?.length > 0 && answer.body.data == null, `${what} was answered: ${JSON.stringify(answer.body)}`);
+    assert.equal(answer.kept, 'no-store', `${what} may be kept`);
+  };
+
+  // A saved query asked by GET: answered, and kept for a minute. By POST: answered, not kept.
+  const variables = JSON.stringify({ count: 2 });
+  const two = { fixtureLines: ['Lantern Way, stage 1', 'Lantern Way, stage 2'] };
+  const asked = await get({ documentId: id(lines), variables });
+  assert.deepEqual([asked.response.status, asked.body, asked.kept], [200, { data: two }, KEPT]);
+  const posted = await post({ documentId: id(lines), variables: { count: 2 } });
+  assert.deepEqual([posted.response.status, posted.body, posted.kept], [200, { data: two }, 'no-store']);
+
+  // Its data comes, and an error with it: not kept, and neither is one that lacks a variable.
+  const failed = await get({ documentId: id(broken) });
+  assert.equal(failed.body.errors?.length, 1);
+  assert.deepEqual([failed.body.data, failed.kept], [{ fixtureLines: ['Lantern Way, stage 1'], fixtureBroken: null }, 'no-store']);
+  refused(await get({ documentId: id(lines) }), 'a saved query without its variable');
+
+  // Query text and introspection are refused before the subgraph is reached, also beside a known id.
+  const before = await calls();
+  refused(await get({ query: never }), 'query text by GET');
+  refused(await post({ query: never }), 'query text by POST');
+  refused(await get({ documentId: id(lines), query: never, variables }), 'query text beside a known id');
+  refused(await post({ query: '{ __schema { queryType { name } } }' }), 'introspection');
+  refused(await get({}), 'no query at all');
+  assert.equal(await calls(), before, 'a refused request reached the subgraph');
+
+  // An unknown id has the folder read again, but not at every question. (It was read at the start:
+  // by now that is long enough ago, or this waits.)
+  await sleep(5_000);
+  refused(await get({ documentId: id(never) }), 'an unknown id');
+  save('later', later);
+  refused(await get({ documentId: id(later), variables }), 'a query saved a moment after the folder was read');
+  await sleep(5_000);
+  const found = await get({ documentId: id(later), variables });
+  assert.deepEqual([found.body, found.kept], [{ data: { later: two.fixtureLines } }, KEPT]);
+  assert.equal((await get({ documentId: id(lines), variables })).kept, KEPT, 'a query known from the start was lost');
+
+  // Through the proxy: a long answer is compressed, a picture is not, nor anything nobody asked for.
+  const long = { documentId: id(lines), variables: JSON.stringify({ count: 500 }) };
+  for (const encoding of ['gzip', 'br']) {
+    const { response, kept, body } = await get(long, proxy, { 'accept-encoding': encoding });
+    assert.deepEqual([response.headers.get('content-encoding'), kept, body.data.fixtureLines.length], [encoding, KEPT, 500]);
+    assert.match(response.headers.get('vary') ?? '', /accept-encoding/i);
+  }
+  assert.equal((await get(long, proxy, { 'accept-encoding': 'identity' })).response.headers.get('content-encoding'), null);
+  const picture = await fetch(proxy + '/pictures/owl-rock', { headers: { 'accept-encoding': 'gzip, br' } });
+  assert.deepEqual([picture.headers.get('content-encoding'), (await picture.arrayBuffer()).byteLength], [null, 20_000]);
+
+  console.log('Public gateway check passed: saved queries by GET are answered and kept for a minute, answers with errors are not kept, query text is refused, a query saved later is found, and the proxy compresses text but no pictures.');
+} catch (error) {
+  try { console.error(compose('logs', '--no-color')); } catch { /* nothing to show */ }
+  throw error;
+} finally {
+  compose('down', '--remove-orphans', '--timeout', '1');
+  rmSync(folder, { recursive: true, force: true });
+}

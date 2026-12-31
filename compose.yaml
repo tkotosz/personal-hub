@@ -291,9 +291,10 @@ services:
       traefik.enable: "true"
       # The public GraphQL API and the public MCP server, both without login.
       traefik.http.routers.public-api.rule: Host(`${API_HOST}`) && (Path(`/graphql`) || Path(`/mcp`))
-      traefik.http.routers.public-api.middlewares: public-api-rate-limit
+      traefik.http.routers.public-api.middlewares: public-api-rate-limit,compress@file
       traefik.http.middlewares.public-api-rate-limit.ratelimit.average: "10"
       traefik.http.middlewares.public-api-rate-limit.ratelimit.burst: "20"
+      traefik.http.middlewares.public-api-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 

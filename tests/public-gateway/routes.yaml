@@ -1,0 +1,22 @@
+# The proxy's routes in this check: the API and the pictures, both naming the platform's `compress`.
+http:
+  routers:
+    api:
+      rule: Path(`/graphql`)
+      service: gateway-public
+      entryPoints: [web]
+      middlewares: [compress@file]
+    pictures:
+      rule: PathPrefix(`/pictures/`)
+      service: fixture
+      entryPoints: [web]
+      middlewares: [compress@file]
+  services:
+    gateway-public:
+      loadBalancer:
+        servers:
+          - url: http://gateway-public:4000
+    fixture:
+      loadBalancer:
+        servers:
+          - url: http://fixture:8080

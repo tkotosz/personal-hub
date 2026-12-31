@@ -48,7 +48,8 @@ everything on `main`, so what is merged is ready for production. The run:
    was; correct `main` with another pull request, or, when the change is meant, start the action with
    "Accept breaking API changes" (`ACCEPT_BREAKING=1 make deploy`);
 3. **deploys** (`bin/server-update`): sets `IMAGE_TAG`, pulls, starts the database and the broker, gives
-   the services their settings (`bin/services`: made once in `var/services/<name>.env`, kept after), runs
+   the services their settings (`bin/services`: made once in `var/services/<name>.env`, kept after),
+   restarts the proxy when its files changed (`bin/restart-proxy`), runs
    `docker compose up -d --wait`, and restarts the containers whose configuration files (Dex, gateways,
    collector, broker) changed since the last deploy that succeeded (`var/deployed`), because Compose does
    not notice a changed file that a container mounts;
@@ -652,6 +653,13 @@ Claude renders, follows and deletes through the `wornways_*` tools (sharing thro
 that change (generate secrets there, for example `openssl rand -hex 16`). Locally `make setup`
 (also part of `make up`) adds it to `.env` with the example's value; a new secret needs a
 real value there by hand.
+
+A setting production can work out needs no line on the server: the site's address is
+`${SITE_HOST:-${DOMAIN:?}}` wherever a service file needs it, `site.localhost` from `.env` locally and
+the bare domain in production. So never put `SITE_HOST` into the server's `.env`, unless the site is to
+answer at another address. After pulling this locally, run `make up`: it adds the line, makes the
+certificate again and restarts the proxy, which would otherwise keep its old files and answer 404 on
+the routes that name something new in them (`bin/restart-proxy`).
 
 ## Service tokens
 

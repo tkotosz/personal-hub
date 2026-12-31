@@ -1,0 +1,4 @@
+type Query {
+  fixtureLines(count: Int!): [String!]
+  fixtureBroken: String
+}

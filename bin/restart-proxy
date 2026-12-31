@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# Restarts the running proxy when a file of infra/proxy (its middlewares, the local certificate) is newer
+# than its start. It mounts single files: Git and mkcert put a new file in the old one's place, which a
+# running container does not see, and Compose does not notice either. `make up` and every deploy run this
+# before they start what changed, because a route that names a middleware the proxy does not know answers 404.
+#
+#   bin/restart-proxy
+set -eu
+cd "$(dirname "$0")/.."
+container=$(docker compose ps -q proxy)
+[ -n "$container" ] || exit 0
+started=$(docker inspect -f '{{.State.StartedAt}}' "$container")
+[ -n "$(find infra/proxy -type f -newermt "$started")" ] || exit 0
+echo "== Restarting proxy: its configuration changed"
+docker compose restart proxy

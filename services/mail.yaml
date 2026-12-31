@@ -76,6 +76,7 @@ services:
       traefik.http.routers.mail-push.middlewares: mail-push-rate-limit
       traefik.http.middlewares.mail-push-rate-limit.ratelimit.average: "10"
       traefik.http.middlewares.mail-push-rate-limit.ratelimit.burst: "50"
+      traefik.http.middlewares.mail-push-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.routers.mail-push.service: mail
       traefik.http.services.mail.loadbalancer.server.port: "8080"
       # A writable volume that is not its cache (contract-verify): its kept failed runs.

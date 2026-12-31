@@ -299,9 +299,18 @@ automations app's steps. A workflow an agent should do gets a curated tool in Ad
 - `make contract-verify` checks every running service against the contract.
 - Public operations are registered as files in `platform/gateways/public/operations/`; a
   client sends the sha256 of the file's bytes as `documentId`. In production anything else
-  is refused and introspection is off. Locally gateway-public also accepts query text and
+  is refused and introspection is off (`make public-gateway-check` tries that on a gateway of its
+  own). Locally gateway-public also accepts query text and
   introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
-  client against `api.localhost` before they are saved as files.
+  client against `api.localhost` before they are saved as files. An id it does not know has the
+  folder read again, at most every 5 seconds: a deploy may start a client's new version first.
+- **Every saved query is tried** in a pull request's checks on the public schemas of the images in
+  `versions.env`, composed (`bin/check-public-queries`). The check before a deploy knows only the
+  queries of the version before.
+- **How long an answer may be kept:** a saved query asked by GET (`?documentId=…&variables=…`) and
+  answered without errors says `Cache-Control: public, max-age=60`, everything else `no-store`. The
+  proxy compresses the public API's text answers with its middleware `compress`
+  (`infra/proxy/middlewares.yaml`), which any route may name as `compress@file`.
 - **Admin MCP's private entry** ([admin-mcp-gateway.md](admin-mcp-gateway.md)) is gateway-admin's
   `/internal/admin-mcp/graphql`: Admin MCP's own credential and an operation ID from the manifest,
   run as the owner over the same admin supergraph. Traefik routes only the browser `/graphql`
@@ -377,7 +386,8 @@ TypeScript, its database as the job queue, CloudEvents from an outbox table) is 
    `versions.env`. `make up service=<name>` locally and the deploy in production then make its database
    role and database, its RabbitMQ user (allowed the `events` exchange and queues named `<name>` or
    `<name>.*`) and its `SERVICE_TOKEN` (section 5), once, into `var/services/<name>.env`
-   (`bin/services`; a secret only this service needs is a line of its own there).
+   (`bin/services`; a secret only this service needs is a line of its own there). A service without a
+   database and secrets has no `env_file` in its description, and gets none of these.
 3. **Labels on its main container** (every label: `contract/labels.md`):
    `personal-hub.subgraph*` (section 6) for the gateways, `personal-hub.metrics=<port>` for
    the collector, `personal-hub.mcp-tools` when it serves tool files, and, when it uses
@@ -505,7 +515,9 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 | The platform's own images (contract-tools, backup) built by GitHub Actions, tagged with the commit; platform services' images published by their repositories (`vX.Y.Z`), their versions in `versions.env`; all pulled from Docker Hub | contract-tools and the fixture built locally; the pinned platform service images built in their repositories (`make image`) until they are on Docker Hub |
 
 The proxy listens on every address of the server; dashboards and the broker's management UI
-are not published. Deploying and running the server: `docs/operations.md`. Database backups
+are not published. In production it is also on a network of its own with IPv6, `edge`: only there does
+it see the address of a visitor over IPv6, which every rate limit counts by its /64 network
+(`bin/check-composition` checks both). Deploying and running the server: `docs/operations.md`. Database backups
 are not built yet.
 
 ## 14. Repository layout

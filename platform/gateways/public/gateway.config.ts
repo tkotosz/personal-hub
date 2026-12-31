@@ -2,6 +2,7 @@
 // only registered (persisted) operations run and introspection is off; locally
 // (PUBLIC_API_OPEN=true) query text and introspection are allowed too, for writing new
 // public queries. Depth, size and cost are limited; rate limiting happens at the proxy.
+// A good answer to a saved query asked by GET may be kept for a minute, nothing else is.
 //
 // It is also the public MCP server, at api.<domain>/mcp, without login: its tools are the
 // operations in the services' public tool files (collected by bin/compose-schema into
@@ -32,6 +33,49 @@ function loadPersistedDocuments(root: string): Map<string, string> {
   return documents;
 }
 
+/** Unknown ids are cheap to send: the folder is not read again more often than this. */
+const READ_AGAIN_AFTER_MS = 5_000;
+
+/**
+ * Finds a registered operation by its id. An unknown id has the folder read again: a deploy starts
+ * a new version of a client before this gateway, with its operations already in the folder.
+ */
+function persistedDocuments(root: string): (id: string) => string | null {
+  let documents = loadPersistedDocuments(root);
+  let readAt = Date.now();
+  console.log(JSON.stringify({ level: 'info', msg: `loaded ${documents.size} persisted documents` }));
+  return (id) => {
+    if (!documents.has(id) && Date.now() - readAt >= READ_AGAIN_AFTER_MS) {
+      readAt = Date.now();
+      try {
+        documents = loadPersistedDocuments(root);
+        console.log(JSON.stringify({ level: 'info', msg: `loaded ${documents.size} persisted documents again` }));
+      } catch (error) {
+        // a file replaced in this moment: those known stay, the next try reads it
+        console.log(JSON.stringify({ level: 'warn', msg: `persisted documents not read again: ${String(error)}` }));
+      }
+    }
+    return documents.get(id) ?? null;
+  };
+}
+
+/**
+ * Browsers may keep the answer to a saved query asked by GET for a minute, so a page opened twice
+ * asks once. Only a whole answer: one with errors, and everything else, is not kept.
+ */
+function keepGoodAnswers(): GatewayPlugin {
+  const good = new WeakSet<Request>();
+  return {
+    onResultProcess({ request, result }) {
+      if (request.method !== 'GET' || !new URL(request.url).searchParams.has('documentId')) return;
+      if ('data' in result && !result.errors?.length) good.add(request);
+    },
+    onResponse({ request, response }) {
+      response.headers.set('cache-control', response.ok && good.has(request) ? 'public, max-age=60' : 'no-store');
+    },
+  };
+}
+
 const open = process.env.PUBLIC_API_OPEN === 'true';
 const MCP_PATH = '/mcp';
 // The services' public tool files, collected by bin/compose-schema into var/mcp-tools/public
@@ -50,8 +94,7 @@ function mcpPostOnly(): GatewayPlugin {
     },
   };
 }
-const documents = loadPersistedDocuments('/persisted-documents');
-console.log(JSON.stringify({ level: 'info', msg: `loaded ${documents.size} persisted documents` }));
+const savedDocument = persistedDocuments('/persisted-documents');
 
 export const gatewayConfig = defineConfig({
   // Composed from the running services by bin/compose-schema into var/supergraph/ (mounted
@@ -64,7 +107,7 @@ export const gatewayConfig = defineConfig({
   landingPage: false,
   graphiql: false,
   persistedDocuments: {
-    getPersistedOperation: (id: string) => documents.get(id.replace(/^sha256:/, '')) ?? null,
+    getPersistedOperation: (id: string) => savedDocument(id.replace(/^sha256:/, '')),
     // On /mcp the MCP plugin runs the operations of its tool files (fixed at start, checked
     // against the public API); a client there speaks MCP and cannot send a query of its own.
     allowArbitraryDocuments: (request: Request) => open || new URL(request.url).pathname === MCP_PATH,
@@ -78,6 +121,7 @@ export const gatewayConfig = defineConfig({
     ctx.log.info(`Public MCP tools: ${tools.map(toolName).join(', ') || 'none'}`);
     return [
       mcpPostOnly(),
+      keepGoodAnswers(),
       useMCP(ctx, {
         name: 'personal-hub-public',
         version: '1.0.0',

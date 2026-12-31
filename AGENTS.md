@@ -25,8 +25,12 @@ design decisions. If a change deviates from it, update it in the same change.
   `bin/compose-schema --accept-breaking` publishes them on purpose, `--without-registry` composes
   without asking it (docs/architecture.md, section 6).
 - `bin/check-composition` — whether Compose accepts the composition, locally and in production, and every
-  service is included and has a version; starts nothing (a pull request's check, with
+  service is included and has a version, and rate limits count IPv6 visitors apart; starts nothing (a pull request's check, with
   `bin/check-versions < versions.env`).
+- `bin/check-public-queries` — tries the public API's saved queries on the public schemas of the images
+  in `versions.env`; `bin/site-queries --check` — whether the site's are those of its version (both a
+  pull request's checks). `make public-gateway-check`, `make site-queries-check`,
+  `make restart-proxy-check` — tests of their own.
 - `make contract-verify` — contract checks for every running service (GraphQL conventions,
   health, metrics, MCP tool files, temporary files, event and outside-service labels, consumed
   events against the broker's bindings).
@@ -100,7 +104,8 @@ server: `admin.localhost/mcp`).
 - What writes to the running platform holds the deploy lock (`bin/with-lock`).
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
-  gateway-public; in production only registered operations run.
+  gateway-public; in production only registered operations run (`make public-gateway-check` tries a
+  gateway like production's).
 - Metrics follow the `<service>_…` names the dashboards in `infra/grafana/` query.
 - Configuration comes from environment variables only; secrets never go into git, images or
   build args. New variables go into `.env.example` (placeholders) and `bin/setup` (generated
