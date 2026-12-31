@@ -18,7 +18,7 @@ if grep -q "^ *profiles: \[apps, " "services/$name.yaml"; then
   # An app not switched on here (bin/app) has no settings yet.
   bin/app on "$name"; bin/services
 elif grep -q "var/services/$name\.env" "services/$name.yaml" && [ ! -f "var/services/$name.env" ]; then
-  # A service whose file asks for no settings needs none.
+  # (One whose file asks for no settings, as the admin app, needs none.)
   echo "Start the platform first: make up" >&2; exit 1
 fi
 

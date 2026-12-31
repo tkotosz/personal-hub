@@ -42,7 +42,7 @@ design decisions. If a change deviates from it, update it in the same change.
   makes one service's.
 - `make e2e` — the browser end-to-end check of the platform, with a tiny fixture subgraph,
   always including the platform services (files, shares, notifier, the admin app); the apps' checks
-  (activities, wornways) run when the app runs locally (`make up service=<app>`),
+  (activities, wornways, site) run when the app runs locally (`make up service=<app>`),
   otherwise they skip.
 
 Production (`docs/operations.md`): `make deploy` starts the Deploy action, which brings production to
@@ -53,7 +53,7 @@ Turnout service's failed runs on the server or copies one into `var/runs/<servic
 (`docs/operations.md`, "Failed runs").
 
 The local login is in `.env` (`ADMIN_EMAIL`, `ADMIN_PASSWORD`). Addresses: `admin.localhost`,
-`auth.localhost`, `api.localhost`, `share.localhost`, `grafana.localhost`, `traefik.localhost` (the agents' MCP
+`auth.localhost`, `api.localhost`, `share.localhost`, `site.localhost` (the public site), `grafana.localhost`, `traefik.localhost` (the agents' MCP
 server: `admin.localhost/mcp`).
 
 ## Layout
@@ -102,6 +102,8 @@ server: `admin.localhost/mcp`).
 - What the Deploy action prints is public: on the server only lines starting with `== ` go there
   (`bin/deploy-gate`), with no secrets in them.
 - What writes to the running platform holds the deploy lock (`bin/with-lock`).
+- The site's version in `versions.env` changes together with its saved queries (`bin/site-queries
+  <version>`), and only after the public fields it reads are live (docs/operations.md, "The site").
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
   gateway-public; in production only registered operations run (`make public-gateway-check` tries a

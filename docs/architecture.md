@@ -94,6 +94,9 @@ take them from Packagist, never from local folders.
                │                                 of a shared trip, no login; it asks the next one
                ├─ share.<domain>/trip/<address>/data, …/photos/<name> ──► trips ── what a guest
                │                                 of a shared trip gets, no login
+               ├─ <domain>                  ──► site ── the owner's public site, no login
+               ├─ <domain>/graphql          ──► gateway-public ── the same as api.<domain>/graphql
+               ├─ <domain>/pictures/…       ──► trips ── pictures of the adventures on the site
                ├─ api.<domain>/graphql      ──► gateway-public ── registered queries only
                ├─ api.<domain>/mcp          ──► gateway-public ── public MCP tools, no login
                ├─ api.<domain>/uploads/<token> ──► files ── one-use upload into inbox/,
@@ -129,6 +132,7 @@ one-off containers that never start with `make up`.
 | gateway-public | Hive Gateway with its MCP plugin | Public data without login: registered operations only, introspection off, depth and cost limits; also the public MCP server at `/mcp` (section 6); the proxy rate-limits both. |
 | login-check | Node (no dependencies) | The door for requests that need the login and are not GraphQL (the file route): the proxy asks it first; it checks the login token as gateway-admin does and passes the request on with the owner's token. No route of its own. |
 | admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files and, on a port of its own, the public page of a shared trip. |
+| site | image of `personal-hub-site`, pinned | The owner's public site at the bare domain: the app's built files, and a small Node server that puts titles and previews into its pages. Without a login, a database or settings of its own; it knows only what gateway-public answers. Runs with the apps. |
 | files, files-migrate, files-worker | image of `personal-hub-files`, pinned | A platform service: the platform's files in the owner's Google Drive (a local folder locally); the HTTP API for the bytes, GraphQL for the list (`contract/files.md`). |
 | shares, shares-migrate, shares-worker | image of `personal-hub-shares`, pinned | A platform service: public links to private files, the only public route to them (`share.<domain>/<token>`). |
 | notifier, notifier-migrate, notifier-worker | image of `personal-hub-notifier`, pinned | A platform service: notifications to the owner's devices as Web Push (`contract/notifications.md`); services ask with a `<service>.notification.requested` event, the worker delivers. |
@@ -304,6 +308,11 @@ automations app's steps. A workflow an agent should do gets a curated tool in Ad
   introspection (`PUBLIC_API_OPEN`), so new public queries can be written with a GraphQL
   client against `api.localhost` before they are saved as files. An id it does not know has the
   folder read again, at most every 5 seconds: a deploy may start a client's new version first.
+- **The site's saved queries** are files of its image; `bin/site-queries <version>` brings them here as
+  `site-<name>.graphql` in the pull request that changes its version, and leaves those they replace for
+  one version (`….before.graphql`), for browser tabs still open with it. The site asks them on its own
+  address, `<domain>/graphql`, a route to gateway-public with a limit of its own: no question across
+  addresses, a strict Content-Security-Policy.
 - **Every saved query is tried** in a pull request's checks on the public schemas of the images in
   `versions.env`, composed (`bin/check-public-queries`). The check before a deploy knows only the
   queries of the version before.
@@ -417,7 +426,8 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 2. **A public read model.** Public resolvers read only tables written on publish.
 3. **Network separation.** gateway-admin and admin-mcp need a login; gateway-public runs
    registered operations and public MCP tools only; services have no route from outside but
-   files' two routes and signed webhooks on `api.<domain>/hooks/`.
+   files' two routes, signed webhooks on `api.<domain>/hooks/`, shares' and trips' for guests
+   (section 12), and the pictures of adventures the owner put on the site.
 4. **No public writes yet, but not locked out.** The public API has no mutation today. (The
    one-use uploads on `api.<domain>/uploads/` are not one: only a URL the owner made in the last
    15 minutes is accepted.) The
@@ -474,7 +484,8 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   tokens are refused at once) and its client out of Dex (its refresh tokens stop working). All of
   them: stop admin-mcp; a new `ADMIN_MCP_SECRET` shuts its gateway entry.
 - Services, database, broker and collector have no proxy route (except files' route behind
-  login-check, shares' public links and what trips gives the guests of a shared trip); the broker's management UI
+  login-check, shares' public links, what trips gives the guests of a shared trip and the pictures of the
+  adventures on the site); the broker's management UI
   and Traefik's dashboard are on localhost only.
 - The admin app sends a strict Content-Security-Policy and the usual security headers. Neither it nor
   the login server's pages can be shown in another page's frame. No service sets a cookie for the
@@ -499,6 +510,9 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   proxy passes on the copy, its pictures and the page's own files alone; the page holds nothing of the
   admin app and may ask nothing but them and the map's tiles. When sharing ends the copy is deleted, and its address
   answers 404 as one that never was.
+- **The site** (`<domain>`) is public and knows nothing private: it asks gateway-public's saved queries only, whose
+  answers come from tables each service wrote for the public (section 9). Its pictures have random names,
+  and one that was taken off answers 404. The proxy keeps `/health` and `/metrics` inside.
 - Secrets come from runtime environment variables only: never in git, images or build
   arguments. `bin/setup` generates them into `.env`; a gitleaks pre-commit hook scans every
   commit.
@@ -509,7 +523,7 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 | Production | Local |
 |---|---|
 | One server running `compose.yaml` with `compose.production.yaml` on top, without the `local` profile | this machine, `compose.yaml` only |
-| `<name>.<domain>` addresses, one wildcard certificate from Let's Encrypt (Cloudflare DNS challenge) | `*.localhost`, mkcert certificates (`bin/setup`) |
+| `<name>.<domain>` addresses and the site at `<domain>` (locally `site.localhost`), one wildcard certificate from Let's Encrypt (Cloudflare DNS challenge) | `*.localhost`, mkcert certificates (`bin/setup`) |
 | Google login through Dex; a password login only for emergencies (`docs/operations.md`) | Dex static login |
 | Grafana Cloud, reached through the OTLP gateway; dashboards and alerts uploaded from `infra/grafana/` | the `grafana` container |
 | The platform's own images (contract-tools, backup) built by GitHub Actions, tagged with the commit; platform services' images published by their repositories (`vX.Y.Z`), their versions in `versions.env`; all pulled from Docker Hub | contract-tools and the fixture built locally; the pinned platform service images built in their repositories (`make image`) until they are on Docker Hub |

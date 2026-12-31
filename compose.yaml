@@ -30,6 +30,7 @@ include:
       - services/schemas.yaml
       - services/search.yaml
       - services/shares.yaml
+      - services/site.yaml
       - services/sync.yaml
       - services/trips.yaml
       - services/weather.yaml
@@ -295,6 +296,12 @@ services:
       traefik.http.middlewares.public-api-rate-limit.ratelimit.average: "10"
       traefik.http.middlewares.public-api-rate-limit.ratelimit.burst: "20"
       traefik.http.middlewares.public-api-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      # The same API on the site's own address (services/site.yaml), so its pages ask nothing across
+      # addresses. A page asks several things at once: a limit of its own.
+      traefik.http.routers.site-api.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && Path(`/graphql`)
+      traefik.http.routers.site-api.middlewares: site-api-rate-limit,compress@file
+      traefik.http.middlewares.site-api-rate-limit.ratelimit.average: "20"
+      traefik.http.middlewares.site-api-rate-limit.ratelimit.burst: "60"
       traefik.http.services.public-api.loadbalancer.server.port: "4000"
     logging: *logging
 
@@ -382,6 +389,7 @@ services:
       - ${AUTH_HOST}:127.0.0.1
       - ${API_HOST}:127.0.0.1
       - ${SHARE_HOST}:127.0.0.1
+      - ${SITE_HOST:-${DOMAIN:?}}:127.0.0.1
       - ${GRAFANA_HOST}:127.0.0.1
     environment:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
@@ -391,6 +399,7 @@ services:
       AUTH_HOST: ${AUTH_HOST}
       API_HOST: ${API_HOST}
       SHARE_HOST: ${SHARE_HOST}
+      SITE_HOST: ${SITE_HOST:-${DOMAIN:?}}
       GRAFANA_HOST: ${GRAFANA_HOST}
       # The MCP client in the check is Node, not the browser: it trusts the local CA (mkcert).
       NODE_EXTRA_CA_CERTS: /certs/root-ca.pem

@@ -651,6 +651,33 @@ Claude renders, follows and deletes through the `wornways_*` tools (sharing thro
 - **A render that failed** shows its reason on the Videos screen (for example "nothing matches
   the filters").
 
+## The site
+
+The owner's public site (its own repository, `personal-hub-site`) runs at the bare domain, `https://<domain>`: a small
+server without a login, a database or secrets (`services/site.yaml`). What it shows is what the owner put on it in the
+admin app: adventures from trips, the map's routes from activities and its places from explore, each a copy in a table
+of its own, read through gateway-public.
+
+- **DNS, once:** an A and an AAAA record for the bare domain, the same values as `api`, DNS only. The certificate covers
+  it already, and the server's `.env` needs no new line ("A new setting" below).
+- **A new version** is a pull request with three things: `SITE_VERSION` in `versions.env`, then
+  `bin/site-queries <version>`, which brings the saved queries of that version (the header of the script says how it
+  keeps those of the version before), and what its release notes ask for. The checks fail when the queries are not
+  those of the version, or when one asks for something the public schemas don't have.
+- **A new public field goes live first,** with the version of the service that has it; the site that reads it comes in
+  the next deploy.
+- **Going back** is the same with the older version, `bin/site-queries` included.
+- **Trying a checkout:** `make dev service=site`, then `bin/site-queries dev` puts its queries where the local gateway
+  finds them within 5 seconds. Don't commit those: `git checkout -- platform/gateways/public/operations` and
+  `git clean -f platform/gateways/public/operations` take them away again.
+- **Search engines** stay away until `INDEXED: "true"` is among its settings in `services/site.yaml`.
+- **When the public API is down,** its pages open with their general titles and without the adventures. A question a page
+  asks may be answered by the browser's own copy for a minute, so something taken off is gone within that minute.
+- **Limits** at the proxy, for each address that asks: `/graphql` 20 a second and 60 at once (`compose.yaml`),
+  `/pictures/` 30 and 150 (`services/trips.yaml`). A page that needs more at once shows it as answers with status 429.
+- **Taking it off the internet:** `docker compose stop site` in `/opt/personal-hub`; its address answers 404. What the
+  public API gives is there still: single things are taken off in the admin app.
+
 ## A new setting
 
 `bin/server-env` never overwrites the server's `.env`. When a change adds a variable to
