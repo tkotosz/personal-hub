@@ -222,7 +222,7 @@ platform's own services.
 
 ### Agents
 
-Three agents reach the private data as the owner: Claude (its apps' custom connector, and Claude
+Four agents reach the private data as the owner: Claude (its apps' custom connector, and Claude
 Code), ChatGPT (its app, and Codex), Gemini (its app, and Antigravity) and Muse (Meta's app). They come
 through Admin MCP (`admin-mcp`, repository personal-hub-admin-mcp, run from a pinned image) at
 `admin.<domain>/mcp` (beside the admin app's `/graphql`), an MCP server following the MCP
