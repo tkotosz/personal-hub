@@ -17,7 +17,7 @@ Tokens and GraphQL data stay out of routine gateway logs.
 ## Wire contract
 
 Send `Authorization: Bearer <service credential>`, `Content-Type: application/json`,
-`X-Hub-Client` with the agent that is calling (`claude`, `chatgpt` or `gemini`)
+`X-Hub-Client` with the agent that is calling (`claude`, `chatgpt`, `gemini` or `muse`)
 and optionally `X-Correlation-Id` and `traceparent`. The JSON object contains `id` and optional object-valued
 `variables`. An ID is `sha256:` followed by the lowercase SHA-256 hex of the exact UTF-8
 GraphQL document. Each document has one named query or mutation and any accompanying

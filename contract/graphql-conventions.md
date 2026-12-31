@@ -58,7 +58,7 @@ proxy removes it from every request from outside, so the routes that go straight
 carry a forged one; login-check then names `admin-app` on the routes behind it.
 
 - Values: `admin-app` (the admin app, through gateway-admin's `/graphql`), `claude`,
-  `chatgpt` and `gemini` (the agents, through Admin MCP and gateway-admin's private entry: which one
+  `chatgpt`, `gemini` and `muse` (the agents, through Admin MCP and gateway-admin's private entry: which one
   follows from the client it logged in with, whatever program of the agent it is),
   `automations` (the automations app, which sends it with its owner-token calls,
   `--acts-for-owner`). gateway-public sends none.

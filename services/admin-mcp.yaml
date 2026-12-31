@@ -26,7 +26,7 @@ services:
       MCP_RESOURCE: https://${ADMIN_HOST}/mcp
       IDENTITY_ISSUER: https://${AUTH_HOST}/dex
       IDENTITY_JWKS_URL: http://identity:5556/dex/keys
-      MCP_CLIENTS: claude,chatgpt,gemini
+      MCP_CLIENTS: claude,chatgpt,gemini,muse
       # The agents' web apps send an Origin header; a request whose Origin is not listed is refused.
       MCP_ORIGINS: https://claude.ai,https://claude.com,https://chatgpt.com,https://gemini.google.com
       ADMIN_EMAIL: ${ADMIN_EMAIL}
@@ -43,7 +43,7 @@ services:
     healthcheck: *health
     labels:
       personal-hub.zone: "gateway"
-      personal-hub.description: "Claude, ChatGPT and Gemini: curated MCP tools over the admin API"
+      personal-hub.description: "Claude, ChatGPT, Gemini and Muse: curated MCP tools over the admin API"
       personal-hub.metrics: "8080"
       traefik.enable: "true"
       # On the admin app's address, as /graphql is for gateway-admin; ahead of the app's own rule.
