@@ -505,15 +505,10 @@ Connections screen (`/connections`, the connections service), granted to activit
   never uploaded, such as ones without a GPS track. "Activities missing a link" alerts when the
   count rises above the last day's lowest: Garmin stopped uploading there, or the links job keeps
   failing (the worker's log says why).
-- **Summits:** the peaks of OpenStreetMap for the countries of `PEAK_COUNTRIES` (ISO codes such as
-  `HU,AT`, in `var/services/activities.env` on the server; without it there are no summits), each
-  country read again after 30 days. To add a country, add it there and recreate `activities` and
-  `activities-worker`; within an hour or two its peaks and the summits of all activities are there. The
-  public Overpass server is often busy: the worker's log says so and the next hour tries again.
-- **Towns:** the towns and villages an activity went inside the border of, from OpenStreetMap for the same countries and
-  read again after 30 days as well. Nothing is checked until every country was read once, so that no town is called new
-  too early; until then the lines on Strava go without the towns. The maps of all towns are Explore's, which reads the
-  towns itself.
+- **Summits and towns** of an activity come from the service explore (see "Explore" below), on its page and in the lines on
+  Strava. While explore is down, or has not looked an activity up yet, its lines wait. Activities still reads the peaks and
+  towns itself too, for the countries of `PEAK_COUNTRIES` in `var/services/activities.env`: only to compare the two for a
+  while, then that goes. A country to add belongs in explore's settings.
 - **Weather:** each activity's weather is looked up once at Open-Meteo, right after it comes in. When that fails, the
   worker's log says why and it is tried again an hour later.
 - **The hub's lines on Strava:** below the owner's description the hub can add lines of its own, for activities that
@@ -553,11 +548,12 @@ activities service's own.
 - **When Open-Meteo does not answer,** the last forecast stays, and the screen says how old it is once it is over three
   hours. `weather_forecasts_failing` in its metrics counts the places whose last look failed.
 
-## Explore: the countries, regions and towns the owner has been to
+## Explore: the countries, regions, towns and summits the owner has been to
 
 The explore service (its own repository, `personal-hub-explore`; its README has the details) works out which countries,
-regions and towns the owner was in, from the activities (service activities) and the photos (service photos), and keeps
-what the owner says of a place by hand. The admin app's Explore screen (`/explore`) shows them.
+regions and towns the owner was in and which summits they reached, from the activities (service activities) and the
+photos (service photos), and keeps what the owner says of a place by hand. The admin app shows them on its Map screen
+(`/map`), with the routes of the activities and the places to visit.
 
 - **The first time** it reads the regions of each country from OpenStreetMap, one country a minute at most, and then
   looks up every activity and photo again. Until then a country is there without its regions, and the screen names the
@@ -567,24 +563,30 @@ what the owner says of a place by hand. The admin app's Explore screen (`/explor
   and then everything is looked up again. Before adding a country, compare the number of its towns on the map with the
   official one (`TownLevels.php` in the service). Nothing in a repository may say which countries are set: that tells
   where the owner has been.
-- **When the public Overpass server does not answer,** which is often, the regions and towns it had stay, and it tries
-  again after half an hour. Another server can be set as `OVERPASS_URL` in `var/services/explore.env`; then recreate
+- **Summits** are read only for the countries in `PEAK_COUNTRIES` in `var/services/explore.env`, written like
+  `TOWN_COUNTRIES` and as secret, and only once the owner was there: right after the country's regions. After a change
+  recreate `explore` and `explore-worker`.
+- **A summit the owner was never on** comes from a photo with a wrong position. They say so with "I was not there" on the
+  summit's page, and can take it back there. A summit that an activity reached has no such button.
+- **When the public Overpass server does not answer,** which is often, the regions, towns and summits it had stay, and it
+  tries again after half an hour. Another server can be set as `OVERPASS_URL` in `var/services/explore.env`; then recreate
   `explore` and `explore-worker`.
-- **Places to visit** (`/places` in the admin app) are kept there too: spots with the videos that showed them, saved by
+- **Places to visit** (`/map/visit` in the admin app) are kept there too: spots with the videos that showed them, saved by
   the owner's agents. They are the owner's own data, unlike the rest of its database, which could be read again. A place
   is looked up by its name with Nominatim, OpenStreetMap's search, at most once a second; another server can be set as
   `NOMINATIM_URL` in `var/services/explore.env`; then recreate `explore`.
 - **A route** is a place to visit with a line: from marked routes of OpenStreetMap (the same Overpass server), or from a
   GPX file at an address the owner or an agent gives. The service refuses addresses inside the hub's own network.
 - **When a reading fails,** the screen says so, and `explore_readings_failing` in its metrics counts them.
-  `explore_countries_waiting` counts the countries whose regions are still to be read, and `explore_towns` the towns it
-  knows.
+  `explore_countries_waiting` counts the countries whose regions are still to be read, `explore_towns` the towns it
+  knows, and `explore_landmarks` the peaks and passes.
 
-## Trips: several days on one page
+## Trips: the adventures, trips and trails
 
-The trips service (its own repository, `personal-hub-trips`; its README has the details) keeps what the owner wrote and chose about a
-trip, and puts the rest together from the services activities and photos each time one is opened. The admin app's Trips screen
-(`/trips`) shows them.
+The trips service (its own repository, `personal-hub-trips`; its README has the details) keeps what the owner wrote and chose about
+an adventure, and puts the rest together from the services activities, photos and explore each time one is opened. A trip is
+several days in a row; a trail is a long marked way, done in many outings. The admin app's Adventures screen (`/adventures`)
+shows them.
 
 - **While activities or photos are down** no trip can be opened, and without photos the list does not show either (its covers
   come from there). Nothing is lost.
@@ -592,6 +594,9 @@ trip, and puts the rest together from the services activities and photos each ti
   its activities are read for the heights. Both are kept.
 - **Large pictures** are asked for from the photos service, which makes them from the originals. A photo without an original in
   the hub keeps its small one until it has.
+- **A trail's line** is a GPX file in the folder `trips/` of the hub's files: a track for each stage, a named waypoint for each
+  stamping point, a height at every point. When its way changes, put the new file there and give it to the trail with
+  `drawTrail`: the outings stay and are measured on the new line. Trails can't be shared.
 - **A shared trip** is open to everyone who has its address, `https://share.<domain>/trip/<address>`. The owner shares it on its
   page and ends it there. Guests get a stored copy, which `trips-worker` makes again a few seconds after the trip is changed and
   every hour; while it is down they see the last one. `trips_shared` in the metrics counts the trips that are shared.
