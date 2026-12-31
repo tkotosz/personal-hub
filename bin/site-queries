@@ -1,0 +1,67 @@
+#!/usr/bin/env sh
+# Brings the site's saved queries from its image (/app/operations, contract/image.md) into
+# platform/gateways/public/operations, where gateway-public finds them: site-<name>.graphql. Run in the
+# pull request that changes SITE_VERSION; starts nothing.
+#
+#   bin/site-queries <version>    the queries of that version. Those they replace stay for the browser
+#                                 tabs still open with the version before, as site-<name>.before.graphql;
+#                                 the .before ones already there are two versions old and go
+#   bin/site-queries --check      exits 1 when a query of the version in versions.env is missing here or
+#                                 is another one (a pull request's check); nothing without SITE_VERSION
+#
+# "The version before" is the files that are here, so begin with main's: after a version that was never
+# merged, `git checkout origin/main -- platform/gateways/public/operations` first. Run again for the same
+# version, it changes nothing.
+set -eu
+cd "$(dirname "$0")/.."
+folder=platform/gateways/public/operations
+check=false
+case ${1:-} in
+  --check)
+    check=true
+    version=$(sed -n 's/^SITE_VERSION=//p' versions.env)
+    if [ -z "$version" ]; then echo "No SITE_VERSION in versions.env: no queries of the site to look for"; exit 0; fi ;;
+  '' | -*) echo "usage: bin/site-queries <version> | bin/site-queries --check" >&2; exit 2 ;;
+  *) version=$1 ;;
+esac
+image=tkotosz/personal-hub-site:$version
+
+files=$(mktemp -d)
+trap 'rm -rf "$files"' EXIT
+container=$(docker create "$image")
+copied=true
+docker cp -q "$container:/app/operations" "$files/image" || copied=false
+docker rm "$container" >/dev/null
+[ "$copied" = true ] || { echo "$image has no /app/operations (contract/image.md)" >&2; exit 1; }
+mkdir "$files/new"
+for file in "$files"/image/*.graphql; do
+  [ -e "$file" ] || { echo "$image has no query in /app/operations" >&2; exit 1; }
+  name=$(basename "$file" .graphql)
+  # No dot in a name: it would look like one of the version before.
+  case $name in *[!A-Za-z0-9_-]*) echo "$image: $name.graphql: a query's name is letters, digits, _ and -" >&2; exit 1 ;; esac
+  cp "$file" "$files/new/site-$name.graphql"
+done
+
+status=0
+for file in "$files"/new/*.graphql; do
+  name=$(basename "$file")
+  if cmp -s "$file" "$folder/$name"; then continue; fi
+  status=1
+  [ "$check" = false ] || echo "$folder/$name is not the query of site $version: run bin/site-queries $version" >&2
+done
+if [ "$check" = true ]; then
+  [ "$status" -ne 0 ] || echo "The queries of site $version are all here"
+  exit "$status"
+fi
+
+replaced=""
+for file in "$folder"/site-*.graphql; do
+  case $file in *.before.graphql) continue ;; esac
+  [ -e "$file" ] || continue
+  cmp -s "$file" "$files/new/$(basename "$file")" || replaced="$replaced $file"
+done
+if [ "$status" -eq 0 ] && [ -z "$replaced" ]; then echo "The queries of site $version were all here"; exit 0; fi
+rm -f "$folder"/site-*.before.graphql
+for file in $replaced; do mv "$file" "${file%.graphql}.before.graphql"; done
+cp "$files"/new/*.graphql "$folder/"
+echo "The queries of site $version are in $folder${replaced:+, with those they replace as .before.graphql}"

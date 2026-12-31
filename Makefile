@@ -6,7 +6,7 @@ RUN := docker compose run --rm --no-TTY
 npm = docker run --rm -u $(HOST_UID):$(HOST_GID) -e npm_config_cache=/tmp/npm -v $(CURDIR)/$(1):/app -w /app node:26.15.0-alpine sh -c 'npm ci -s --no-audit --no-fund && npm run -s $(2)'
 NODE_PROJECTS := contract/tools
 
-.PHONY: setup up down dev dev-stop logs ps lint test compose-schema contract-verify diagram e2e gateway-client-check public-gateway-check server-env deploy grafana-push
+.PHONY: setup up down dev dev-stop logs ps lint test compose-schema contract-verify diagram e2e gateway-client-check public-gateway-check site-queries-check server-env deploy grafana-push
 
 setup: ## Create .env with secrets and local TLS certificates
 	bin/setup
@@ -65,6 +65,9 @@ gateway-client-check: ## Isolated check that the gateways tell the services whic
 
 public-gateway-check: ## Isolated check of the public API as in production (saved queries only) and of the proxy's compression; needs only Docker
 	node tests/public-gateway/check.mjs
+
+site-queries-check: ## Isolated check of bin/site-queries; needs only Node
+	node tests/site-queries/check.mjs
 
 # --- Production (docs/operations.md); values come from the git-ignored .env.production ---
 

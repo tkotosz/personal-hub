@@ -11,6 +11,8 @@ secrets, is decided in personal-hub (`versions.env`, `services/<name>.yaml`, `bi
    `/app/schema/public.graphql`, `/app/mcp-tools/admin.graphql` and `/app/mcp-tools/public.graphql` when it
    has them. They are what the running service serves. A deploy reads them out of the image, before
    anything starts, and has the schema registry check them (`bin/check-deploy`).
+   A client of the public API (the site) has its saved queries there as well, as
+   `/app/operations/<name>.graphql`, the exact bytes it makes their ids from (`bin/site-queries`).
 3. **HTTP on port 8080,** with `GET /health` and `GET /metrics`, and a health check of its own in the
    image. How often it is checked is the hub's choice.
 4. **Settings from environment variables only.** The repository's README lists them, and the commands the

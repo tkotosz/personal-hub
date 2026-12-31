@@ -24,5 +24,7 @@ jobs:
         run: bin/check-composition
       - name: Contract tools
         run: make lint test
+      - name: The site's saved queries are those of its version
+        run: make site-queries-check && bin/site-queries --check
       - name: The public API runs saved queries only
         run: make public-gateway-check
