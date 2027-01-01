@@ -115,6 +115,10 @@ What the owner changes by hand in the hub's folder is brought in by a scan (ever
   (`restoreFile` answers `left_storage`; the purge leaves the owner's Drive alone for it);
 - a deleted file taken out of Drive's trash by hand: restored (`files.file.restored`).
 
+The whole folder takes minutes once it holds many files. `scanDrive(directory)` reads only one
+directory and what is below it: it adds, moves and restores, and leaves what is missing there to the
+whole scan. Who waits for an answer (a rule, for 30 seconds) gives a directory.
+
 Left out: Google Docs, Sheets and the like (no file to keep), files directly in the root folder,
 names that are not valid paths.
 
