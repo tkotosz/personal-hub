@@ -1,0 +1,78 @@
+# A trip's page.
+query Trip($slug: String!) {
+  publicTrip(slug: $slug) {
+    slug
+    state
+    name
+    text
+    from
+    to
+    cover {
+      ...PhotoShown
+    }
+    distanceMeters
+    durationSeconds
+    elevationGainMeters
+    newTownCount
+    newSummitCount
+    days {
+      number
+      day
+      title
+      note
+      sport
+      distanceMeters
+      durationSeconds
+      elevationGainMeters
+      activities {
+        sport
+        name
+        distanceMeters
+        durationSeconds
+        route
+        heights
+      }
+      weather {
+        temperatureCelsius
+        lowestCelsius
+        highestCelsius
+        sky
+        daylight
+        windMetersPerSecond
+        gustsMetersPerSecond
+        windDirectionDegrees
+      }
+      towns {
+        name
+        isFirst
+      }
+      summits {
+        name
+        isPass
+        elevationMeters
+        latitude
+        longitude
+        isFirst
+      }
+      photos {
+        ...PhotoShown
+      }
+    }
+  }
+}
+
+fragment PhotoShown on PublicPhoto {
+  id
+  isVideo
+  caption
+  position {
+    latitude
+    longitude
+  }
+  picture {
+    small
+    large
+    width
+    height
+  }
+}
