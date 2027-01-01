@@ -76,7 +76,7 @@ services:
       # The limit has room for a long list's pictures at once.
       traefik.enable: "true"
       traefik.http.routers.inventory-gear.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/gear/[0-9a-f]{32}/(small|large)$$`)
-      traefik.http.routers.inventory-gear.middlewares: inventory-gear-rate-limit
+      traefik.http.routers.inventory-gear.middlewares: noindex@file,inventory-gear-rate-limit
       traefik.http.middlewares.inventory-gear-rate-limit.ratelimit.average: "30"
       traefik.http.middlewares.inventory-gear-rate-limit.ratelimit.burst: "150"
       traefik.http.middlewares.inventory-gear-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"

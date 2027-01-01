@@ -1,0 +1,49 @@
+# site (repository personal-hub-site): the owner's public site at the bare domain, a small Node server with the
+# app's built files. No login, no database, no settings of its own (bin/services). What it shows it asks from the
+# public API; its saved queries come into platform/gateways/public/operations with its version (bin/site-queries).
+# The proxy sends /graphql on its address to gateway-public (compose.yaml) and /pictures/ to trips
+# (services/trips.yaml).
+# An app: it runs where the profile `apps` is on (production), or its own (make up service=site).
+
+# x-logging and x-health: as in compose.yaml.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-health: &health
+  interval: 30s
+  retries: 3
+  start_period: 100s
+  start_interval: 5s
+
+services:
+  site:
+    profiles: [apps, site]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-site:${SITE_VERSION:?}
+    environment:
+      # Asked inside the hub, not through the proxy: titles for previews, the first data of the home page.
+      PUBLIC_API_URL: http://gateway-public:4000/graphql
+      SITE_URL: https://${SITE_HOST:-${DOMAIN:?}}
+      # Not in search engines yet: INDEXED: "true" comes here on the day of the opening, and `noindex@file` goes
+      # from the four routes of its address in the same change (docs/operations.md, "The site").
+    healthcheck: *health
+    # contract/labels.md
+    labels:
+      personal-hub.zone: "client"
+      personal-hub.description: "The owner's public site"
+      personal-hub.metrics: "8080"
+      traefik.enable: "true"
+      # Everything on its address but what is only for the hub. The lowest priority: the routes of /graphql and
+      # /pictures/ come first (by itself the longer rule would).
+      traefik.http.routers.site.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && !Path(`/health`) && !Path(`/metrics`)
+      traefik.http.routers.site.priority: "1"
+      traefik.http.routers.site.middlewares: noindex@file,site-rate-limit,compress@file
+      # A made-up address makes the site ask the public API from inside, past that API's own limit. A page is its
+      # HTML and a few files; the burst has room for several tabs.
+      traefik.http.middlewares.site-rate-limit.ratelimit.average: "30"
+      traefik.http.middlewares.site-rate-limit.ratelimit.burst: "150"
+      traefik.http.middlewares.site-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      traefik.http.services.site.loadbalancer.server.port: "8080"
+    tmpfs: [/tmp]
+    logging: *logging

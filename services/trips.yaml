@@ -66,14 +66,21 @@ services:
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: trips-traces
       # The public routes: what the page of a shared trip asks for (share.<domain>/trip/<address>/…); the page itself is
-      # the admin app's (services/admin.yaml). Nothing else of the service is reachable from outside. The limit has room
-      # for one trip's pictures at once.
+      # the admin app's (services/admin.yaml). Nothing but the routes named here is reachable from outside. The limit has
+      # room for one trip's pictures at once.
       traefik.enable: "true"
       traefik.http.routers.trips-guests.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/(data|photos/[0-9a-f]{32})$$`)
       traefik.http.routers.trips-guests.middlewares: trips-guests-rate-limit
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.burst: "100"
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      # The pictures of the adventures on the owner's site, on the site's address (services/site.yaml). The limit has
+      # room for a long page's pictures at once.
+      traefik.http.routers.trips-pictures.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/pictures/[0-9a-f]{32}/(small|large|preview)$$`)
+      traefik.http.routers.trips-pictures.middlewares: noindex@file,trips-pictures-rate-limit
+      traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.average: "30"
+      traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.burst: "150"
+      traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.trips-guests.loadbalancer.server.port: "8080"
     tmpfs: [/tmp]
     volumes: *trips-volumes

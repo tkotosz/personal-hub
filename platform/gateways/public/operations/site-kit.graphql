@@ -1,0 +1,100 @@
+# A kit with all that is in it. At an address it had before its slug is another.
+query Kit($slug: String!) {
+  publicKit(slug: $slug) {
+    slug
+    name
+    text
+    describes {
+      name
+      brand
+      model
+      weight {
+        grams
+        from
+      }
+      about
+      officialLink
+      picture {
+        small
+        large
+        width
+        height
+      }
+      packedIn {
+        slug
+        name
+      }
+    }
+    facts {
+      name
+      value
+    }
+    variants
+    sums {
+      variant
+      carriedGrams
+      wornGrams
+      carriedNotWeighed
+      wornNotWeighed
+    }
+    groups {
+      name
+      sums {
+        variant
+        carriedGrams
+        wornGrams
+        carriedNotWeighed
+        wornNotWeighed
+      }
+      lines {
+        name
+        brand
+        model
+        part
+        about
+        quantity
+        weight {
+          grams
+          from
+        }
+        bag
+        variant
+        isWorn
+        officialLink
+        picture {
+          small
+          large
+          width
+          height
+        }
+        kitSlug
+      }
+    }
+    bags {
+      name
+      liters
+      sums {
+        variant
+        carriedGrams
+        wornGrams
+        carriedNotWeighed
+        wornNotWeighed
+      }
+    }
+    photos {
+      title
+      width
+      height
+      picture {
+        small
+        large
+        width
+        height
+      }
+      outlines {
+        bag
+        path
+      }
+    }
+  }
+}

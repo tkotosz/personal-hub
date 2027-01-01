@@ -1,0 +1,50 @@
+# The kits on the site, without what is in them: whether there is gear in the menu, the page /gear and the tabs of every kit.
+query Kits {
+  publicKits {
+    slug
+    name
+    text
+    describes {
+      name
+      brand
+      model
+      weight {
+        grams
+        from
+      }
+      about
+      officialLink
+      picture {
+        small
+        large
+        width
+        height
+      }
+      packedIn {
+        slug
+        name
+      }
+    }
+    facts {
+      name
+      value
+    }
+    variants
+    sums {
+      variant
+      carriedGrams
+      wornGrams
+      carriedNotWeighed
+      wornNotWeighed
+    }
+    photos {
+      title
+      picture {
+        small
+        large
+        width
+        height
+      }
+    }
+  }
+}

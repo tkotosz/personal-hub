@@ -1,0 +1,8 @@
+# How many places there are: the numbers below the intro. Null while the map is not shown.
+query Numbers {
+  publicPlaces {
+    countryCount
+    townCount
+    summitCount
+  }
+}

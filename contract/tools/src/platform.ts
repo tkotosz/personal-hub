@@ -111,9 +111,10 @@ export function fromInspect(containers: Inspected[], platformProject: string): C
 
 /**
  * Traefik's rule as a short address: `Host(`admin.x`) && (Path(`/mcp`) || PathPrefix(`/a/`))`
- * gives `admin.x /mcp /a/…`; a regular expression is shown as `/…`.
+ * gives `admin.x /mcp /a/…`; a regular expression is shown as `/…`, what a rule leaves out (`!Path(…)`) not.
  */
 export function addressOf(rule: string): string {
+  rule = rule.replace(/!\s*(Path|PathPrefix|PathRegexp)\(`[^`]*`\)/g, '');
   // The host's first name is enough to tell the addresses apart (admin, api, auth, share).
   const hosts = [...rule.matchAll(/Host\(`([^`]*)`\)/g)].map((m) => (m[1] ?? '').split('.')[0]);
   const paths = [...rule.matchAll(/(Path|PathPrefix|PathRegexp)\(`([^`]*)`\)/g)].map((m) => {

@@ -1,4 +1,12 @@
 type Query {
   fixtureLines(count: Int!): [String!]
   fixtureBroken: String
+  fixtureAddress(slug: String!): String
+  fixtureDown: String
+  fixtureStages: [Stage!]
+}
+
+type Stage {
+  name: String!
+  next: [Stage!]
 }

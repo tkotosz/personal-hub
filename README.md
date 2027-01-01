@@ -21,7 +21,8 @@ make up        # creates .env (secrets, local login) and certificates, starts, c
 ```
 
 Then open https://admin.localhost and log in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from
-`.env`. Grafana is at https://grafana.localhost.
+`.env`. Grafana is at https://grafana.localhost. `make up service=site` adds the public
+[site](https://github.com/tkotosz/personal-hub-site) at https://site.localhost.
 
 ## Checks
 

@@ -651,6 +651,55 @@ Claude renders, follows and deletes through the `wornways_*` tools (sharing thro
 - **A render that failed** shows its reason on the Videos screen (for example "nothing matches
   the filters").
 
+## The site
+
+The owner's public site (its own repository, `personal-hub-site`) runs at the bare domain, `https://<domain>`: a small
+server without a login, a database or secrets (`services/site.yaml`). What it shows is what the owner put on it in the
+admin app: adventures from trips, the map's routes from activities and its places from explore, each a copy in a table
+of its own, read through gateway-public.
+
+- **DNS, once:** an A and an AAAA record for the bare domain, the same values as `api`, DNS only. The certificate covers
+  it already, and the server's `.env` needs no new line ("A new setting" below).
+- **A new version** is a pull request with three things: `SITE_VERSION` in `versions.env`, then
+  `bin/site-queries <version>`, which brings the saved queries of that version (the header of the script says how it
+  keeps those of the version before), and what its release notes ask for. The checks fail when the queries are not
+  those of the version, or when one asks for something the public schemas don't have.
+- **A new public field goes live first,** with the version of the service that has it; the site that reads it comes in
+  the next deploy.
+- **Going back** is the same with the older version, `bin/site-queries` included.
+- **Trying a checkout:** `make dev service=site`, then `bin/site-queries dev` puts its queries where the local gateway
+  finds them within 5 seconds. Don't commit those: `git checkout -- platform/gateways/public/operations` and
+  `git clean -f platform/gateways/public/operations` take them away again.
+- **Search engines** stay away until the opening: the proxy adds `X-Robots-Tag: noindex` to every answer of the
+  site's address, with the middleware `noindex@file` on its four routes: `site` (`services/site.yaml`), `site-api`
+  (`compose.yaml`), `trips-pictures` (`services/trips.yaml`) and `inventory-gear` (`services/inventory.yaml`). The
+  site's `robots.txt` lets crawlers in all the same: one that is kept out never reads the `noindex`, and may list an
+  address somebody linked to.
+- **The day of the opening,** in this order:
+  1. Look at what is there: `curl -s -o /dev/null -D - https://<domain>/` says `x-robots-tag: noindex`, and so do
+     `/graphql`, a picture of an adventure and one of a kit. `https://<domain>/robots.txt` has no `Disallow: /`.
+  2. One pull request: `INDEXED: "true"` among the settings in `services/site.yaml`, and `noindex@file` taken off the
+     four routes. `bin/check-composition` refuses one without the other. The middleware itself stays in
+     `infra/proxy/middlewares.yaml`: the proxy restarts before the containers do, and a route that still names it
+     would answer 404 until its container is new.
+  3. Deploy, then look again: no `x-robots-tag` on the four, `robots.txt` names the sitemap, and
+     `https://<domain>/sitemap.xml` lists the pages.
+  4. Only then give the sitemap's address to the search engines (Google Search Console, Bing Webmaster Tools).
+
+  Closing it again is the same change turned around. What is listed by then goes when the crawlers come by the next
+  time, so `robots.txt` has to keep letting them in.
+- **When the public API is down,** or a service behind it, visitors get "Unexpected error." and nothing about which
+  service or why: that is in the service's own log and in the trace of the request. The site's pages open with
+  their general titles and without the adventures. A question a page asks may be answered by the browser's own copy
+  for a minute, so something taken off is gone within that minute.
+- **Limits** at the proxy, for each address that asks: `/graphql` 20 a second and 60 at once (`compose.yaml`),
+  `/pictures/` 30 and 150 (`services/trips.yaml`), everything else of the site the same (`services/site.yaml`). A page that needs more at once shows it as answers with status 429.
+  Over IPv6 one visitor is a /64 network, and the proxy sees them on its network `edge` (`compose.production.yaml`).
+  Set the AAAA record once that runs, and look at the proxy's log then: `ClientHost` of an IPv6 visitor is their own
+  address. An address of a Docker network there means that they all share one limit.
+- **Taking it off the internet:** `docker compose stop site` in `/opt/personal-hub`; its address answers 404. What the
+  public API gives is there still: single things are taken off in the admin app.
+
 ## A new setting
 
 `bin/server-env` never overwrites the server's `.env`. When a change adds a variable to

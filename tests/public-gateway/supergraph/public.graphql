@@ -52,4 +52,12 @@ enum join__Graph {
 type Query @join__type(graph: FIXTURE) {
   fixtureLines(count: Int!): [String!]
   fixtureBroken: String
+  fixtureAddress(slug: String!): String
+  fixtureDown: String
+  fixtureStages: [Stage!]
+}
+
+type Stage @join__type(graph: FIXTURE) {
+  name: String!
+  next: [Stage!]
 }

@@ -1,4 +1,5 @@
-# The proxy's routes in this check: the API and the pictures, both naming the platform's `compress`.
+# The proxy's routes in this check: the API and the pictures, both naming the platform's `compress`, the
+# pictures its `noindex` too, in the order the site's routes have (before the limit, so its refusals have it).
 http:
   routers:
     api:
@@ -10,7 +11,15 @@ http:
       rule: PathPrefix(`/pictures/`)
       service: fixture
       entryPoints: [web]
-      middlewares: [compress@file]
+      middlewares: [noindex@file, compress@file]
+    pictures-limited:
+      rule: PathPrefix(`/pictures/`) && QueryRegexp(`limited`, `.*`)
+      service: fixture
+      entryPoints: [web]
+      middlewares: [noindex@file, few]
+  middlewares:
+    few:
+      rateLimit: { average: 1, burst: 1 }
   services:
     gateway-public:
       loadBalancer:

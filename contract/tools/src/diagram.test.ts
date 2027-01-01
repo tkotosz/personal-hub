@@ -74,6 +74,7 @@ test('a Traefik rule becomes a short address', () => {
   assert.equal(addressOf('Host(`share.x`) && PathRegexp(`^/[a-z]{22}$`)'), 'share /…');
   assert.equal(addressOf('Host(`admin.x`) && PathPrefix(`/files/`)'), 'admin /files/…');
   assert.equal(addressOf('Host(`admin.x`) && PathPrefix(`/.well-known/oauth-protected-resource`)'), 'admin /.well-known/…');
+  assert.equal(addressOf('Host(`site.x`) && !Path(`/health`) && !Path(`/metrics`)'), 'site');
 });
 
 test('routes name the container they go to and the forward-auth check, each once', () => {
