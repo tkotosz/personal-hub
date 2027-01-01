@@ -1,7 +1,7 @@
 // The public API as it is in production, where only saved queries run (a local platform allows all, so
 // `make e2e` can't tell): one asked by GET works and may be kept for a minute, an answer with errors
-// may not, query text is refused, and a query saved while the gateway runs is found. And the proxy
-// compresses text, not pictures. Runs the repository's real gateway config and proxy middlewares in a
+// may not, an error from a service tells nothing of it, query text is refused, and a query saved while the
+// gateway runs is found. And the proxy compresses text, not pictures. Runs the repository's real gateway config and proxy middlewares in a
 // throwaway compose project of its own; it never touches the local platform.
 // Run: node tests/public-gateway/check.mjs
 import assert from 'node:assert/strict';
@@ -26,10 +26,14 @@ function save(name, document) {
 }
 const lines = 'query Lines($count: Int!) { fixtureLines(count: $count) }\n';
 const broken = 'query Broken { fixtureLines(count: 1) fixtureBroken }\n';
+const address = 'query Address($slug: String!) { fixtureAddress(slug: $slug) }\n';
+const down = 'query Down { fixtureDown }\n';
 const later = 'query Later($count: Int!) { later: fixtureLines(count: $count) }\n';
 const never = 'query Never { fixtureLines(count: 2) }\n';
 save('lines', lines);
 save('broken', broken);
+save('address', address);
+save('down', down);
 
 function compose(...args) {
   return execFileSync('docker', ['compose', '-f', config, '-p', project, ...args], {
@@ -82,11 +86,23 @@ try {
   const posted = await post({ documentId: id(lines), variables: { count: 2 } });
   assert.deepEqual([posted.response.status, posted.body, posted.kept], [200, { data: two }, 'no-store']);
 
-  // Its data comes, and an error with it: not kept, and neither is one that lacks a variable.
-  const failed = await get({ documentId: id(broken) });
-  assert.equal(failed.body.errors?.length, 1);
-  assert.deepEqual([failed.body.data, failed.kept], [{ fixtureLines: ['Lantern Way, stage 1'], fixtureBroken: null }, 'no-store']);
-  refused(await get({ documentId: id(lines) }), 'a saved query without its variable');
+  // A service that answers an error, one that refuses a variable (anyone can send this one) and one that is
+  // down: the same fixed text, nothing else of the service, and not kept. What else was asked for comes.
+  const failed = async (parameters, data, what) => {
+    const { response, kept, body } = await get(parameters);
+    const errors = [{ message: 'Unexpected error.', path: [Object.keys(data).at(-1)] }];
+    assert.deepEqual([response.status, body, kept], [200, { data, errors }, 'no-store'], what);
+    assert.equal(response.headers.get('x-fixture-secret'), null, what + ' set a header');
+  };
+  await failed({ documentId: id(broken) }, { fixtureLines: ['Lantern Way, stage 1'], fixtureBroken: null }, 'a broken service');
+  assert.deepEqual((await get({ documentId: id(address), variables: '{"slug":"owl-rock"}' })).body, { data: { fixtureAddress: 'lantern-way' } });
+  await failed({ documentId: id(address), variables: '{"slug":"\\ud800"}' }, { fixtureAddress: null }, 'half a character');
+  await failed({ documentId: id(down) }, { fixtureDown: null }, 'a service that is down');
+
+  // A variable that is missing: the gateway's own error, which still says so.
+  const incomplete = await get({ documentId: id(lines) });
+  refused(incomplete, 'a saved query without its variable');
+  assert.match(incomplete.body.errors[0].message, /\$count/);
 
   // Query text and introspection are refused before the subgraph is reached, also beside a known id.
   const before = await calls();
@@ -119,7 +135,7 @@ try {
   const picture = await fetch(proxy + '/pictures/owl-rock', { headers: { 'accept-encoding': 'gzip, br' } });
   assert.deepEqual([picture.headers.get('content-encoding'), (await picture.arrayBuffer()).byteLength], [null, 20_000]);
 
-  console.log('Public gateway check passed: saved queries by GET are answered and kept for a minute, answers with errors are not kept, query text is refused, a query saved later is found, and the proxy compresses text but no pictures.');
+  console.log('Public gateway check passed: saved queries by GET are answered and kept for a minute, answers with errors are not kept and tell nothing of the service, query text is refused, a query saved later is found, and the proxy compresses text but no pictures.');
 } catch (error) {
   try { console.error(compose('logs', '--no-color')); } catch { /* nothing to show */ }
   throw error;

@@ -104,6 +104,7 @@ server: `admin.localhost/mcp`).
 - What writes to the running platform holds the deploy lock (`bin/with-lock`).
 - The site's version in `versions.env` changes together with its saved queries (`bin/site-queries
   <version>`), and only after the public fields it reads are live (docs/operations.md, "The site").
+- The public API's errors tell nothing of the service they came from (`make public-gateway-check`).
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart
   gateway-public; in production only registered operations run (`make public-gateway-check` tries a

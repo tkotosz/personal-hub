@@ -1,5 +1,7 @@
 // The one subgraph of the public gateway check, and a service with a picture: `fixtureLines` answers
 // that many lines, `fixtureBroken` an error, and every request that reaches the subgraph is counted.
+// `fixtureAddress` refuses a text that is not Unicode, as PHP's JSON reader does, and `fixtureDown` answers
+// as a proxy before a dead service would. What they say about themselves must not reach a visitor.
 import { createServer } from 'node:http';
 
 let calls = 0;
@@ -16,6 +18,13 @@ createServer(async (request, response) => {
       let body = '';
       for await (const chunk of request) body += chunk;
       const { query, variables } = JSON.parse(body);
+      if (query.includes('fixtureDown')) {
+        return response.writeHead(502, { 'content-type': 'text/html' }).end('<h1>fixture-secret: no answer from the database</h1>');
+      }
+      if (query.includes('fixtureAddress')) {
+        if (Object.values(variables ?? {}).every((value) => value.isWellFormed())) return json(200, { data: { fixtureAddress: 'lantern-way' } });
+        return json(400, { errors: [{ message: 'fixture-secret: expected a JSON body', extensions: { code: 'FIXTURE_SECRET' } }] });
+      }
       const data = {};
       const errors = [];
       // The gateway may ask for a field under another name, with its own names for the variables.
@@ -25,10 +34,10 @@ createServer(async (request, response) => {
           data[key] = Array.from({ length: Number(variables?.[count] ?? count) }, (_, i) => `Lantern Way, stage ${i + 1}`);
         } else {
           data[key] = null;
-          errors.push({ message: 'Broken on purpose', path: [key] });
+          errors.push({ message: 'fixture-secret: broken on purpose', path: [key], extensions: { code: 'FIXTURE_SECRET', http: { status: 418, headers: { 'x-fixture-secret': '1' } } } });
         }
       }
-      return json(200, errors.length > 0 ? { data, errors } : { data });
+      return json(200, errors.length > 0 ? { data, errors, extensions: { from: 'fixture-secret' } } : { data });
     }
     default:
       return json(404, {});

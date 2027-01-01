@@ -671,8 +671,10 @@ of its own, read through gateway-public.
   finds them within 5 seconds. Don't commit those: `git checkout -- platform/gateways/public/operations` and
   `git clean -f platform/gateways/public/operations` take them away again.
 - **Search engines** stay away until `INDEXED: "true"` is among its settings in `services/site.yaml`.
-- **When the public API is down,** its pages open with their general titles and without the adventures. A question a page
-  asks may be answered by the browser's own copy for a minute, so something taken off is gone within that minute.
+- **When the public API is down,** or a service behind it, visitors get "Unexpected error." and nothing about which
+  service or why: that is in the service's own log and in the trace of the request. The site's pages open with
+  their general titles and without the adventures. A question a page asks may be answered by the browser's own copy
+  for a minute, so something taken off is gone within that minute.
 - **Limits** at the proxy, for each address that asks: `/graphql` 20 a second and 60 at once (`compose.yaml`),
   `/pictures/` 30 and 150 (`services/trips.yaml`), everything else of the site the same (`services/site.yaml`). A page that needs more at once shows it as answers with status 429.
   Over IPv6 one visitor is a /64 network, and the proxy sees them on its network `edge` (`compose.production.yaml`).

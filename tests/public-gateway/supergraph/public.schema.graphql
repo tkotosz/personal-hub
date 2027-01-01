@@ -1,4 +1,6 @@
 type Query {
   fixtureLines(count: Int!): [String!]
   fixtureBroken: String
+  fixtureAddress(slug: String!): String
+  fixtureDown: String
 }

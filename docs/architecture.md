@@ -320,6 +320,9 @@ automations app's steps. A workflow an agent should do gets a curated tool in Ad
   answered without errors says `Cache-Control: public, max-age=60`, everything else `no-store`. The
   proxy compresses the public API's text answers with its middleware `compress`
   (`infra/proxy/middlewares.yaml`), which any route may name as `compress@file`.
+- **An error of the public API tells nothing internal:** whatever a service answers when it fails, or that it is
+  down, is "Unexpected error." with the field's path, without the service's name, code, words, status or headers.
+  Only the gateway's own errors (query text, a missing variable, the cost) say what is wrong.
 - **Admin MCP's private entry** ([admin-mcp-gateway.md](admin-mcp-gateway.md)) is gateway-admin's
   `/internal/admin-mcp/graphql`: Admin MCP's own credential and an operation ID from the manifest,
   run as the owner over the same admin supergraph. Traefik routes only the browser `/graphql`

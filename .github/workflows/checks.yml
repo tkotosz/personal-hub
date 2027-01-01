@@ -31,5 +31,5 @@ jobs:
         run: make site-queries-check && bin/site-queries --check
       - name: Every saved query is valid on the services' public schemas
         run: bin/check-public-queries
-      - name: The public API runs saved queries only
+      - name: The public API runs saved queries only and its errors tell nothing
         run: make public-gateway-check

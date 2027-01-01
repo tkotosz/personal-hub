@@ -3,6 +3,7 @@
 // (PUBLIC_API_OPEN=true) query text and introspection are allowed too, for writing new
 // public queries. Depth, size and cost are limited; rate limiting happens at the proxy.
 // A good answer to a saved query asked by GET may be kept for a minute, nothing else is.
+// An error from a service is one fixed text: which service failed, and why, is nobody's business here.
 //
 // It is also the public MCP server, at api.<domain>/mcp, without login: its tools are the
 // operations in the services' public tool files (collected by bin/compose-schema into
@@ -14,7 +15,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type GatewayPlugin } from '@graphql-hive/gateway';
 import { useMCP } from '@graphql-hive/plugin-mcp';
-import { print } from 'graphql';
+import { GraphQLError, print } from 'graphql';
 // Reading tool files, keeping the usable ones.
 import { annotations, toolName, toolOperations, usableTools } from './mcp-tools.ts';
 
@@ -56,6 +57,25 @@ function persistedDocuments(root: string): (id: string) => string | null {
       }
     }
     return documents.get(id) ?? null;
+  };
+}
+
+/**
+ * Whatever goes wrong while a query runs says the same, as anyone can make a service fail on purpose: no
+ * name, code or words of the service, nor a status or header it asks for. Such an error names the field
+ * it is about, and the gateway writes the service's name into it; the gateway's own (query text, a
+ * variable that is missing, the cost) have neither and stay as they are. Here and not in `maskedErrors`,
+ * which comes before the gateway looks for errors to try again. It covers the tools at /mcp too.
+ */
+function hideServiceErrors(): GatewayPlugin {
+  return {
+    onResultProcess({ result, setResult }) {
+      if (!('errors' in result) || !result.errors?.length) return;
+      const errors = result.errors.map((error) =>
+        error.path || error.extensions?.serviceName ? new GraphQLError('Unexpected error.', { path: error.path }) : error,
+      );
+      setResult({ ...result, errors });
+    },
   };
 }
 
@@ -121,6 +141,7 @@ export const gatewayConfig = defineConfig({
     ctx.log.info(`Public MCP tools: ${tools.map(toolName).join(', ') || 'none'}`);
     return [
       mcpPostOnly(),
+      hideServiceErrors(),
       keepGoodAnswers(),
       useMCP(ctx, {
         name: 'personal-hub-public',
