@@ -64,7 +64,7 @@ e2e: ## Browser check of the platform, with a tiny fixture subgraph
 gateway-client-check: ## Isolated check that the gateways tell the services which client calls (x-hub-client); needs only Docker
 	node tests/gateway-client/check.mjs
 
-public-gateway-check: ## Isolated check of the public API as in production (saved queries only, errors that tell nothing) and of the proxy's compression; needs only Docker
+public-gateway-check: ## Isolated check of the public API as in production (saved queries only, errors that tell nothing) and of the proxy's compression and noindex; needs only Docker
 	node tests/public-gateway/check.mjs
 
 restart-proxy-check: ## Isolated check of bin/restart-proxy; needs only Node

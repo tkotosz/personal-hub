@@ -25,6 +25,8 @@ services:
       # Asked inside the hub, not through the proxy: titles for previews, the first data of the home page.
       PUBLIC_API_URL: http://gateway-public:4000/graphql
       SITE_URL: https://${SITE_HOST:-${DOMAIN:?}}
+      # Not in search engines yet: INDEXED: "true" comes here on the day of the opening, and `noindex@file` goes
+      # from the four routes of its address in the same change (docs/operations.md, "The site").
     healthcheck: *health
     # contract/labels.md
     labels:
@@ -36,7 +38,7 @@ services:
       # /pictures/ come first (by itself the longer rule would).
       traefik.http.routers.site.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && !Path(`/health`) && !Path(`/metrics`)
       traefik.http.routers.site.priority: "1"
-      traefik.http.routers.site.middlewares: site-rate-limit,compress@file
+      traefik.http.routers.site.middlewares: noindex@file,site-rate-limit,compress@file
       # A made-up address makes the site ask the public API from inside, past that API's own limit. A page is its
       # HTML and a few files; the burst has room for several tabs.
       traefik.http.middlewares.site-rate-limit.ratelimit.average: "30"

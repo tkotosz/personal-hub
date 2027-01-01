@@ -12,7 +12,7 @@ createServer(async (request, response) => {
       return json(200, { calls });
     case '/pictures/owl-rock':
       // all the same bytes: it would shrink to nothing if it were compressed
-      return response.writeHead(200, { 'content-type': 'image/webp' }).end(Buffer.alloc(20_000, 'x'));
+      return response.writeHead(200, { 'content-type': 'image/webp', 'x-robots-tag': 'all' }).end(Buffer.alloc(20_000, 'x'));
     case '/graphql/public': {
       calls += 1;
       let body = '';

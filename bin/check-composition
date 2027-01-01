@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # Checks the composition without starting anything: Compose accepts it, locally and with production's
-# overrides, the rate limits tell visitors over IPv6 apart, and every service file is included, has its
+# overrides, the rate limits tell visitors over IPv6 apart, search engines are kept from the whole site or from
+# nothing of it, and every service file is included, has its
 # version in versions.env and names its containers <service> or <service>-<job>. With made-up settings, in a copy, so it needs no .env.
 #
 #   bin/check-composition
@@ -27,6 +28,18 @@ for limit in $(printf '%s' "$production" | jq -r '.services[].labels // {} | . a
   | select(endswith(".ratelimit.average")) | rtrimstr(".average")
   | select($labels[. + ".sourcecriterion.ipstrategy.ipv6subnet"] != "64")'); do
   problem "$limit has no sourcecriterion.ipstrategy.ipv6subnet: \"64\""
+done
+# The site's pages, API and pictures are on several containers. Until `INDEXED` every route of its address has
+# the middleware `noindex`, from then on none (docs/operations.md, "The site").
+site=$(printf '%s' "$production" | jq -r '.services.site.environment | .SITE_URL | ltrimstr("https://")')
+indexed=$(printf '%s' "$production" | jq -r '.services.site.environment.INDEXED // "false"')
+routes=$(printf '%s' "$production" | jq -r --arg host "Host(\`$site\`)" '.services[].labels // {} | . as $labels | keys[]
+  | select(endswith(".rule")) | select($labels[.] | contains($host)) | rtrimstr(".rule")
+  | . + "=" + ($labels[. + ".middlewares"] // "")')
+[ -n "$routes" ] || problem "no route has the site's address"
+for route in $routes; do
+  case ,${route#*=}, in *,noindex@file,*) hidden=true ;; *) hidden=false ;; esac
+  [ "$hidden" != "$indexed" ] || problem "${route%%=*}: INDEXED of the site is $indexed, but noindex@file among its middlewares is $hidden"
 done
 for file in services/*.yaml; do
   name=$(basename "$file" .yaml)

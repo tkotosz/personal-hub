@@ -299,7 +299,7 @@ services:
       # The same API on the site's own address (services/site.yaml), so its pages ask nothing across
       # addresses. A page asks several things at once: a limit of its own.
       traefik.http.routers.site-api.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && Path(`/graphql`)
-      traefik.http.routers.site-api.middlewares: site-api-rate-limit,compress@file
+      traefik.http.routers.site-api.middlewares: noindex@file,site-api-rate-limit,compress@file
       traefik.http.middlewares.site-api-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.site-api-rate-limit.ratelimit.burst: "60"
       traefik.http.middlewares.site-api-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"

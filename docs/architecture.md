@@ -515,7 +515,9 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   answers 404 as one that never was.
 - **The site** (`<domain>`) is public and knows nothing private: it asks gateway-public's saved queries only, whose
   answers come from tables each service wrote for the public (section 9). Its pictures have random names,
-  and one that was taken off answers 404. The proxy keeps `/health` and `/metrics` inside.
+  and one that was taken off answers 404. The proxy keeps `/health` and `/metrics` inside. Until the owner opens it
+  to search engines, every route of its address has the proxy's middleware `noindex` (`bin/check-composition`
+  sees to it; operations.md, "The site").
 - Secrets come from runtime environment variables only: never in git, images or build
   arguments. `bin/setup` generates them into `.env`; a gitleaks pre-commit hook scans every
   commit.

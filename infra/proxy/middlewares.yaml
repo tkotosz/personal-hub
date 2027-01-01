@@ -7,6 +7,12 @@ http:
       headers:
         customRequestHeaders:
           X-Hub-Client: ""
+    # Keeps search engines away from every route of the site's address, until the owner opens it
+    # (docs/operations.md, "The site"). Named first, so what a rate limit refuses says it too.
+    noindex:
+      headers:
+        customResponseHeaders:
+          X-Robots-Tag: noindex
     # For the routes that name it (`compress@file`): text answers over 1 kB. Pictures are compressed
     # already, and a stream of events must not wait to be.
     compress:

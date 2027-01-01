@@ -670,7 +670,24 @@ of its own, read through gateway-public.
 - **Trying a checkout:** `make dev service=site`, then `bin/site-queries dev` puts its queries where the local gateway
   finds them within 5 seconds. Don't commit those: `git checkout -- platform/gateways/public/operations` and
   `git clean -f platform/gateways/public/operations` take them away again.
-- **Search engines** stay away until `INDEXED: "true"` is among its settings in `services/site.yaml`.
+- **Search engines** stay away until the opening: the proxy adds `X-Robots-Tag: noindex` to every answer of the
+  site's address, with the middleware `noindex@file` on its four routes: `site` (`services/site.yaml`), `site-api`
+  (`compose.yaml`), `trips-pictures` (`services/trips.yaml`) and `inventory-gear` (`services/inventory.yaml`). The
+  site's `robots.txt` lets crawlers in all the same: one that is kept out never reads the `noindex`, and may list an
+  address somebody linked to.
+- **The day of the opening,** in this order:
+  1. Look at what is there: `curl -s -o /dev/null -D - https://<domain>/` says `x-robots-tag: noindex`, and so do
+     `/graphql`, a picture of an adventure and one of a kit. `https://<domain>/robots.txt` has no `Disallow: /`.
+  2. One pull request: `INDEXED: "true"` among the settings in `services/site.yaml`, and `noindex@file` taken off the
+     four routes. `bin/check-composition` refuses one without the other. The middleware itself stays in
+     `infra/proxy/middlewares.yaml`: the proxy restarts before the containers do, and a route that still names it
+     would answer 404 until its container is new.
+  3. Deploy, then look again: no `x-robots-tag` on the four, `robots.txt` names the sitemap, and
+     `https://<domain>/sitemap.xml` lists the pages.
+  4. Only then give the sitemap's address to the search engines (Google Search Console, Bing Webmaster Tools).
+
+  Closing it again is the same change turned around. What is listed by then goes when the crawlers come by the next
+  time, so `robots.txt` has to keep letting them in.
 - **When the public API is down,** or a service behind it, visitors get "Unexpected error." and nothing about which
   service or why: that is in the service's own log and in the trace of the request. The site's pages open with
   their general titles and without the adventures. A question a page asks may be answered by the browser's own copy

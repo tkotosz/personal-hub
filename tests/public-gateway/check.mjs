@@ -1,7 +1,8 @@
 // The public API as it is in production, where only saved queries run (a local platform allows all, so
 // `make e2e` can't tell): one asked by GET works and may be kept for a minute, an answer with errors
 // may not, an error from a service tells nothing of it, query text is refused, and a query saved while the
-// gateway runs is found. And the proxy compresses text, not pictures. Runs the repository's real gateway config and proxy middlewares in a
+// gateway runs is found. And the proxy compresses text, not pictures, and keeps search engines away from
+// what names its `noindex`. Runs the repository's real gateway config and proxy middlewares in a
 // throwaway compose project of its own; it never touches the local platform.
 // Run: node tests/public-gateway/check.mjs
 import assert from 'node:assert/strict';
@@ -135,7 +136,15 @@ try {
   const picture = await fetch(proxy + '/pictures/owl-rock', { headers: { 'accept-encoding': 'gzip, br' } });
   assert.deepEqual([picture.headers.get('content-encoding'), (await picture.arrayBuffer()).byteLength], [null, 20_000]);
 
-  console.log('Public gateway check passed: saved queries by GET are answered and kept for a minute, answers with errors are not kept and tell nothing of the service, query text is refused, a query saved later is found, and the proxy compresses text but no pictures.');
+  // And `noindex`: on what the service answers, whatever that says of it itself, on a refusal of the proxy's
+  // own, and not where it isn't named.
+  const robots = async (path) => (await fetch(proxy + path)).headers.get('x-robots-tag');
+  assert.deepEqual([await robots('/pictures/owl-rock'), await robots('/pictures/none'), await robots('/graphql')], ['noindex', 'noindex', null]);
+  const many = await Promise.all(Array.from({ length: 5 }, () => fetch(proxy + '/pictures/owl-rock?limited')));
+  const limited = many.find((response) => response.status === 429);
+  assert.equal(limited?.headers.get('x-robots-tag'), 'noindex', 'an answer of the rate limit has no noindex');
+
+  console.log('Public gateway check passed: saved queries by GET are answered and kept for a minute, answers with errors are not kept and tell nothing of the service, query text is refused, a query saved later is found, and the proxy compresses text but no pictures and adds noindex.');
 } catch (error) {
   try { console.error(compose('logs', '--no-color')); } catch { /* nothing to show */ }
   throw error;

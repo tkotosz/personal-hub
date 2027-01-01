@@ -25,7 +25,8 @@ design decisions. If a change deviates from it, update it in the same change.
   `bin/compose-schema --accept-breaking` publishes them on purpose, `--without-registry` composes
   without asking it (docs/architecture.md, section 6).
 - `bin/check-composition` — whether Compose accepts the composition, locally and in production, and every
-  service is included and has a version, and rate limits count IPv6 visitors apart; starts nothing (a pull request's check, with
+  service is included and has a version, rate limits count IPv6 visitors apart, and search engines are kept from
+  all of the site or none of it; starts nothing (a pull request's check, with
   `bin/check-versions < versions.env`).
 - `bin/check-public-queries` — tries the public API's saved queries on the public schemas of the images
   in `versions.env`; `bin/site-queries --check` — whether the site's are those of its version (both a
@@ -104,6 +105,8 @@ server: `admin.localhost/mcp`).
 - What writes to the running platform holds the deploy lock (`bin/with-lock`).
 - The site's version in `versions.env` changes together with its saved queries (`bin/site-queries
   <version>`), and only after the public fields it reads are live (docs/operations.md, "The site").
+- A new route on the site's address (`SITE_HOST`) names `noindex@file` first, until the opening to search engines
+  (docs/operations.md, "The site").
 - The public API's errors tell nothing of the service they came from (`make public-gateway-check`).
 - Adding a public operation: write and try it against `https://api.localhost/graphql` (open
   locally), then put the `.graphql` file in `platform/gateways/public/operations/` and restart

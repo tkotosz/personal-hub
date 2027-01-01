@@ -77,7 +77,7 @@ services:
       # The pictures of the adventures on the owner's site, on the site's address (services/site.yaml). The limit has
       # room for a long page's pictures at once.
       traefik.http.routers.trips-pictures.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/pictures/[0-9a-f]{32}/(small|large|preview)$$`)
-      traefik.http.routers.trips-pictures.middlewares: trips-pictures-rate-limit
+      traefik.http.routers.trips-pictures.middlewares: noindex@file,trips-pictures-rate-limit
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.average: "30"
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.burst: "150"
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
