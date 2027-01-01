@@ -1,5 +1,6 @@
-# trips (repository personal-hub-trips): the owner's trips of several days, each put together from the activities and the
-# photos of its days and what the owner wrote about them. It publishes and consumes no events and has no tools for agents.
+# trips (repository personal-hub-trips): the owner's trips, each put together from the activities and the photos of its days
+# and what the owner wrote about them, planned trips, long trails, and laps around lakes. It publishes and consumes no events;
+# agents read and plan through admin-mcp.
 # An app: it runs where the profile `apps` is on (production), or its own (make up service=trips).
 
 # x-logging and x-health: as in compose.yaml.
@@ -62,7 +63,7 @@ services:
       personal-hub.metrics: "8080"
       # The large pictures and the clips of a shared trip, for its guests.
       personal-hub.files.read: photos
-      personal-hub.description: The owner's trips of several days, from the activities and photos of their days
+      personal-hub.description: The owner's trips, trails and laps around lakes, from their activities and photos
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: trips-traces
       # The public routes: what the page of a shared trip asks for (share.<domain>/trip/<address>/…); the page itself is
