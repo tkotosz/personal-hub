@@ -52,6 +52,7 @@ query Trip($slug: String!) {
       photos {
         ...PhotoShown
       }
+      mainPhotoId
     }
   }
 }

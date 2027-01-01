@@ -67,6 +67,7 @@ query Trail($slug: String!) {
           ...PhotoShown
         }
       }
+      mainPhotoId
     }
   }
 }
