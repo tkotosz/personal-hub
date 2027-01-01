@@ -1,4 +1,5 @@
-// login-check: the door for requests that need the login but are not GraphQL (the file route).
+// login-check: the door for requests that need the login but are not GraphQL (the file route
+// and the thumbnail route of photos).
 // The proxy asks it before passing such a request on (Traefik forward auth): it checks the login
 // token exactly as gateway-admin does (signature with the identity provider's keys, issuer,
 // expiry, audience among the allowed apps, the one allowed, verified email address) and answers

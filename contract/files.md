@@ -139,8 +139,9 @@ traefik.http.routers.files.middlewares: login-check@docker
 traefik.http.services.files.loadbalancer.server.port: "8080"
 ```
 
-Only routes behind `login-check@docker` may be added on the admin address, and only by the
-platform's own services (files). No token: 401; another account: 403.
+Only routes behind `login-check@docker` may be added on the admin address, and only for bytes that
+do not belong in GraphQL: files' own, and the thumbnails of photos (`/thumbnails/<id>.webp`, only
+`GET`, in `services/photos.yaml`). No token: 401; another account: 403.
 
 ### Uploads (one-use URLs into `inbox/`)
 

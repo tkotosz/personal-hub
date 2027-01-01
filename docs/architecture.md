@@ -65,7 +65,7 @@ take them from Packagist, never from local folders.
 3. **Each service owns its data.** No service reads another's database. Cross-service reads
    go through GraphQL federation; local copies are kept in sync by events.
 4. **Login is checked once, at the door.** The doors to private data (gateway-admin for
-   the apps, admin-mcp for the agents) and login-check (for the file route) check the login
+   the apps, admin-mcp for the agents) and login-check (for the file and thumbnail routes) check the login
    token; services sit on the internal network with no route from outside and trust their
    callers. Where it matters which caller it is (files, shares), callers prove it with a
    token the platform made (section 5, "Callers of the platform's services").
@@ -87,6 +87,7 @@ take them from Packagist, never from local folders.
                │                                 tools, reviewed operations through
                │                                 gateway-admin's private entry
                ├─ admin.<domain>/files/…    ──► login-check, then files (the bytes)
+               ├─ admin.<domain>/thumbnails/… ► login-check, then photos (small pictures)
                ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
                ├─ share.<domain>/<token>    ──► shares ── public links to private files,
                │                                 no login; reads them from files
@@ -130,7 +131,7 @@ one-off containers that never start with `make up`.
 | gateway-admin | Hive Gateway | The one door to private data: checks the login token, then runs the query across the services' admin subgraphs. |
 | admin-mcp | Admin MCP (PHP, Turnout, the official MCP SDK; its own repository, pinned image) | The agents' door: an MCP server with curated tools, running reviewed operations through gateway-admin's private entry (section 5, "Agents"). |
 | gateway-public | Hive Gateway with its MCP plugin | Public data without login: registered operations only, introspection off, depth and cost limits; also the public MCP server at `/mcp` (section 6); the proxy rate-limits both. |
-| login-check | Node (no dependencies) | The door for requests that need the login and are not GraphQL (the file route): the proxy asks it first; it checks the login token as gateway-admin does and passes the request on with the owner's token. No route of its own. |
+| login-check | Node (no dependencies) | The door for requests that need the login and are not GraphQL (the file route and the thumbnail route): the proxy asks it first; it checks the login token as gateway-admin does and passes the request on with the owner's token. No route of its own. |
 | admin | nginx (image of `personal-hub-admin`, pinned) | Serves the admin app's built files and, on a port of its own, the public page of a shared trip. |
 | site | image of `personal-hub-site`, pinned | The owner's public site at the bare domain: the app's built files, and a small Node server that puts titles and previews into its pages. Without a login, a database or settings of its own; it knows only what gateway-public answers. Runs with the apps. |
 | files, files-migrate, files-worker | image of `personal-hub-files`, pinned | A platform service: the platform's files in the owner's Google Drive (a local folder locally); the HTTP API for the bytes, GraphQL for the list (`contract/files.md`). |
@@ -171,9 +172,11 @@ check sits where they enter, in gateway-admin, and nowhere else.
    `email` equal to the one allowed address with `email_verified` true. Anything else is
    refused (400 for a malformed token, 401, or 403).
 6. Services have no login code. They are on the internal Docker network only, with no
-   proxy route, so the gateways are the only way in. The exceptions are both files', because
-   bytes do not belong in GraphQL: the file route (`admin.<domain>/files/…`, `/ids/…`), behind
-   login-check (below), and one-use uploads (`api.<domain>/uploads/<token>`): the owner makes
+   proxy route, so the gateways are the only way in. The exceptions for the owner are there because
+   bytes do not belong in GraphQL: the file route (`admin.<domain>/files/…`, `/ids/…`) and the
+   thumbnail route of photos (`admin.<domain>/thumbnails/<id>.webp`, only `GET`; the browser loads
+   each picture when it is scrolled to, and keeps it), both behind login-check (below), and files'
+   one-use uploads (`api.<domain>/uploads/<token>`): the owner makes
    the URL through GraphQL (`createUploadUrl`), files checks its token itself, and the file
    lands in the owner's `inbox/` folder (`contract/files.md`, "Uploads"). That is how a file
    attached to a chat with Claude reaches the hub: Claude's code sandbox sends it there.
@@ -201,7 +204,7 @@ signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET
   (`bin/service-token <name>` prints it again).
 - **The owner:** `OWNER_TOKEN` (in `.env`, made from the secret by `bin/setup`). No browser
   ever holds it: gateway-admin sends it on every subgraph request (Admin MCP's through its
-  private entry too), after the login check; login-check puts it on requests through the file route in place of the login
+  private entry too), after the login check; login-check puts it on requests through the routes behind it in place of the login
   token.
 - A service that checks callers gets the secret too (`bin/services`);
   nothing is stored, and a new secret replaces every token.
@@ -211,7 +214,7 @@ signature an HMAC of the caller's name with the platform's `SERVICE_TOKEN_SECRET
   is the only app that does; any other gets its own `SERVICE_TOKEN` only.
 - **Which client:** gateway-admin adds `x-hub-client` (`admin-app` on `/graphql`, the agent's name on
   Admin MCP's private entry; `automations` from the automations app) to requests carrying the owner's
-  token, login-check on the file route; the proxy removes it from every request from outside. See
+  token, login-check on the routes behind it; the proxy removes it from every request from outside. See
   "Who is calling" in `contract/graphql-conventions.md`. Services put it on their events as `actor`.
 
 ### login-check
@@ -221,8 +224,8 @@ is not GraphQL (Traefik's forward auth: the `login-check` middleware, defined on
 container). It checks the token exactly as gateway-admin does (signature, issuer, expiry,
 audience in its `ALLOWED_APPS`, the allowed verified email) and answers 401, 403, or 200 with
 `Authorization: Bearer <OWNER_TOKEN>` and `X-Hub-Client: admin-app`, which the proxy puts on the
-request, the first in place of the login token. Only routes behind it may be added on the admin address, and only by the
-platform's own services.
+request, the first in place of the login token. Only routes behind it may be added on the admin address, and only for bytes:
+files' route, and the thumbnails of photos.
 
 ### Agents
 
@@ -487,8 +490,8 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   operations. Cutting one off: remove the connector in its app; take it out of `MCP_CLIENTS` (its
   tokens are refused at once) and its client out of Dex (its refresh tokens stop working). All of
   them: stop admin-mcp; a new `ADMIN_MCP_SECRET` shuts its gateway entry.
-- Services, database, broker and collector have no proxy route (except files' route behind
-  login-check, shares' public links, what trips gives the guests of a shared trip and the pictures and clips of
+- Services, database, broker and collector have no proxy route (except files' route and the thumbnail route of
+  photos, both behind login-check, shares' public links, what trips gives the guests of a shared trip and the pictures and clips of
   the adventures on the site); the broker's management UI
   and Traefik's dashboard are on localhost only.
 - The admin app sends a strict Content-Security-Policy and the usual security headers. Neither it nor
@@ -553,7 +556,7 @@ Makefile, bin/, .env.example
 infra/            proxy, database init, message broker, telemetry collector, Grafana
 platform/
   identity/       Dex configuration
-  login-check/    the door for the file route
+  login-check/    the door for the file and thumbnail routes
   gateways/       admin and public gateway configs, the no-services placeholder
                   schema, registered public operations, mcp-tools.ts (the public MCP
                   server's tool loading)
