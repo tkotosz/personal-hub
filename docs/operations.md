@@ -598,6 +598,11 @@ shows them.
   its activities are read for the heights. Both are kept.
 - **Large pictures** are asked for from the photos service, which makes them from the originals. A photo without an original in
   the hub keeps its small one until it has.
+- **Clips** are copies of videos that every browser plays, in `photos/clips/` of the hub's files. The container `photos-clips`
+  makes them, one after the other: a video of half a minute takes about a minute or two, one in 4K longer. Videos longer than 15
+  minutes get none. One that is stopped in the middle (a deploy) is made from its start about five minutes later. One that fails
+  three times says so and is tried again when it is asked for again; why is in the container's log, as is a disk without room.
+  `docker compose stop photos-clips` in `/opt/personal-hub` stops only them: pictures and imports go on.
 - **A trail's line** is a GPX file in the folder `trips/` of the hub's files: a track for each stage, a named waypoint for each
   stamping point, a height at every point. When its way changes, put the new file there and give it to the trail with
   `drawTrail`: the outings stay and are measured on the new line. Trails can't be shared.
