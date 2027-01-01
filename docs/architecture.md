@@ -511,7 +511,8 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 - **Shared trips** (trips, `share.<domain>/trip/<address>`) are the other thing to open without a login.
   Only the owner shares one; its address is 22 random characters too. A guest gets a stored copy made
   of named fields, never what the services say at that moment, and only the pictures and clips that are in it. The
-  proxy passes on the copy, those and the page's own files alone; the page holds nothing of the
+  proxy passes on the copy, those and the page's own files alone, and of clips, which can be held open, only a few at
+  once to one visitor; the page holds nothing of the
   admin app and may ask nothing but them and the map's tiles. When sharing ends the copy is deleted, and its address
   answers 404 as one that never was.
 - **The site** (`<domain>`) is public and knows nothing private: it asks gateway-public's saved queries only, whose

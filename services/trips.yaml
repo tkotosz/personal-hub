@@ -69,18 +69,31 @@ services:
       # the admin app's (services/admin.yaml). Nothing but the routes named here is reachable from outside. The limit has
       # room for one trip's pictures at once.
       traefik.enable: "true"
-      traefik.http.routers.trips-guests.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/(data|photos/[0-9a-f]{32}(/clip)?)$$`)
+      traefik.http.routers.trips-guests.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/(data|photos/[0-9a-f]{32})$$`)
       traefik.http.routers.trips-guests.middlewares: trips-guests-rate-limit
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.burst: "100"
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
-      # The pictures and clips of the adventures on the owner's site, on the site's address (services/site.yaml). The limit has
+      # The pictures of the adventures on the owner's site, on the site's address (services/site.yaml). The limit has
       # room for a long page's pictures at once.
-      traefik.http.routers.trips-pictures.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/pictures/[0-9a-f]{32}/(small|large|preview|clip)$$`)
+      traefik.http.routers.trips-pictures.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/pictures/[0-9a-f]{32}/(small|large|preview)$$`)
       traefik.http.routers.trips-pictures.middlewares: noindex@file,trips-pictures-rate-limit
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.average: "30"
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.burst: "150"
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      # The clips of both, apart from the pictures: a player asks for a clip in many small parts, several at once when it
+      # starts or goes to another place (about 300 in 25 seconds for a large one). A clip asked for whole keeps one of the
+      # service's 32 threads until all of it is sent, so one visitor has at most 6 answers under way. Each route counts on
+      # its own, and IPv4 apart from IPv6: 24 at most.
+      traefik.http.routers.trips-guests-clips.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/photos/[0-9a-f]{32}/clip$$`)
+      traefik.http.routers.trips-guests-clips.middlewares: trips-clips-rate-limit,trips-clips-at-once
+      traefik.http.routers.trips-clips.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/pictures/[0-9a-f]{32}/clip$$`)
+      traefik.http.routers.trips-clips.middlewares: noindex@file,trips-clips-rate-limit,trips-clips-at-once
+      traefik.http.middlewares.trips-clips-rate-limit.ratelimit.average: "50"
+      traefik.http.middlewares.trips-clips-rate-limit.ratelimit.burst: "300"
+      traefik.http.middlewares.trips-clips-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      traefik.http.middlewares.trips-clips-at-once.inflightreq.amount: "6"
+      traefik.http.middlewares.trips-clips-at-once.inflightreq.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.trips-guests.loadbalancer.server.port: "8080"
     tmpfs: [/tmp]
     volumes: *trips-volumes

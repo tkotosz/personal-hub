@@ -26,7 +26,7 @@ services:
       PUBLIC_API_URL: http://gateway-public:4000/graphql
       SITE_URL: https://${SITE_HOST:-${DOMAIN:?}}
       # Not in search engines yet: INDEXED: "true" comes here on the day of the opening, and `noindex@file` goes
-      # from the four routes of its address in the same change (docs/operations.md, "The site").
+      # from the five routes of its address in the same change (docs/operations.md, "The site").
     healthcheck: *health
     # contract/labels.md
     labels:

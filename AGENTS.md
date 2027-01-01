@@ -31,7 +31,7 @@ design decisions. If a change deviates from it, update it in the same change.
 - `bin/check-public-queries` — tries the public API's saved queries on the public schemas of the images
   in `versions.env`; `bin/site-queries --check` — whether the site's are those of its version (both a
   pull request's checks). `make public-gateway-check`, `make site-queries-check`,
-  `make restart-proxy-check` — tests of their own.
+  `make clip-routes-check`, `make restart-proxy-check` — tests of their own.
 - `make contract-verify` — contract checks for every running service (GraphQL conventions,
   health, metrics, MCP tool files, temporary files, event and outside-service labels, consumed
   events against the broker's bindings).

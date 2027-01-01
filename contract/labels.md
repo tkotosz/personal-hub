@@ -28,8 +28,8 @@ Lists are comma-separated; spaces around an item are ignored.
 
 A public route (Traefik's own labels) names the proxy's middleware `compress@file` when its answers are
 text (`infra/proxy/middlewares.yaml`); pictures pass through it as they are. A rate limit has
-`….ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"` beside its numbers: one visitor over IPv6 has
-that many addresses (`bin/check-composition`).
+`….ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"` beside its numbers, and a limit of the requests at once
+(`….inflightreq.amount`) the same: one visitor over IPv6 has that many addresses (`bin/check-composition`).
 
 ## Events
 
