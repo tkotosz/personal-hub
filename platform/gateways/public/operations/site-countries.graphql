@@ -1,0 +1,10 @@
+# The countries, for the map from far away.
+query Countries {
+  publicPlaces {
+    countries {
+      name
+      strength
+      shape
+    }
+  }
+}

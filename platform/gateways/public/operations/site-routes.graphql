@@ -1,0 +1,6 @@
+# Everywhere the owner went, as faint lines.
+query Routes {
+  publicRoutes {
+    lines
+  }
+}

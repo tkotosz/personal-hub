@@ -1,0 +1,88 @@
+# A trail's page.
+query Trail($slug: String!) {
+  publicTrail(slug: $slug) {
+    slug
+    kind
+    state
+    name
+    text
+    source {
+      name
+      url
+    }
+    distanceMeters
+    officialMeters
+    doneMeters
+    cover {
+      ...PhotoShown
+    }
+    stages {
+      number
+      name
+      distanceMeters
+      climbMeters
+      isDone
+      doneParts {
+        from
+        to
+      }
+      route
+      heights
+    }
+    stamps {
+      name
+      latitude
+      longitude
+      stage
+      alongMeters
+      passedOn
+    }
+    outings {
+      number
+      day
+      name
+      sport
+      distanceMeters
+      durationSeconds
+      elevationGainMeters
+      note
+      stages
+      onTrailMeters
+      towns {
+        name
+        isFirst
+      }
+      summits {
+        name
+        isPass
+        elevationMeters
+        latitude
+        longitude
+        isFirst
+      }
+      photos {
+        stage
+        alongMeters
+        photo {
+          ...PhotoShown
+        }
+      }
+    }
+  }
+}
+
+fragment PhotoShown on PublicPhoto {
+  id
+  isVideo
+  caption
+  position {
+    latitude
+    longitude
+  }
+  picture {
+    small
+    large
+    width
+    height
+  }
+}

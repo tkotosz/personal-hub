@@ -1,0 +1,22 @@
+# What the map shows closer in: more to load, so only asked for when it is looked at.
+query Places {
+  publicPlaces {
+    regions {
+      name
+      strength
+      shape
+    }
+    towns {
+      name
+      strength
+      shape
+    }
+    summits {
+      name
+      isPass
+      elevationMeters
+      latitude
+      longitude
+    }
+  }
+}
