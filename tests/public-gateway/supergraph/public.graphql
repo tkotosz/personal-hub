@@ -54,4 +54,10 @@ type Query @join__type(graph: FIXTURE) {
   fixtureBroken: String
   fixtureAddress(slug: String!): String
   fixtureDown: String
+  fixtureStages: [Stage!]
+}
+
+type Stage @join__type(graph: FIXTURE) {
+  name: String!
+  next: [Stage!]
 }

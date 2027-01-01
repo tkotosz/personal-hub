@@ -1,7 +1,8 @@
 // The one subgraph of the public gateway check, and a service with a picture: `fixtureLines` answers
 // that many lines, `fixtureBroken` an error, and every request that reaches the subgraph is counted.
 // `fixtureAddress` refuses a text that is not Unicode, as PHP's JSON reader does, and `fixtureDown` answers
-// as a proxy before a dead service would. What they say about themselves must not reach a visitor.
+// as a proxy before a dead service would. `fixtureStages` is only asked for in a query that costs too much, so
+// it never gets here. What they say about themselves must not reach a visitor.
 import { createServer } from 'node:http';
 
 let calls = 0;
@@ -34,7 +35,8 @@ createServer(async (request, response) => {
           data[key] = Array.from({ length: Number(variables?.[count] ?? count) }, (_, i) => `Lantern Way, stage ${i + 1}`);
         } else {
           data[key] = null;
-          errors.push({ message: 'fixture-secret: broken on purpose', path: [key], extensions: { code: 'FIXTURE_SECRET', http: { status: 418, headers: { 'x-fixture-secret': '1' } } } });
+          // with the code of the gateway's own error about the cost, which is not hidden
+          errors.push({ message: 'fixture-secret: broken on purpose', path: [key], extensions: { code: 'COST_ESTIMATED_TOO_EXPENSIVE', http: { status: 418, headers: { 'x-fixture-secret': '1' } } } });
         }
       }
       return json(200, errors.length > 0 ? { data, errors, extensions: { from: 'fixture-secret' } } : { data });
