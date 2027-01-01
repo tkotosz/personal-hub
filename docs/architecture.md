@@ -92,11 +92,11 @@ take them from Packagist, never from local folders.
                │                                 no login; reads them from files
                ├─ share.<domain>/trip/<address> ──► admin (nginx, a port of its own) ── the page
                │                                 of a shared trip, no login; it asks the next one
-               ├─ share.<domain>/trip/<address>/data, …/photos/<name> ──► trips ── what a guest
+               ├─ share.<domain>/trip/<address>/data, …/photos/<name>[/clip] ──► trips ── what a guest
                │                                 of a shared trip gets, no login
                ├─ <domain>                  ──► site ── the owner's public site, no login
                ├─ <domain>/graphql          ──► gateway-public ── the same as api.<domain>/graphql
-               ├─ <domain>/pictures/…       ──► trips ── pictures of the adventures on the site
+               ├─ <domain>/pictures/…       ──► trips ── pictures and clips of the adventures on the site
                ├─ api.<domain>/graphql      ──► gateway-public ── registered queries only
                ├─ api.<domain>/mcp          ──► gateway-public ── public MCP tools, no login
                ├─ api.<domain>/uploads/<token> ──► files ── one-use upload into inbox/,
@@ -431,7 +431,7 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
 3. **Network separation.** gateway-admin and admin-mcp need a login; gateway-public runs
    registered operations and public MCP tools only; services have no route from outside but
    files' two routes, signed webhooks on `api.<domain>/hooks/`, shares' and trips' for guests
-   (section 12), and the pictures of adventures the owner put on the site.
+   (section 12), and the pictures and clips of adventures the owner put on the site.
 4. **No public writes yet, but not locked out.** The public API has no mutation today. (The
    one-use uploads on `api.<domain>/uploads/` are not one: only a URL the owner made in the last
    15 minutes is accepted.) The
@@ -488,8 +488,8 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   tokens are refused at once) and its client out of Dex (its refresh tokens stop working). All of
   them: stop admin-mcp; a new `ADMIN_MCP_SECRET` shuts its gateway entry.
 - Services, database, broker and collector have no proxy route (except files' route behind
-  login-check, shares' public links, what trips gives the guests of a shared trip and the pictures of the
-  adventures on the site); the broker's management UI
+  login-check, shares' public links, what trips gives the guests of a shared trip and the pictures and clips of
+  the adventures on the site); the broker's management UI
   and Traefik's dashboard are on localhost only.
 - The admin app sends a strict Content-Security-Policy and the usual security headers. Neither it nor
   the login server's pages can be shown in another page's frame. No service sets a cookie for the
@@ -510,12 +510,13 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   to a new version of its file (`updateShare`): the same address, a page only to other HTML.
 - **Shared trips** (trips, `share.<domain>/trip/<address>`) are the other thing to open without a login.
   Only the owner shares one; its address is 22 random characters too. A guest gets a stored copy made
-  of named fields, never what the services say at that moment, and only the pictures that are in it. The
-  proxy passes on the copy, its pictures and the page's own files alone; the page holds nothing of the
+  of named fields, never what the services say at that moment, and only the pictures and clips that are in it. The
+  proxy passes on the copy, those and the page's own files alone, and of clips, which can be held open, only a few at
+  once to one visitor; the page holds nothing of the
   admin app and may ask nothing but them and the map's tiles. When sharing ends the copy is deleted, and its address
   answers 404 as one that never was.
 - **The site** (`<domain>`) is public and knows nothing private: it asks gateway-public's saved queries only, whose
-  answers come from tables each service wrote for the public (section 9). Its pictures have random names,
+  answers come from tables each service wrote for the public (section 9). Its pictures and clips have random names,
   and one that was taken off answers 404. The proxy keeps `/health` and `/metrics` inside. Until the owner opens it
   to search engines, every route of its address has the proxy's middleware `noindex` (`bin/check-composition`
   sees to it; operations.md, "The site").

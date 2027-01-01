@@ -1,6 +1,6 @@
 # What a pull request has to pass: the versions it names are published, the composition is valid
 # locally and in production, the public API's saved queries fit the services' public schemas, and the
-# checks of the contract tools and of the public gateway.
+# checks of the contract tools, of the public gateway and of the clips' routes.
 
 name: Checks
 
@@ -33,3 +33,5 @@ jobs:
         run: bin/check-public-queries
       - name: The public API runs saved queries only and its errors tell nothing
         run: make public-gateway-check
+      - name: Clips play through the proxy, and one visitor holds only a few
+        run: make clip-routes-check

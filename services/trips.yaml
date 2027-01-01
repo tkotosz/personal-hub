@@ -60,7 +60,7 @@ services:
       personal-hub.subgraph.admin: http://trips:8080/graphql/admin
       personal-hub.subgraph.public: http://trips:8080/graphql/public
       personal-hub.metrics: "8080"
-      # The large pictures of a shared trip, for its guests.
+      # The large pictures and the clips of a shared trip, for its guests.
       personal-hub.files.read: photos
       personal-hub.description: The owner's trips of several days, from the activities and photos of their days
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
@@ -81,6 +81,19 @@ services:
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.average: "30"
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.burst: "150"
       traefik.http.middlewares.trips-pictures-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      # The clips of both, apart from the pictures: a player asks for a clip in many small parts, several at once when it
+      # starts or goes to another place (about 300 in 25 seconds for a large one). A clip asked for whole keeps one of the
+      # service's 32 threads until all of it is sent, so one visitor has at most 6 answers under way. Each route counts on
+      # its own, and IPv4 apart from IPv6: 24 at most.
+      traefik.http.routers.trips-guests-clips.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/photos/[0-9a-f]{32}/clip$$`)
+      traefik.http.routers.trips-guests-clips.middlewares: trips-clips-rate-limit,trips-clips-at-once
+      traefik.http.routers.trips-clips.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/pictures/[0-9a-f]{32}/clip$$`)
+      traefik.http.routers.trips-clips.middlewares: noindex@file,trips-clips-rate-limit,trips-clips-at-once
+      traefik.http.middlewares.trips-clips-rate-limit.ratelimit.average: "50"
+      traefik.http.middlewares.trips-clips-rate-limit.ratelimit.burst: "300"
+      traefik.http.middlewares.trips-clips-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      traefik.http.middlewares.trips-clips-at-once.inflightreq.amount: "6"
+      traefik.http.middlewares.trips-clips-at-once.inflightreq.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.trips-guests.loadbalancer.server.port: "8080"
     tmpfs: [/tmp]
     volumes: *trips-volumes

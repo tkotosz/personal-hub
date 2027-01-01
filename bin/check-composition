@@ -19,13 +19,13 @@ problem() { echo "$*" >&2; status=1; }
 compose() { docker compose --project-directory "$copy" -f "$copy/compose.yaml" "$@"; }
 compose --profile '*' config -q || problem "compose.yaml is not valid"
 compose -f "$copy/compose.production.yaml" --profile '*' config -q || problem "compose.yaml with compose.production.yaml is not valid"
-# A rate limit is for each address that asks. Over IPv6 the proxy must see that address, and one visitor
+# A limit, of requests a second or of those at once, is for each address that asks. Over IPv6 the proxy must see that address, and one visitor
 # has a whole /64 of them.
 production=$(compose -f "$copy/compose.production.yaml" --profile '*' config --format json)
 printf '%s' "$production" | jq -e '.networks as $networks | .services.proxy.networks | keys | any($networks[.].enable_ipv6)' > /dev/null \
   || problem "the proxy is on no network with IPv6 in production: everyone who asks over IPv6 would share one rate limit"
 for limit in $(printf '%s' "$production" | jq -r '.services[].labels // {} | . as $labels | keys[]
-  | select(endswith(".ratelimit.average")) | rtrimstr(".average")
+  | select(endswith(".ratelimit.average") or endswith(".inflightreq.amount")) | sub("[.][a-z]+$"; "")
   | select($labels[. + ".sourcecriterion.ipstrategy.ipv6subnet"] != "64")'); do
   problem "$limit has no sourcecriterion.ipstrategy.ipv6subnet: \"64\""
 done

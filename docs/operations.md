@@ -598,6 +598,13 @@ shows them.
   its activities are read for the heights. Both are kept.
 - **Large pictures** are asked for from the photos service, which makes them from the originals. A photo without an original in
   the hub keeps its small one until it has.
+- **Clips** are copies of videos that every browser plays, in `photos/clips/` of the hub's files. The container `photos-clips`
+  makes them, one after the other: a video of half a minute takes about a minute or two, one in 4K longer. Videos longer than 15
+  minutes get none. One that is stopped in the middle (a deploy) is made from its start about five minutes later. One that fails
+  three times says so and is tried again when it is asked for again; why is in the container's log. One that Google Drive didn't
+  take counts as failed too: make room there, then ask again. A video the disk has no room for (twice its size and 2 GB)
+  waits and is looked at every hour; the log has a warning each time ("The clip of … waits").
+  `docker compose stop photos-clips` in `/opt/personal-hub` stops only them: pictures and imports go on.
 - **A trail's line** is a GPX file in the folder `trips/` of the hub's files: a track for each stage, a named waypoint for each
   stamping point, a height at every point. When its way changes, put the new file there and give it to the trail with
   `drawTrail`: the outings stay and are measured on the new line. Trails can't be shared.
@@ -671,18 +678,18 @@ of its own, read through gateway-public.
   finds them within 5 seconds. Don't commit those: `git checkout -- platform/gateways/public/operations` and
   `git clean -f platform/gateways/public/operations` take them away again.
 - **Search engines** stay away until the opening: the proxy adds `X-Robots-Tag: noindex` to every answer of the
-  site's address, with the middleware `noindex@file` on its four routes: `site` (`services/site.yaml`), `site-api`
-  (`compose.yaml`), `trips-pictures` (`services/trips.yaml`) and `inventory-gear` (`services/inventory.yaml`). The
+  site's address, with the middleware `noindex@file` on its five routes: `site` (`services/site.yaml`), `site-api`
+  (`compose.yaml`), `trips-pictures` and `trips-clips` (`services/trips.yaml`) and `inventory-gear` (`services/inventory.yaml`). The
   site's `robots.txt` lets crawlers in all the same: one that is kept out never reads the `noindex`, and may list an
   address somebody linked to.
 - **The day of the opening,** in this order:
   1. Look at what is there: `curl -s -o /dev/null -D - https://<domain>/` says `x-robots-tag: noindex`, and so do
-     `/graphql`, a picture of an adventure and one of a kit. `https://<domain>/robots.txt` has no `Disallow: /`.
+     `/graphql`, a picture of an adventure, a clip and a picture of a kit. `https://<domain>/robots.txt` has no `Disallow: /`.
   2. One pull request: `INDEXED: "true"` among the settings in `services/site.yaml`, and `noindex@file` taken off the
-     four routes. `bin/check-composition` refuses one without the other. The middleware itself stays in
+     five routes. `bin/check-composition` refuses one without the other. The middleware itself stays in
      `infra/proxy/middlewares.yaml`: the proxy restarts before the containers do, and a route that still names it
      would answer 404 until its container is new.
-  3. Deploy, then look again: no `x-robots-tag` on the four, `robots.txt` names the sitemap, and
+  3. Deploy, then look again: no `x-robots-tag` on the five, `robots.txt` names the sitemap, and
      `https://<domain>/sitemap.xml` lists the pages.
   4. Only then give the sitemap's address to the search engines (Google Search Console, Bing Webmaster Tools).
 
@@ -693,7 +700,9 @@ of its own, read through gateway-public.
   their general titles and without the adventures. A question a page asks may be answered by the browser's own copy
   for a minute, so something taken off is gone within that minute.
 - **Limits** at the proxy, for each address that asks: `/graphql` 20 a second and 60 at once (`compose.yaml`),
-  `/pictures/` 30 and 150 (`services/trips.yaml`), everything else of the site the same (`services/site.yaml`). A page that needs more at once shows it as answers with status 429.
+  `/pictures/` 30 and 150 (`services/trips.yaml`), everything else of the site the same (`services/site.yaml`). Clips,
+  here and on shared trips, have 50 and 300 of their own, as a player asks for many small parts, and at most 6 under way
+  for one visitor: a whole clip that nobody reads keeps a thread of trips (`make clip-routes-check`). A page that needs more at once shows it as answers with status 429.
   Over IPv6 one visitor is a /64 network, and the proxy sees them on its network `edge` (`compose.production.yaml`).
   Set the AAAA record once that runs, and look at the proxy's log then: `ClientHost` of an IPv6 visitor is their own
   address. An address of a Docker network there means that they all share one limit.

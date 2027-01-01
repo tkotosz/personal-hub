@@ -1,7 +1,7 @@
 # photos (repository personal-hub-photos): when and where the owner's photos in Google Photos were
 # taken, with a thumbnail and the link that opens each, from Google Takeouts in its folder of files
 # (photos/imports/); their files are kept there too (photos/originals/), and large
-# pictures of those it was asked for (photos/large/).
+# pictures and clips of those it was asked for (photos/large/, photos/clips/).
 # An app: it runs where the profile `apps` is on (production), or its own (make up service=photos).
 
 # x-logging and x-health: as in compose.yaml.
@@ -118,6 +118,32 @@ services:
       - photos-thumbnails:/app/var/thumbnails
       # The part being read, up to about 10 GB, or the file a large picture is made of: on the disk, not in
       # memory. Emptied after each.
+      - photos-work:/app/var/work
+    depends_on:
+      photos-migrate: { condition: service_completed_successfully }
+    logging: *logging
+
+  # Makes the clips of videos that were asked for (photos/clips/), one after the other: copies that every browser
+  # plays. Up to an hour for a long one, so it is beside the importer, not in it. At most two cores, and those only when
+  # nothing else wants them (`cpu_shares`; 1024 is everyone else's).
+  photos-clips:
+    profiles: [apps, photos]
+    restart: unless-stopped
+    image: tkotosz/personal-hub-photos:${PHOTOS_VERSION:?}
+    command: vendor/bin/turnout clips:run
+    env_file: [{ path: var/services/photos.env, required: false }]
+    environment:
+      <<: *photos-environment
+      # It looks for work every few seconds, each time some SQL calls that are spans: none are sent.
+      OTEL_PHP_AUTOLOAD_ENABLED: "false"
+    healthcheck: { disable: true }
+    cpus: 2
+    cpu_shares: 128
+    mem_limit: 1536m
+    tmpfs: [/tmp]
+    volumes:
+      - photos-traces:/app/var/traces
+      # The video a clip is made of and the clip, in a folder of their own there. Emptied after each.
       - photos-work:/app/var/work
     depends_on:
       photos-migrate: { condition: service_completed_successfully }
