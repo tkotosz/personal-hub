@@ -55,6 +55,7 @@ services:
     labels:
       personal-hub.subgraph: explore
       personal-hub.subgraph.admin: http://explore:8080/graphql/admin
+      personal-hub.subgraph.public: http://explore:8080/graphql/public
       personal-hub.metrics: "8080"
       # It publishes and consumes no events. A place to visit is looked up in OpenStreetMap by its name,
       # and so is a marked route; a GPX file comes from whatever public address is given.

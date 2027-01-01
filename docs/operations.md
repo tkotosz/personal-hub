@@ -580,6 +580,7 @@ photos (service photos), and keeps what the owner says of a place by hand. The a
   `NOMINATIM_URL` in `var/services/explore.env`; then recreate `explore`.
 - **A route** is a place to visit with a line: from marked routes of OpenStreetMap (the same Overpass server), or from a
   GPX file at an address the owner or an agent gives. The service refuses addresses inside the hub's own network.
+- **On the site's map** (see "The site" below) the countries, regions, towns and summits show once the owner switches that on.
 - **When a reading fails,** the screen says so, and `explore_readings_failing` in its metrics counts them.
   `explore_countries_waiting` counts the countries whose regions are still to be read, `explore_towns` the towns it
   knows, and `explore_landmarks` the peaks and passes.
