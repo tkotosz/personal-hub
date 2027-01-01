@@ -36,7 +36,12 @@ services:
       # /pictures/ come first (by itself the longer rule would).
       traefik.http.routers.site.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && !Path(`/health`) && !Path(`/metrics`)
       traefik.http.routers.site.priority: "1"
-      traefik.http.routers.site.middlewares: compress@file
+      traefik.http.routers.site.middlewares: site-rate-limit,compress@file
+      # A made-up address makes the site ask the public API from inside, past that API's own limit. A page is its
+      # HTML and a few files; the burst has room for several tabs.
+      traefik.http.middlewares.site-rate-limit.ratelimit.average: "30"
+      traefik.http.middlewares.site-rate-limit.ratelimit.burst: "150"
+      traefik.http.middlewares.site-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
       traefik.http.services.site.loadbalancer.server.port: "8080"
     tmpfs: [/tmp]
     logging: *logging
