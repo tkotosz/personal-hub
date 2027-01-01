@@ -67,7 +67,7 @@ services:
       personal-hub.connections: "true"
       personal-hub.metrics: "8080"
       personal-hub.events.publishes: inventory.item.*, inventory.kit.*, inventory.purchase.*, inventory.order.*, inventory.orderMail.settled, inventory.notification.requested, inventory.searchDocument.*, inventory.searchReindex.completed
-      personal-hub.events.consumes: search.reindex.requested, files.file.updated, files.file.deleted, files.file.restored, files.file.purged
+      personal-hub.events.consumes: search.reindex.requested, files.file.updated, files.file.moved, files.file.deleted, files.file.restored, files.file.purged
       personal-hub.external: anthropic
       personal-hub.description: "What the owner has: items, purchases, warranties, receipts; and the orders on their way"
       # A writable volume that is not its cache (contract-verify): its kept failed runs.

@@ -20,6 +20,8 @@ services:
     image: tkotosz/personal-hub-admin:${ADMIN_VERSION:?}
     environment:
       AUTH_HOST: ${AUTH_HOST}
+      # the owner's site, named where something is about to be shown on it (services/site.yaml)
+      SITE_HOST: ${SITE_HOST:-${DOMAIN:?}}
     healthcheck: *health
     labels:
       personal-hub.zone: "client"

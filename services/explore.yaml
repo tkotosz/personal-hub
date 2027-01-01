@@ -14,7 +14,7 @@ x-health: &health
   start_interval: 5s
 
 services:
-  # Runs the migrations, then exits; the service starts after it.
+  # Runs the migrations and declares its queue, then exits; the service starts after it.
   explore-migrate:
     profiles: [apps, explore]
     image: tkotosz/personal-hub-explore:${EXPLORE_VERSION:?}
@@ -57,7 +57,9 @@ services:
       personal-hub.subgraph.admin: http://explore:8080/graphql/admin
       personal-hub.subgraph.public: http://explore:8080/graphql/public
       personal-hub.metrics: "8080"
-      # It publishes and consumes no events. A place to visit is looked up in OpenStreetMap by its name,
+      # An activity the owner keeps off their site, or puts back: its places leave the site's map soon.
+      personal-hub.events.consumes: activities.activity.keptOffSite, activities.activity.putBackOnSite
+      # A place to visit is looked up in OpenStreetMap by its name,
       # and so is a marked route; a GPX file comes from whatever public address is given.
       personal-hub.external: openstreetmap
       personal-hub.description: The countries, regions and towns the owner has been to, and the places they want to visit
@@ -70,7 +72,7 @@ services:
     logging: *logging
 
   # Reads what is due: the regions of a country from OpenStreetMap, the activities and the photos from
-  # their services. One only: two would read each twice.
+  # their services. Consumes the events it listens to. One only: two would read each twice.
   explore-worker:
     profiles: [apps, explore]
     restart: unless-stopped
