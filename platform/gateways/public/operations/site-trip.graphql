@@ -13,8 +13,6 @@ query Trip($slug: String!) {
     distanceMeters
     durationSeconds
     elevationGainMeters
-    newTownCount
-    newSummitCount
     days {
       number
       day
@@ -44,15 +42,12 @@ query Trip($slug: String!) {
       }
       towns {
         name
-        isFirst
       }
       summits {
         name
-        isPass
         elevationMeters
         latitude
         longitude
-        isFirst
       }
       photos {
         ...PhotoShown
