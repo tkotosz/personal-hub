@@ -75,6 +75,7 @@ query Trail($slug: String!) {
 fragment PhotoShown on PublicPhoto {
   id
   isVideo
+  hasClip
   caption
   position {
     latitude
