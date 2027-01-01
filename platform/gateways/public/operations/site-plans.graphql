@@ -1,0 +1,9 @@
+# The trips still to come that the owner lets be told: all that is public of them. By itself, so that nothing else on the home page fails with it.
+query Plans {
+  publicPlans {
+    name
+    summary
+    month
+    distanceMeters
+  }
+}

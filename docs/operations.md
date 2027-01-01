@@ -662,8 +662,8 @@ Claude renders, follows and deletes through the `wornways_*` tools (sharing thro
 
 The owner's public site (its own repository, `personal-hub-site`) runs at the bare domain, `https://<domain>`: a small
 server without a login, a database or secrets (`services/site.yaml`). What it shows is what the owner put on it in the
-admin app: adventures from trips, the map's routes from activities and its places from explore, each a copy in a table
-of its own, read through gateway-public.
+admin app: adventures and trips still to come (name, sentence, month and rough length, nothing else) from trips, the
+map's routes from activities and its places from explore, each a copy in a table of its own, read through gateway-public.
 
 - **DNS, once:** an A and an AAAA record for the bare domain, the same values as `api`, DNS only. The certificate covers
   it already, and the server's `.env` needs no new line ("A new setting" below).
