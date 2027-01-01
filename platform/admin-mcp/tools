@@ -68,6 +68,14 @@ merge_spots
 find_route
 set_spot_route
 spots_near
+list_trip_year
+list_trails
+read_trip_plan
+plan_trip
+save_trip_plan_day
+draw_trip_plan_day
+choose_trip_plan_version
+tick_trip_todo
 get_food_days
 find_foods
 save_food
