@@ -27,6 +27,8 @@ services:
       INVENTORY_TIME_ZONE: Europe/Budapest
       INVENTORY_CURRENCY: HUF
       CONNECTIONS_URL: http://connections:8080
+      # Where the owner's site shows the kits put on it, and their pictures (services/site.yaml).
+      SITE_BASE_URL: https://${SITE_HOST:-${DOMAIN:?}}
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: inventory
       OTEL_TRACES_EXPORTER: otlp
@@ -59,16 +61,26 @@ services:
     labels:
       personal-hub.subgraph: inventory
       personal-hub.subgraph.admin: http://inventory:8080/graphql/admin
+      personal-hub.subgraph.public: http://inventory:8080/graphql/public
       personal-hub.mcp-tools: admin
       # Its connections.yaml: the Anthropic API key, which connections keeps.
       personal-hub.connections: "true"
       personal-hub.metrics: "8080"
       personal-hub.events.publishes: inventory.item.*, inventory.kit.*, inventory.purchase.*, inventory.order.*, inventory.orderMail.settled, inventory.notification.requested, inventory.searchDocument.*, inventory.searchReindex.completed
-      personal-hub.events.consumes: search.reindex.requested
+      personal-hub.events.consumes: search.reindex.requested, files.file.updated, files.file.deleted, files.file.restored, files.file.purged
       personal-hub.external: anthropic
       personal-hub.description: "What the owner has: items, purchases, warranties, receipts; and the orders on their way"
       # A writable volume that is not its cache (contract-verify): its kept failed runs.
       personal-hub.writable-volumes: inventory-traces
+      # The pictures of the kits on the owner's site, on the site's address; /gear/<name> itself is a page of the site.
+      # The limit has room for a long list's pictures at once.
+      traefik.enable: "true"
+      traefik.http.routers.inventory-gear.rule: Host(`${SITE_HOST:-${DOMAIN:?}}`) && PathRegexp(`^/gear/[0-9a-f]{32}/(small|large)$$`)
+      traefik.http.routers.inventory-gear.middlewares: inventory-gear-rate-limit
+      traefik.http.middlewares.inventory-gear-rate-limit.ratelimit.average: "30"
+      traefik.http.middlewares.inventory-gear-rate-limit.ratelimit.burst: "150"
+      traefik.http.middlewares.inventory-gear-rate-limit.ratelimit.sourcecriterion.ipstrategy.ipv6subnet: "64"
+      traefik.http.services.inventory-gear.loadbalancer.server.port: "8080"
     tmpfs: [/tmp]
     volumes: *inventory-volumes
     depends_on:
