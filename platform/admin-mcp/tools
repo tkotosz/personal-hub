@@ -70,6 +70,10 @@ set_spot_route
 spots_near
 list_trip_year
 list_trails
+list_lakes
+save_lake
+add_lap
+change_lap
 read_trip_plan
 plan_trip
 save_trip_plan_day
