@@ -25,6 +25,8 @@ services:
       SERVICE_NAME: trips
       # Where guests open a shared trip.
       SHARE_BASE_URL: https://${SHARE_HOST}
+      # Where the owner's site shows the adventures put on it, and their pictures (services/site.yaml).
+      SITE_BASE_URL: https://${SITE_HOST:-${DOMAIN:?}}
       OTEL_PHP_AUTOLOAD_ENABLED: "true"
       OTEL_SERVICE_NAME: trips
       OTEL_TRACES_EXPORTER: otlp
@@ -56,6 +58,7 @@ services:
     labels:
       personal-hub.subgraph: trips
       personal-hub.subgraph.admin: http://trips:8080/graphql/admin
+      personal-hub.subgraph.public: http://trips:8080/graphql/public
       personal-hub.metrics: "8080"
       # The large pictures of a shared trip, for its guests.
       personal-hub.files.read: photos
