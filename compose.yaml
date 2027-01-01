@@ -307,7 +307,7 @@ services:
     logging: *logging
 
   # The door for requests that need the login but are not GraphQL (the file route,
-  # contract/files.md): the proxy asks it first (forward auth, the `login-check` middleware
+  # contract/files.md, and the thumbnail route of photos): the proxy asks it first (forward auth, the `login-check` middleware
   # defined on the admin container). It checks the login token as gateway-admin does and
   # hands the request on with the owner's token instead. No proxy route of its own.
   login-check:
