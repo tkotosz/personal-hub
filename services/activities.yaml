@@ -56,6 +56,7 @@ services:
     labels:
       personal-hub.subgraph: activities
       personal-hub.subgraph.admin: http://activities:8080/graphql/admin
+      personal-hub.subgraph.public: http://activities:8080/graphql/public
       personal-hub.mcp-tools: admin
       # Its connections.yaml: Strava, Ride with GPS, the Garmin key.
       personal-hub.connections: "true"
