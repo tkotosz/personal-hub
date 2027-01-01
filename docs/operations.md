@@ -40,7 +40,9 @@ Production runs what this repository's `main` says. **To update a service:**
    starts it and follows it.
 
 Several services, a new setting, or a change to the platform itself go the same way. A deploy takes
-everything on `main`, so what is merged is ready for production. The run:
+everything on `main`, so what is merged is ready for production. **A new field goes live before the admin app
+that reads it,** in a deploy of its own: a deploy composes the APIs last, and until then the gateway refuses the
+new app's queries. The run:
 
 1. builds the platform's own images (contract-tools, backup, database) for the commit;
 2. **checks, changing nothing** (`bin/check-deploy`): pulls the images that change and has the schema
