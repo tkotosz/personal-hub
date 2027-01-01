@@ -4,6 +4,6 @@
   "type": "module",
   "description": "A tiny subgraph for personal-hub's own end-to-end check",
   "dependencies": {
-    "graphql": "17.1.0"
+    "graphql": "17.2.0"
   }
 }
