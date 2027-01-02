@@ -1,0 +1,40 @@
+# The lakes worth riding around, and those with a page of their own: for their cards and the list. By itself, so that nothing else on the home page fails with it. `preview` is for the server: the picture of a link to the list.
+query Lakes {
+  publicLakes {
+    title
+    text
+    lakes {
+      name
+      loopMeters
+      outline
+      way
+      sums {
+        ...Sums
+      }
+      pageSlug
+    }
+  }
+  publicLakePages {
+    slug
+    name
+    text
+    outline
+    way
+    sums {
+      ...Sums
+    }
+    preview
+  }
+}
+
+fragment Sums on PublicLapSums {
+  count
+  distanceMeters
+  durationSeconds
+  fastestSeconds
+  elevationGainMeters
+  firstFrom
+  firstTo
+  lastTo
+  rideMeters
+}
