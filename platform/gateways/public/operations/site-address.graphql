@@ -1,4 +1,4 @@
-# What is at an address: a trip or a trail, and the address it has now.
+# What is at an address: a trip, a trail or a lake, and the address it has now.
 query Address($slug: String!) {
   publicAddress(slug: $slug) {
     slug

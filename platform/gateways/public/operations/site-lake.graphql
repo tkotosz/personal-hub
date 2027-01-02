@@ -1,0 +1,58 @@
+# The page of a lake, with every time it was ridden around.
+query Lake($slug: String!) {
+  publicLakePage(slug: $slug) {
+    slug
+    name
+    text
+    loopMeters
+    outline
+    way
+    sums {
+      count
+      distanceMeters
+      durationSeconds
+      fastestSeconds
+      elevationGainMeters
+      firstFrom
+      firstTo
+      lastTo
+      rideMeters
+    }
+    cover {
+      ...PhotoShown
+    }
+    laps {
+      name
+      from
+      to
+      dayCount
+      distanceMeters
+      durationSeconds
+      elevationGainMeters
+      rideMeters
+      isFastest
+      notFastestBecause
+      route
+      photos {
+        ...PhotoShown
+      }
+    }
+  }
+}
+
+fragment PhotoShown on PublicPhoto {
+  id
+  isVideo
+  hasClip
+  caption
+  position {
+    latitude
+    longitude
+  }
+  picture {
+    small
+    large
+    width
+    height
+  }
+}

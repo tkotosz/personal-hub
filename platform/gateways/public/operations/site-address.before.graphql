@@ -1,0 +1,7 @@
+# What is at an address: a trip or a trail, and the address it has now.
+query Address($slug: String!) {
+  publicAddress(slug: $slug) {
+    slug
+    kind
+  }
+}

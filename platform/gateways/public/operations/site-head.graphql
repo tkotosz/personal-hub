@@ -19,4 +19,13 @@ query Head($slug: String!) {
     doneMeters
     preview
   }
+  publicLakePage(slug: $slug) {
+    name
+    text
+    sums {
+      count
+      distanceMeters
+    }
+    preview
+  }
 }
