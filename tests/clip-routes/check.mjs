@@ -1,4 +1,4 @@
-// The routes of clips (services/trips.yaml) in a real proxy, with a stand-in for trips: a player's many small
+// The routes of clips and of shared plans (services/trips.yaml) in a real proxy, with a stand-in for trips: a player's many small
 // requests pass, one visitor can't hold more than a few whole clips, nothing else is open beside them, and the pictures
 // have their own limits. The proxy gets the labels of the service file itself. Two containers on Docker's default
 // bridge, so no network of its own; it never touches the local platform. Run: node tests/clip-routes/check.mjs
@@ -87,6 +87,14 @@ try {
   }
   assert.equal(await status(SHARE, `${trip}/photos/${photo}`), 200);
   assert.equal(await status(SHARE, `${trip}/data`), 200);
+  // what is planned for a trip
+  for (const path of [`${trip}/sights`, `${trip}/files/${photo}`]) {
+    assert.equal(await status(SHARE, path), 200, path);
+    for (const [at, wrong] of [[SITE, path], [SHARE, path + '/'], [SHARE, path + 's']]) {
+      assert.equal(await status(at, wrong), 404, `${at}${wrong} is open`);
+    }
+  }
+  assert.equal(await status(SHARE, `${trip}/files`), 404);
 
   for (const [host, path] of clips) {
     // A player: 250 parts without a pause, four at once. The limit of the pictures would refuse some.
