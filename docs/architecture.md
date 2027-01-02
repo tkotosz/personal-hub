@@ -91,10 +91,10 @@ take them from Packagist, never from local folders.
                ├─ auth.<domain>             ──► identity (Dex: login page, signs tokens)
                ├─ share.<domain>/<token>    ──► shares ── public links to private files,
                │                                 no login; reads them from files
-               ├─ share.<domain>/trip/<address> ──► admin (nginx, a port of its own) ── the page
-               │                                 of a shared trip, no login; it asks the next one
-               ├─ share.<domain>/trip/<address>/data, …/photos/<name>[/clip] ──► trips ── what a guest
-               │                                 of a shared trip gets, no login
+               ├─ share.<domain>/trip/<address>[/day/<number>] ──► admin (nginx, a port of its own) ── the
+               │                                 page of a shared trip, no login; it asks the next one
+               ├─ share.<domain>/trip/<address>/data, …/photos/<name>[/clip], …/sights, …/files/<name> ──► trips
+               │                                 ── what a guest of a shared trip gets, no login
                ├─ <domain>                  ──► site ── the owner's public site, no login
                ├─ <domain>/graphql          ──► gateway-public ── the same as api.<domain>/graphql
                ├─ <domain>/pictures/…       ──► trips ── pictures and clips of the adventures on the site
@@ -513,7 +513,7 @@ of `bin/services`, its guaranteed API in the contract, and its checks in the end
   to a new version of its file (`updateShare`): the same address, a page only to other HTML.
 - **Shared trips** (trips, `share.<domain>/trip/<address>`) are the other thing to open without a login.
   Only the owner shares one; its address is 22 random characters too. A guest gets a stored copy made
-  of named fields, never what the services say at that moment, and only the pictures and clips that are in it. The
+  of named fields, never what the services say at that moment, and only the pictures, clips and GPX files that are in it. Until the trip is over that is its plan. The
   proxy passes on the copy, those and the page's own files alone, and of clips, which can be held open, only a few at
   once to one visitor; the page holds nothing of the
   admin app and may ask nothing but them and the map's tiles. When sharing ends the copy is deleted, and its address

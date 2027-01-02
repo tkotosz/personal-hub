@@ -30,9 +30,9 @@ services:
       traefik.http.routers.admin.rule: Host(`${ADMIN_HOST}`)
       traefik.http.routers.admin.service: admin
       traefik.http.services.admin.loadbalancer.server.port: "8080"
-      # The public page of a shared trip, share.<domain>/trip/<address>, and its files: no login. What it shows it asks
-      # from trips, on the same address (services/trips.yaml).
-      traefik.http.routers.admin-guests.rule: Host(`${SHARE_HOST}`) && (PathRegexp(`^/trip/[A-Za-z0-9_-]{22}$$`) || PathPrefix(`/trip-page/assets/`))
+      # The public page of a shared trip, share.<domain>/trip/<address>, a planned day of it, …/day/<number>, and its
+      # files: no login. What it shows it asks from trips, on the same address (services/trips.yaml).
+      traefik.http.routers.admin-guests.rule: Host(`${SHARE_HOST}`) && (PathRegexp(`^/trip/[A-Za-z0-9_-]{22}(/day/[0-9]{1,3})?$$`) || PathPrefix(`/trip-page/assets/`))
       traefik.http.routers.admin-guests.service: admin-guests
       traefik.http.services.admin-guests.loadbalancer.server.port: "8081"
       # The `login-check` middleware for the routes on this address that need the login and

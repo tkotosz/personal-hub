@@ -70,7 +70,7 @@ services:
       # the admin app's (services/admin.yaml). Nothing but the routes named here is reachable from outside. The limit has
       # room for one trip's pictures at once.
       traefik.enable: "true"
-      traefik.http.routers.trips-guests.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/(data|photos/[0-9a-f]{32})$$`)
+      traefik.http.routers.trips-guests.rule: Host(`${SHARE_HOST}`) && PathRegexp(`^/trip/[A-Za-z0-9_-]{22}/(data|sights|(photos|files)/[0-9a-f]{32})$$`)
       traefik.http.routers.trips-guests.middlewares: trips-guests-rate-limit
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.average: "20"
       traefik.http.middlewares.trips-guests-rate-limit.ratelimit.burst: "100"
